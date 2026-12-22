@@ -3,23 +3,48 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import uuid
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from claude_sim_mcp import ALL_SCENES, TOOLS, server_config
+from claude_sim_mcp import (
+    ALL_SCENES,
+    MAX_BATCHES,
+    MAX_TRIAL_MS,
+    TOOLS,
+    VIEWS,
+    server_config,
+)
+from numeric_bench import DUAL_SCENES
+
+REQUESTED_MODEL = "claude-opus-5-6"
 
 
-def task(scene):
+def task(scene, view="metric"):
+    guide = (
+        "看俯视网格与夹爪两指相对目标的位置；一格50mm，网格刻度已是相对红十字的位移，"
+        "左/下为负、右/上为正，别再取反或重复减当前坐标。"
+        "抓取前确认两指跨在目标两侧；已跨住可直接下降闭合，不必把红十字移到物体中心。"
+        "夹住后按物体中心到目标中心估算位移，并用侧视图估计高度；"
+        "靠近后从全景核对是否偏移。"
+        if view == "metric" and scene not in DUAL_SCENES
+        else "根据工具的方向提示、最新相机图像和读数判断位移。"
+    )
     return (
         f'只用 single_arm。先 reset(scene="{scene}")。目标：{ALL_SCENES[scene].rstrip("。")}。'
         "只依据最新截图、工具方向提示和返回读数自行决定动作，不用其他工具或物体坐标。"
-        "不确定位置时先用较小增量并看图纠偏，避免让末端或机械臂穿过物体。"
-        "抓取、搬运、放置等关键变化后检查图像和读数；空抓或碰偏后基于新图调整。"
-        "每批用最新 frame，可把适合连续执行的 1–3 小步合并到 act。"
-        "最多 15 批或 elapsed_ms 达 150000 即停止，勿 reset 重试。"
+        f"{guide}"
+        "看清后合并XYZ接近，按物体可见高度估计夹持Z，水平已对齐时勿横移。"
+        "抓取必须显式close；读数为80mm左右表示尚未夹住，不能直接试提。"
+        "相邻安全动作可合并，如闭合与试提、张开与退开。夹取前、试提后、释放前、最后均看图核对。空抓时复查水平和高度。"
+        "一次大幅升降若回执提示未到位，只看新图核对实际位置，勿假设本批已完整执行；"
+        "如两指已在目标两侧，可直接原地闭合；否则先抬起再对准，避免在低位横移推挤。"
+        "若回执提示读数已变化而拒绝动作，按返回的新图继续下一批，勿仅因此停止。"
+        "每批直接调用act，用最新frame，steps中可放1–3个增量或开合字符串，勿解释过程。"
+        f"最多 {MAX_BATCHES} 批或 elapsed_ms 达 {MAX_TRIAL_MS} 即停止，勿 reset 重试。"
         "最后只简报成败、批数、最后 elapsed_ms。"
     )
 
@@ -35,7 +60,7 @@ def claude_argv(binary, effort, session, config, fast):
     argv = [
         binary,
         "--model",
-        "claude-opus-5-6",
+        REQUESTED_MODEL,
         "--effort",
         effort,
         "--session-id",
@@ -74,10 +99,73 @@ def validate_paths(workdir, record_dir):
         raise ValueError("记录目录必须是新路径")
 
 
+def session_log_path(session, workdir, projects_root=None):
+    if projects_root is None:
+        config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+        projects_root = config.expanduser() / "projects"
+    slug = re.sub(r"[^A-Za-z0-9]", "-", str(workdir.resolve()))
+    return projects_root / slug / f"{session}.jsonl"
+
+
+def summarize_session(path):
+    """Only retain distinct main-session metadata, not messages or fragment counts."""
+    info = {"models": set(), "efforts": set(), "speeds": set()}
+    with path.open(encoding="utf-8", errors="replace") as log:
+        for line in log:
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue
+            if (
+                not isinstance(item, dict)
+                or item.get("type") != "assistant"
+                or item.get("isSidechain")
+            ):
+                continue
+            msg = item.get("message")
+            if not isinstance(msg, dict) or msg.get("model") == "<synthetic>":
+                continue
+            usage = msg.get("usage")
+            fields = {
+                "models": msg.get("model"),
+                "efforts": item.get("effort"),
+                "speeds": usage.get("speed") if isinstance(usage, dict) else None,
+            }
+            for key, value in fields.items():
+                if isinstance(value, str) and value and value.isprintable():
+                    info[key].add(value)
+    return info
+
+
+def report_session(path, fast_requested):
+    try:
+        info = summarize_session(path)
+    except OSError:
+        print("\n未能从本机会话核验实际模型与速度档；启动参数仅表示请求。", flush=True)
+        return
+
+    def values(key):
+        return "、".join(sorted(info[key])) or "未记录"
+
+    print(
+        f"\n实际模型记录：{values('models')} · 思考强度 {values('efforts')} · 速度档 {values('speeds')}",
+        flush=True,
+    )
+    if info["models"] and info["models"] != {REQUESTED_MODEL}:
+        print(
+            "注意：实际记录与请求的 Opus 5.6 不一致，请按实际模型区分结果。", flush=True
+        )
+    if fast_requested and info["speeds"] != {"fast"}:
+        print("注意：已请求 Fast，但会话记录不能确认全程使用 fast。", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scene", choices=ALL_SCENES)
     parser.add_argument("--effort", choices=("low", "medium", "high"))
+    parser.add_argument(
+        "--view", choices=VIEWS, default="metric", help="单臂视图，双臂始终使用 raw"
+    )
     parser.add_argument("--record-dir", type=Path)
     parser.add_argument(
         "--workdir", type=Path, default=Path("/private/tmp/claude-sim-run")
@@ -105,6 +193,7 @@ def main():
     )
     if effort not in ("low", "medium", "high"):
         parser.error("思考强度无效")
+    view = "raw" if scene in DUAL_SCENES else args.view
     workdir = args.workdir.expanduser().absolute()
     try:
         validate_paths(workdir, args.record_dir)
@@ -112,21 +201,30 @@ def main():
         parser.error(str(exc))
     session = str(uuid.uuid4())
     if args.print_command:
-        config = {"mcpServers": {"single_arm": server_config(args.record_dir)}}
+        config = {
+            "mcpServers": {
+                "single_arm": server_config(
+                    args.record_dir, view=args.view, limit_trial=True
+                )
+            }
+        }
         argv = claude_argv(binary, effort, session, config, args.fast)
         print(
             json.dumps(
                 {
                     "cwd": str(workdir),
                     "claude_argv": argv,
-                    "prompt": task(scene),
+                    "prompt": task(scene, view),
                 },
                 ensure_ascii=False,
                 indent=2,
             )
         )
         return
-    print(f"请求 Opus 5.6 · {effort} · {scene} · 会话 {session}", flush=True)
+    print(
+        f"请求 Opus 5.6 · {effort} · {scene} · 视图 {view} · 会话 {session}",
+        flush=True,
+    )
     if args.record_dir:
         print(f"动作回执记录：{args.record_dir.expanduser().absolute()}", flush=True)
     print(
@@ -148,18 +246,24 @@ def main():
         ready_file = Path(ready_dir) / "mcp-ready"
         config = {
             "mcpServers": {
-                "single_arm": server_config(args.record_dir, ready_file=ready_file)
+                "single_arm": server_config(
+                    args.record_dir,
+                    ready_file=ready_file,
+                    view=args.view,
+                    limit_trial=True,
+                )
             }
         }
         argv = claude_argv(binary, effort, session, config, args.fast)
         env = os.environ.copy()
         env["CLAUDE_SIM_READY_FILE"] = str(ready_file)
         result = subprocess.run(
-            [expect, "-f", str(script), task(scene), *argv],
+            [expect, "-f", str(script), task(scene, view), *argv],
             cwd=workdir,
             env=env,
             check=False,
         )
+    report_session(session_log_path(session, workdir), args.fast)
     raise SystemExit(result.returncode)
 
 

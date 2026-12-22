@@ -298,7 +298,10 @@
       moveEE,
       setGripper: (mm) => execute(null, validateGap(mm)),
       reset,
-      capture: (camera) => view.capture(camera),
+      capture: (camera) =>
+        camera === 'metric'
+          ? view.captureMetric(getState().tcp.positionMm)
+          : view.capture(camera),
       observe: () => ({ state: getState(), ...view.observe() }),
       subscribe(fn) {
         if (typeof fn !== 'function') throw new TypeError('请传入回调函数');

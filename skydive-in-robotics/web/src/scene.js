@@ -533,36 +533,142 @@
     const frame = document.createElement('canvas');
     frame.width = 640;
     frame.height = 400;
-    // Render both observations before yielding to the event loop. The UI's
-    // camera layout and pixel ratio do not affect the observation size.
-    function observe() {
-      const w = frame.width,
-        h = frame.height,
-        showGrid = table.grid.visible;
-      const captureFrame = (camera) => {
-        camera.aspect = w / h;
-        if (camera === wrist) wrist.fov = 84;
-        camera.updateProjectionMatrix();
-        if (camera === orbit) orientMain();
-        renderer.setViewport(0, 0, w, h);
-        renderer.render(scene, camera);
-        frame.getContext('2d').drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h);
-        return frame.toDataURL('image/png');
-      };
+    // Synchronously copy each viewport out of the shared WebGL buffer before
+    // the next camera renders. draw(true) restores both visible canvases.
+    function renderInto(context, camera, x, y, w, h) {
+      if (camera.isPerspectiveCamera) camera.aspect = w / h;
+      if (camera === wrist) wrist.fov = 84;
+      camera.updateProjectionMatrix();
+      if (camera === orbit) orientMain();
+      renderer.setViewport(0, 0, w, h);
+      renderer.render(scene, camera);
+      context.drawImage(canvas, 0, canvas.height - h, w, h, x, y, w, h);
+    }
+
+    function withObservation(height, capture) {
+      const showGrid = table.grid.visible;
       try {
         table.grid.visible = false;
-        if (canvas.width < w || canvas.height < h) renderer.setSize(w, h, false);
-        return { main: captureFrame(orbit), wrist: captureFrame(wrist) };
+        if (canvas.width < 640 || canvas.height < height) renderer.setSize(640, height, false);
+        return capture();
       } finally {
         table.grid.visible = showGrid;
         draw(true);
       }
+    }
+
+    function observe() {
+      function png(camera) {
+        renderInto(frame.getContext('2d'), camera, 0, 0, frame.width, frame.height);
+        return frame.toDataURL('image/png');
+      }
+      return withObservation(frame.height, () => ({ main: png(orbit), wrist: png(wrist) }));
+    }
+
+    // Orthographic projection: one pixel per mm. The wrist-height top slice
+    // avoids occlusion by the arm; keep the external cameras for tall objects.
+    const metricCanvas = document.createElement('canvas');
+    metricCanvas.width = 1160;
+    metricCanvas.height = 680;
+    const ortho = (w, h) =>
+      new T.OrthographicCamera(-w / 2000, w / 2000, h / 2000, -h / 2000, 0.001, 6);
+    const topCamera = ortho(640, 640);
+    const sideCamera = ortho(516, 360);
+    sideCamera.up.copy(up);
+
+    function drawScale(pen, w, h, tx, ty, zeroY) {
+      pen.textAlign = 'center';
+      pen.textBaseline = 'middle';
+      pen.font = 'bold 16px monospace';
+      pen.lineWidth = 1;
+      pen.strokeStyle = 'rgba(13, 36, 62, .33)';
+      pen.beginPath();
+      function label(value, x, y) {
+        pen.fillStyle = 'rgba(246, 251, 255, .9)';
+        pen.fillRect(x - 20, y - 10, 40, 20);
+        pen.fillStyle = '#153048';
+        pen.fillText(value, x, y);
+      }
+      for (let u = tx + Math.ceil((60 - tx) / 50) * 50; u < w - 18; u += 50) {
+        pen.moveTo(u, 0);
+        pen.lineTo(u, h - 22);
+        label(Math.round(u - tx), u, h - 11);
+      }
+      for (let v = zeroY - Math.floor((zeroY - 10) / 50) * 50; v < h - 10; v += 50) {
+        pen.moveTo(40, v);
+        pen.lineTo(w, v);
+        label(Math.round(zeroY - v), 20, v);
+      }
+      pen.stroke();
+      pen.strokeStyle = '#db0044';
+      pen.lineWidth = 1.6;
+      pen.setLineDash([6, 4]);
+      pen.beginPath();
+      pen.moveTo(tx, 0);
+      pen.lineTo(tx, h - 22);
+      pen.moveTo(40, ty);
+      pen.lineTo(w, ty);
+      pen.stroke();
+      pen.setLineDash([]);
+      pen.lineWidth = 2;
+      pen.beginPath();
+      pen.arc(tx, ty, 8, 0, Math.PI * 2);
+      pen.stroke();
+    }
+
+    function metricPanel(pen, camera, x, cx, cy, tcp) {
+      const top = camera === topCamera;
+      const w = Math.round(camera.right * 2000);
+      const h = Math.round(camera.top * 2000);
+      if (top) {
+        camera.position.set(cx / 1000, cy / 1000, wrist.position.z);
+        camera.lookAt(cx / 1000, cy / 1000, wrist.position.z - 1);
+      } else {
+        camera.position.set(cx / 1000, -2, cy / 1000);
+        camera.lookAt(cx / 1000, 0, cy / 1000);
+      }
+      const tx = w / 2 + tcp[0] - cx;
+      const ty = h / 2 + cy - tcp[top ? 1 : 2];
+      pen.save();
+      try {
+        pen.translate(x, 40);
+        pen.beginPath();
+        pen.rect(0, 0, w, h);
+        pen.clip();
+        renderInto(pen, camera, 0, 0, w, h);
+        // Both horizontal axes are offsets; side elevation is absolute.
+        drawScale(pen, w, h, tx, ty, top ? ty : h / 2 + cy);
+      } finally {
+        pen.restore();
+      }
+    }
+
+    function captureMetric(tcp) {
+      if (!viewport.clientWidth || !viewport.clientHeight) throw new Error('请先显示仿真视口');
+      return withObservation(640, () => {
+        const pen = metricCanvas.getContext('2d');
+        pen.fillStyle = '#10293e';
+        pen.fillRect(0, 0, metricCanvas.width, metricCanvas.height);
+        pen.fillStyle = '#fff';
+        pen.font = 'bold 17px monospace';
+        pen.textAlign = 'left';
+        pen.textBaseline = 'alphabetic';
+        pen.fillText('TOP (wrist height)  ΔX →  ΔY ↑  50 mm/grid  red = TCP', 24, 26);
+        pen.fillText('SIDE   ΔX →   Z ↑   table = 0 mm   red = TCP', 668, 26);
+        const cx = T.MathUtils.clamp(tcp[0], 350, 550);
+        const cy = T.MathUtils.clamp(tcp[1], -100, 100);
+        metricPanel(pen, topCamera, 0, cx, cy, tcp);
+        metricPanel(pen, sideCamera, 644, tcp[0], Math.max(150, tcp[2] - 150), tcp);
+        renderInto(pen, orbit, 644, 404, 516, 276);
+        return metricCanvas.toDataURL('image/jpeg', 0.9);
+      });
     }
     return {
       update,
       draw,
       resetView,
       observe,
+      captureMetric,
       objects: () => objects,
       setCameras(swap, interactive) {
         drag = null;

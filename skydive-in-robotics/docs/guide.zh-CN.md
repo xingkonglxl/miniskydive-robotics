@@ -112,6 +112,7 @@ arm.moveEE([0, 0, 10, 0, 0, 0], 'world')
 arm.setGripper(40)
 console.log(arm.getState())
 const observation = arm.observe()
+const measurement = arm.capture('metric')
 ```
 
 | 方法 | 参数与结果 |
@@ -126,7 +127,7 @@ const observation = arm.observe()
 | `setGripper(mm)` | 设置目标开度，抓取时以返回的实际开度为准 |
 | `getState()` | 读取关节、末端、夹爪开度、场景说明与按钮面板偏好 |
 | `observe()` | 同一时刻的 `{state,main,wrist}`，两张无界面、无网格的 640 × 400 PNG 数据地址 |
-| `capture(camera)` | `main` 或 `wrist` 当前画面的 PNG 数据地址，像素尺寸随窗口和视角交换变化 |
+| `capture(camera)` | `main` 或 `wrist` 返回当前画面的 PNG 数据地址，像素尺寸随窗口和视角交换变化；单臂还可传 `metric`，返回 1160×680 JPEG：左侧腕高正交俯视（50 mm 一格、红十字为当前 TCP）、右上 ΔX–Z 侧视（桌面 Z=0）、右下原主视角。该视图只使用可见渲染和公开 TCP，可被高物体或腕高裁切，需结合主视角；双臂不支持 `metric` |
 | `reset()` | 恢复机器人、任务物件及主相机位置 |
 | `subscribe(fn)` | 仅 JavaScript 支持。状态变化时执行回调，返回取消订阅的函数 |
 

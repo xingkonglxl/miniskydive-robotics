@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import time
+from contextlib import redirect_stdout
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -17,11 +18,28 @@ from types import SimpleNamespace
 from mcp import ClientSession, StdioServerParameters, stdio_client
 from PIL import Image
 
-from claude_sim_mcp import ALL_SCENES, DIRECTIONS, Simulator, server_config
+from claude_sim_mcp import (
+    ALL_SCENES,
+    DIRECTIONS,
+    MAX_BATCHES,
+    MAX_TRIAL_MS,
+    Act,
+    Observe,
+    Reset,
+    Simulator,
+    server_config,
+)
+from launch_claude_sim import (
+    REQUESTED_MODEL,
+    session_log_path,
+    summarize_session,
+    report_session,
+)
 from numeric_bench import DUAL_SCENES, SCENES
 from sim_bench import BlockedAction
 
 CAPTURED = []
+VIEW_SIZE = {"metric": (1160, 680), "raw": (1280, 828)}
 BAD_STEPS = (
     [[True, 0, 0]],
     ["close"] * 3,
@@ -31,27 +49,33 @@ BAD_STEPS = (
 )
 
 
-async def capture(client, name, *, stopped=False, **args):
+async def capture(
+    client, name, *, stopped=False, expected_view=None, record=True, **args
+):
     res = await client.call_tool(name, args)
     assert bool(res.is_error) == stopped, res.content[0].text
     text, image = res.content
     info = json.loads(text.text)
     assert bool(info["error"]) == stopped
     assert info["capture_ms"] <= info["tool_ms"]
-    assert info["directions"] == DIRECTIONS["arms" in info]
+    expected_view = expected_view or ("raw" if "arms" in info else "metric")
+    assert info["view"] == expected_view
+    assert info["directions"] == DIRECTIONS["dual" if "arms" in info else expected_view]
     assert image.mime_type == "image/jpeg"
     raw_image = base64.b64decode(image.data, validate=True)
     with Image.open(io.BytesIO(raw_image)) as frame:
-        assert frame.size == (1280, 828)
+        assert frame.format == "JPEG"
+        assert frame.size == VIEW_SIZE[expected_view]
         frame.verify()
-    CAPTURED.append(
-        {
-            "tool": name,
-            "arguments": args,
-            "receipt": info,
-            "image": raw_image,
-        }
-    )
+    if record:
+        CAPTURED.append(
+            {
+                "tool": name,
+                "arguments": args,
+                "receipt": info,
+                "image": raw_image,
+            }
+        )
     return info
 
 
@@ -119,7 +143,61 @@ async def check_single_arm(client):
     assert empty["xyz_mm"] == now["xyz_mm"] and empty["gripper_mm"] < 0.5
     opened = await capture(client, "act", frame=empty["frame"], steps=["open"])
     assert opened["gripper_mm"] == 80
+
+    def check_markers(info, top_y):
+        with Image.open(io.BytesIO(CAPTURED[-1]["image"])) as image:
+            # Sample the four diagonal arcs, away from either dashed axis.
+            for x, y in [(320, top_y), (902, round(370 - info["xyz_mm"][2]))]:
+                for dx, dy in ((-6, -6), (-6, 6), (6, -6), (6, 6)):
+                    arc = image.crop((x + dx - 2, y + dy - 2, x + dx + 2, y + dy + 2))
+                    pixels = arc.load()
+                    assert any(
+                        pixels[px, py][0] > 135
+                        and pixels[px, py][0] > pixels[px, py][1] + 60
+                        and pixels[px, py][0] > pixels[px, py][2] + 35
+                        for py in range(arc.height)
+                        for px in range(arc.width)
+                    ), (x, y, dx, dy)
+            # Adjacent 50 mm vertical grid lines are 50 px apart (1 px/mm).
+            gray = image.convert("L")
+            for x in (370, 420):
+                assert (
+                    sum(
+                        gray.getpixel((x, y)) + 20 < gray.getpixel((x + 4, y))
+                        for y in range(65, 600)
+                    )
+                    > 100
+                ), x
+
+    check_markers(opened, 360)
+    # After the top camera stops following Y at 100 mm, +20 mm moves the
+    # crosshair up 20 pixels. The fixed side elevation still tracks Z.
+    moved = await capture(client, "act", frame=opened["frame"], steps=[[0, 120, -60]])
+    assert abs(moved["xyz_mm"][1] - 120) < 0.5
+    check_markers(moved, 340)
+    print("PASS metric TCP projection, height and grid spacing")
     print("PASS single batch validation, blocked motion, empty grasp and recovery")
+
+
+async def check_raw_view():
+    server = StdioServerParameters(**server_config(view="raw"))
+    async with stdio_client(server) as pipes, ClientSession(*pipes) as client:
+        await client.initialize()
+        initial = await capture(
+            client, "reset", scene="spatial03", expected_view="raw", record=False
+        )
+        moved = await capture(
+            client,
+            "act",
+            frame=initial["frame"],
+            steps=[[3, 0, 0]],
+            expected_view="raw",
+            record=False,
+        )
+        assert abs(moved["xyz_mm"][0] - initial["xyz_mm"][0] - 3) < 0.1
+        observed = await capture(client, "observe", expected_view="raw", record=False)
+        assert observed["xyz_mm"] == moved["xyz_mm"]
+    print("PASS raw single-arm view uses 1280x828 screenshots and raw directions")
 
 
 async def check_dual_arm(client):
@@ -264,11 +342,103 @@ async def check_dual_arm(client):
         assert arm_pose(released, side)[1] == 80
     print("PASS dual synchronous pot grasp, lift and release")
 
+    restored = await capture(client, "reset", scene="spatial03")
+    assert restored["view"] == "metric"
+    print("PASS dual-to-single switch restores the requested metric view")
+
+
+def check_launcher_views():
+    script = Path(__file__).resolve().with_name("launch_claude_sim.py")
+
+    def printed(scene, view):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(script),
+                "--claude",
+                sys.executable,
+                "--scene",
+                scene,
+                "--effort",
+                "low",
+                "--view",
+                view,
+                "--print-command",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        payload = json.loads(result.stdout)
+        argv = payload["claude_argv"]
+        assert argv[argv.index("--model") + 1] == REQUESTED_MODEL
+        config = json.loads(argv[argv.index("--mcp-config") + 1])
+        return payload, config["mcpServers"]["single_arm"]["args"]
+
+    for scene, view, uses_grid in (
+        ("spatial03", "metric", True),
+        ("spatial03", "raw", False),
+        ("lift_pot", "metric", False),
+    ):
+        payload, args = printed(scene, view)
+        assert args[args.index("--view") + 1] == view
+        assert "--limit-trial" in args
+        assert ("一格50mm" in payload["prompt"]) == uses_grid
+
+    with TemporaryDirectory(prefix="claude-session-meta-") as tmp:
+        projects = Path(tmp) / "projects"
+        workdir = Path("/private/tmp/claude-sim-run")
+        log = session_log_path("test", workdir, projects)
+        assert log == projects / "-private-tmp-claude-sim-run/test.jsonl"
+        log.parent.mkdir(parents=True)
+        reply = {
+            "type": "assistant",
+            "effort": "low",
+            "message": {"model": REQUESTED_MODEL, "usage": {"speed": "standard"}},
+        }
+        other = "claude-opus-5"
+        records = [
+            {"type": "user", "message": {"content": "private"}},
+            dict(reply, message={"model": "<synthetic>"}, effort="high"),
+            dict(reply, isSidechain=True, message={"model": "unrelated"}),
+            reply,
+            reply,
+            dict(reply, message={"model": other}),
+        ]
+        log.write_text("\n".join(map(json.dumps, records)) + "\n{", encoding="utf-8")
+        assert summarize_session(log) == {
+            "models": {REQUESTED_MODEL, other},
+            "efforts": {"low"},
+            "speeds": {"standard"},
+        }
+        output = io.StringIO()
+        with redirect_stdout(output):
+            report_session(log, fast_requested=True)
+        summary = output.getvalue()
+        assert "不一致" in summary and "Fast" in summary and "private" not in summary
+    print("PASS launcher view prompts and local model metadata summary")
+
 
 def check_cli_recording():
     script = Path(__file__).resolve().with_name("claude_sim_mcp.py")
     assert "--record-dir" not in server_config()["args"]
     assert "--ready-file" not in server_config()["args"]
+    assert server_config()["args"][-2:] == ["--view", "metric"]
+    assert server_config(view="raw")["args"][-2:] == ["--view", "raw"]
+    limited = server_config(view="raw", limit_trial=True)["args"]
+    assert limited[-3:] == ["--view", "raw", "--limit-trial"]
+    assert "--limit-trial" not in server_config()["args"]
+    for invalid in (
+        lambda: server_config(view="other"),
+        lambda: Simulator(Path("."), view="other"),
+    ):
+        try:
+            invalid()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid view accepted")
     with TemporaryDirectory(prefix="claude-sim-record-cli-") as tmp:
         ready_file = Path(tmp) / "tools-ready"
         ready_config = server_config(ready_file=ready_file)
@@ -276,6 +446,7 @@ def check_cli_recording():
             "--ready-file",
             str(ready_file.absolute()),
         ]
+        assert ready_config["args"][-4:-2] == ["--view", "metric"]
         env = {**os.environ, **ready_config["env"]}
         process = subprocess.Popen(
             [ready_config["command"], *ready_config["args"]],
@@ -329,7 +500,34 @@ def check_cli_recording():
         )
         config = json.loads(emitted.stdout)["mcpServers"]["single_arm"]
         assert config["args"][-2:] == ["--record-dir", str(new_dir.absolute())]
+        assert config["args"][-4:-2] == ["--view", "metric"]
         assert not new_dir.exists() and not new_dir.parent.exists()
+
+        raw_dir = Path(tmp) / "raw-run"
+        emitted = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(script),
+                "--print-config",
+                "--view",
+                "raw",
+                "--record-dir",
+                str(raw_dir),
+                "--limit-trial",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        config = json.loads(emitted.stdout)["mcpServers"]["single_arm"]
+        assert config["args"][-5:-1] == [
+            "--view",
+            "raw",
+            "--limit-trial",
+            "--record-dir",
+        ]
+        assert not raw_dir.exists()
 
         existing = Path(tmp) / "existing"
         existing.mkdir()
@@ -453,6 +651,133 @@ def check_grasp_guard():
     print("PASS grasp loss blocks further translation and recovers on open")
 
 
+def check_pose_freshness():
+    page = object()
+    probe = GuardProbe()
+    sim = probe.sim
+    sim.last = probe.readings(page)
+    xyz = sim.last[None][0]
+    for gap, stale in ((35.5, False), (35.4, True), (65, True)):
+        probe.values[None] = (xyz, gap)
+        assert sim.pose_changed(page) == stale, gap
+
+    probe.values[None] = (xyz, 36)
+    assert sim.execute(page, [0, 0, 10], None) is None
+    xyz = probe.values[None][0]
+    for old, gap, stale in (
+        (36, 35, False),
+        (36, 34.9, True),  # 3% relative cap
+        (69.2, 67.7, False),
+        (69.2, 67.6, True),  # 1.5 mm absolute cap
+        (36, 36.6, True),
+        (36, 65, True),  # no extra opening allowed
+        (79.4, 79.5, True),
+        (79.5, 79.4, True),  # crossed open boundary
+    ):
+        sim.last = {None: (xyz, old)}
+        probe.values[None] = (xyz, gap)
+        assert sim.pose_changed(page) == stale, (old, gap)
+    sim.last = {None: (xyz, 36)}
+    probe.values[None] = ([0.4, 0.4, xyz[2]], 35)
+    assert sim.pose_changed(page)
+    sim.last = {None: (xyz, 0.6)}
+    probe.values[None] = (xyz, 0.4)
+    assert sim.pose_changed(page)
+    # A transient drop caught by the frame guard must latch even if the gap rebounds.
+    probe.values[None] = (xyz, 36)
+    probe.assert_blocked(page)
+    assert sim.execute(page, "open", None) is None
+
+    # Every batch requires a fresh frame, including a release-only open.
+    stale = [xyz[0] + 0.58, xyz[1], xyz[2]]
+    one_pixel_jpeg = b"jpeg"
+    fake_page = SimpleNamespace(screenshot=lambda **kwargs: one_pixel_jpeg)
+    for steps in (["open"], ["open", [0, 0, 1]]):
+        probe = GuardProbe()
+        sim = probe.sim
+        sim.last = {None: (xyz, 80)}
+        probe.values[None] = (stale, 80)
+        assert sim.pose_changed(page)
+        sim.requested_view = "raw"
+        before = probe.submissions
+        image, _, issue = sim.run(fake_page, steps)
+        assert image == one_pixel_jpeg and "读数已变化" in issue
+        assert probe.submissions == before and probe.values[None] == (stale, 80)
+
+    probe = GuardProbe(dual=True)
+    sim = probe.sim
+    assert sim.execute(page, [0, 0, 10], "both") is None
+    sim.last = probe.readings(page)
+    for side in ("left", "right"):
+        probe.values[side] = (sim.last[side][0], 35)
+        assert sim.pose_changed(page)
+        probe.values[side] = sim.last[side]
+    sim.last = probe.readings(page)
+    for side in ("left", "right"):
+        xyz_side = [sim.last[side][0][0] + 0.58, *sim.last[side][0][1:]]
+        probe.values[side] = (xyz_side, 80)
+        assert sim.pose_changed(page)
+        probe.values[side] = sim.last[side]
+    print("PASS stale TCP, width limits, lifted settling, slip and dual-arm guards")
+
+
+def check_trial_limit():
+    from time import perf_counter
+
+    class Worker:
+        def close(self):
+            pass
+
+        def _call(self, operation):
+            return b"jpeg", 0, None
+
+    def make_simulator():
+        sim = Simulator(Path("."), limit_trial=True)
+        sim.worker = Worker()
+        sim.scene = "spatial03"
+        sim.last = {None: ([0.0, 0.0, 100.0], 80.0)}
+        sim.first_frame = perf_counter()
+        sim.frame = "start"
+        sim.run = lambda page, steps, arm: (b"jpeg", 0, None)
+        return sim
+
+    def response_info(response):
+        return json.loads(response["content"][0]["text"])
+
+    sim = make_simulator()
+    for batch in range(1, MAX_BATCHES + 1):
+        info = response_info(sim.call("act", Act(frame=sim.frame, steps=[[1, 0, 0]])))
+        assert info["batches"] == batch and not info["error"]
+        sim.frame = info["frame"]
+    rejected = sim.call("act", Act(frame=sim.frame, steps=[[1, 0, 0]]))
+    assert rejected["isError"]
+    assert sim.batches == MAX_BATCHES
+    assert "15 批" in rejected["content"][0]["text"]
+    assert not response_info(sim.call("observe", Observe()))["error"]
+    assert sim.batches == MAX_BATCHES
+
+    def reset(scene):
+        sim.scene = scene
+        sim.dual = False
+        sim.last = {None: ([0.0, 0.0, 100.0], 80.0)}
+        sim.frame = None
+        sim.worker = Worker()
+
+    sim.reset = reset
+    info = response_info(sim.call("reset", Reset(scene="block")))
+    assert info["scene"] == "block" and info["batches"] == 0
+    assert not response_info(
+        sim.call("act", Act(frame=info["frame"], steps=[[1, 0, 0]]))
+    )["error"]
+
+    sim = make_simulator()
+    sim.first_frame -= MAX_TRIAL_MS / 1000 + 0.01
+    rejected = sim.call("act", Act(frame=sim.frame, steps=[[1, 0, 0]]))
+    assert rejected["isError"] and "elapsed_ms" in rejected["content"][0]["text"]
+    assert sim.batches == 0
+    print("PASS trial limits: 15 batches, timeout, observe and reset")
+
+
 def check_recording(directory):
     assert directory.is_dir()
     actions_path = directory / "actions.jsonl"
@@ -496,9 +821,13 @@ async def check(client):
 
 
 async def main():
-    CAPTURED.clear()
     check_cli_recording()
+    check_launcher_views()
     check_grasp_guard()
+    check_pose_freshness()
+    check_trial_limit()
+    await check_raw_view()
+    CAPTURED.clear()
     with TemporaryDirectory(prefix="claude-sim-record-") as tmp:
         record_dir = Path(tmp) / "run"
         server = StdioServerParameters(**server_config(record_dir))

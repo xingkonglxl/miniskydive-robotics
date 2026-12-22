@@ -23,9 +23,18 @@ import sim_bench as bench
 
 ALL_SCENES = {**numeric.SCENES, **numeric.DUAL_SCENES}
 DUAL_SIDES = ("left", "right")
+VIEWS = ("metric", "raw")
+MAX_BATCHES = 15
+MAX_TRIAL_MS = 180_000
 DIRECTIONS = {
-    False: "单臂腕图斜视：+X 上、+Y 左、+Z 上；按两指与目标的相对位置判断，勿只看图面中心",
-    True: "双臂世界 +X 右、+Y 远、+Z 上",
+    "metric": (
+        "左：腕高正交俯视，右+ΔX、上+ΔY，每格50mm；网格刻度是相对红十字的位移，"
+        "目标在左/下则为负、右/上则为正，直接作为增量。红十字=当前TCP控制点，"
+        "两指位置看画面里的夹爪。抓取前让两指夹住目标；夹住后按物体中心到目标点的位移。"
+        "右上：ΔX-Z侧视，桌面Z=0，红圈=当前TCP高度。右下：原主视角，用于消歧。"
+    ),
+    "raw": "单臂腕图斜视：+X 上、+Y 左、+Z 上；按两指与目标的相对位置判断，勿只看图面中心",
+    "dual": "双臂世界 +X 右、+Y 远、+Z 上",
 }
 
 
@@ -139,9 +148,14 @@ def revision(page):
 class Simulator:
     """One browser per serial stdio session; the client never chooses the URL."""
 
-    def __init__(self, root, recorder=None):
+    def __init__(self, root, recorder=None, view="metric", limit_trial=False):
+        if view not in VIEWS:
+            raise ValueError(f"unknown view: {view}")
         self.root = root
         self.recorder = recorder
+        self.requested_view = view
+        self.limit_trial = limit_trial
+        self.batches = 0
         self.worker = None
         self.scene = None
         self.dual = False
@@ -150,6 +164,10 @@ class Simulator:
         self.first_frame = None
         self.lifted_grasp = set()
         self.grasp_lost = set()
+
+    @property
+    def view(self):
+        return "raw" if self.dual else self.requested_view
 
     def close(self):
         if self.worker:
@@ -327,7 +345,10 @@ class Simulator:
                 error = math.dist(expected, after_values[side][0])
                 if error > 0.5:
                     name = self.side_label(side)
-                    return f"{name}未到位（偏差 {error:.1f} mm）"
+                    return (
+                        f"{name}未到位（偏差 {error:.1f} mm）；请按新图核对实际位置，"
+                        "不要假设本批已完整执行。"
+                    )
         if step == "close":
             for side in targets:
                 if after_values[side][1] < 0.5:
@@ -344,9 +365,8 @@ class Simulator:
 
     def run(self, page, steps, arm=None):
         issue = None
-        # A grasp can settle by a few tenths of a millimetre between calls.
         if steps and self.pose_changed(page):
-            issue = "读数已变化，未执行；按新图重新判断"
+            issue = "读数已变化，本批未执行；返回图已更新，请直接按新图继续下一批"
         else:
             for index, step in enumerate(steps, 1):
                 reason = self.execute(page, step, arm)
@@ -354,18 +374,42 @@ class Simulator:
                     issue = f"第 {index} 步中止：{reason}。后续未执行。"
                     break
         before = perf_counter()
-        image = page.screenshot(type="jpeg", quality=bench.FRAME_QUALITY)
+        if self.view == "metric":
+            data_url = page.evaluate("window.skydive.capture('metric')")
+            prefix = "data:image/jpeg;base64,"
+            if not isinstance(data_url, str) or not data_url.startswith(prefix):
+                raise RuntimeError("测量视图没有返回 JPEG 数据")
+            image = base64.b64decode(data_url[len(prefix) :], validate=True)
+            if not image:
+                raise RuntimeError("测量视图返回了空图像")
+        else:
+            image = page.screenshot(type="jpeg", quality=bench.FRAME_QUALITY)
         capture_ms = round((perf_counter() - before) * 1000)
         self.last = self.current_readings(page)
+        self.mark_grasp_loss(self.lifted_grasp, self.last)
         return image, capture_ms, issue
 
     def pose_changed(self, page):
         current = self.current_readings(page)
-        return any(
-            math.dist(current[side][0], self.last[side][0]) > 0.5
-            or abs(current[side][1] - self.last[side][1]) > 0.5
-            for side in current
-        )
+        self.mark_grasp_loss(self.lifted_grasp, current)
+        for side, (xyz, gap) in current.items():
+            old_xyz, old_gap = self.last[side]
+            if math.dist(xyz, old_xyz) > 0.5:
+                return True
+            if self.is_grasp_width(gap) != self.is_grasp_width(old_gap):
+                return True
+            tightening = old_gap - gap
+            if abs(tightening) <= 0.5:
+                continue
+            # Only a lifted single-arm grasp may settle slightly between frames.
+            if not (
+                not self.dual
+                and side in self.lifted_grasp
+                and self.is_grasp_width(old_gap)
+                and 0.5 < tightening <= min(1.5, old_gap * 0.03)
+            ):
+                return True
+        return False
 
     def call(self, name, request):
         start = perf_counter()
@@ -383,6 +427,14 @@ class Simulator:
                 )
             if not self.dual and request.arm is not None:
                 return result("单臂场景不要指定 arm。", error=True)
+            if self.limit_trial:
+                elapsed_ms = round((start - self.first_frame) * 1000)
+                if self.batches >= MAX_BATCHES or elapsed_ms >= MAX_TRIAL_MS:
+                    return result(
+                        f"本轮已达上限（{self.batches} 批，elapsed_ms={elapsed_ms}）。本批未执行，请停止并报告结果。",
+                        error=True,
+                    )
+            self.batches += 1
             steps = request.steps
         arm = request.arm if isinstance(request, Act) else None
         image, capture_ms, issue = self.worker._call(
@@ -392,16 +444,20 @@ class Simulator:
         now = perf_counter()
         if isinstance(request, Reset):
             self.first_frame = now
+            self.batches = 0
         info = {
             "scene": self.scene,
             "goal": ALL_SCENES[self.scene],
-            "directions": DIRECTIONS[self.dual],
+            "view": self.view,
+            "directions": DIRECTIONS["dual" if self.dual else self.view],
             "frame": self.frame,
             "tool_ms": round((now - start) * 1000),
             "capture_ms": capture_ms,
             "elapsed_ms": round((now - self.first_frame) * 1000),
             "error": issue,
         }
+        if self.limit_trial:
+            info["batches"] = self.batches
         if self.dual:
             info["arms"] = {
                 side: {
@@ -486,9 +542,13 @@ def reply(sim, raw):
     return dict(response, result=value)
 
 
-def server_config(record_dir=None, ready_file=None):
+def server_config(record_dir=None, ready_file=None, view="metric", limit_trial=False):
     # Playwright can live outside the virtualenv in the benchmark dependency tree.
-    arguments = ["-B", str(Path(__file__).resolve())]
+    if view not in VIEWS:
+        raise ValueError(f"unknown view: {view}")
+    arguments = ["-B", str(Path(__file__).resolve()), "--view", view]
+    if limit_trial:
+        arguments.append("--limit-trial")
     for flag, path in (("--record-dir", record_dir), ("--ready-file", ready_file)):
         if path is not None:
             arguments.extend([flag, str(Path(path).expanduser().absolute())])
@@ -527,11 +587,24 @@ if __name__ == "__main__":
     parser.add_argument(
         "--ready-file", type=Path, help="Signal tool discovery to the session launcher"
     )
+    parser.add_argument(
+        "--view",
+        choices=VIEWS,
+        default="metric",
+        help="Single-arm observation view (dual-arm sessions always use raw screenshots)",
+    )
+    parser.add_argument(
+        "--limit-trial",
+        action="store_true",
+        help=f"Reject new act calls after {MAX_BATCHES} batches or {MAX_TRIAL_MS} ms per reset",
+    )
     args = parser.parse_args()
     record_dir = args.record_dir.expanduser() if args.record_dir else None
     ready_file = args.ready_file.expanduser() if args.ready_file else None
     if args.print_config:
-        config = server_config(record_dir, ready_file)
+        config = server_config(
+            record_dir, ready_file, view=args.view, limit_trial=args.limit_trial
+        )
         print(json.dumps({"mcpServers": {"single_arm": config}}, indent=2))
         sys.exit(0)
     try:
@@ -541,7 +614,9 @@ if __name__ == "__main__":
         sys.exit(2)
     bench.VIEWPORT.update(width=1280, height=828)
     with TemporaryDirectory(prefix="single-arm-") as directory:
-        session = Simulator(Path(directory), recorder)
+        session = Simulator(
+            Path(directory), recorder, view=args.view, limit_trial=args.limit_trial
+        )
         try:
             serve(session, ready_file)
         finally:
