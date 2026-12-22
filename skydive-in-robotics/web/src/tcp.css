@@ -347,3 +347,203 @@
   }
   .axis-mode #padWidth { display: none; }
 }
+
+/* Numeric-only console. Reuse the same pose readouts, editor and gripper. */
+.numeric-mode {
+  --deck: 128px;
+  --inner: clamp(10px, 1.4vw, 22px);
+}
+.numeric-mode main {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.numeric-mode:not(.focus-mode) main {
+  height: calc(100dvh - var(--bar));
+  grid-template-rows: auto minmax(200px, 1fr) var(--deck);
+  min-height: 0;
+}
+.numeric-mode #gizmo {
+  grid-template-columns: minmax(0, 1fr) clamp(236px, 22vw, 340px);
+  grid-template-rows: 1fr;
+}
+.numeric-mode #gizmo :is(.axis-pad, .head, .pad-options, .tcp-columns, .tcp-nudge, .tcp-steps) {
+  display: none;
+}
+.numeric-mode #tcpEditor {
+  display: grid;
+  grid-template-columns: 1fr 1.16fr;
+  grid-template-areas: 'title mode' 'axes input' 'axes status';
+  grid-template-rows: 32px 46px 22px;
+  align-content: center;
+  gap: 4px calc(2 * var(--inner));
+  padding-inline: var(--inner);
+}
+.numeric-mode #tcpEditor > .tcp-heading {
+  display: contents;
+}
+.numeric-mode #tcpTitle {
+  grid-area: title;
+}
+.numeric-mode .tcp-mode {
+  grid-area: mode;
+  justify-self: start;
+}
+.numeric-mode .tcp-mode button {
+  padding-inline: 15px;
+  height: 28px;
+}
+.numeric-mode #tcpAxes {
+  grid-area: axes;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  gap: 6px;
+}
+.numeric-mode .tcp-axis {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  background: #f4f7fb;
+  padding-inline: 10px;
+  max-height: none;
+  border-radius: 9px;
+}
+.numeric-mode .tcp-current {
+  font-size: clamp(17px, 1.5vw, 22px);
+}
+.numeric-mode .tcp-current small {
+  margin-right: 0;
+}
+.numeric-mode .tcp-entry {
+  grid-area: input;
+  margin: 0;
+  gap: 10px;
+}
+.numeric-mode .tcp-entry input {
+  font-size: 18px;
+  height: 42px;
+}
+.numeric-mode :is(#tcpApply, #padOpen, #padClose) {
+  font-size: 15px;
+  height: 42px;
+}
+.numeric-mode #tcpApply {
+  padding-inline: 15px;
+}
+.numeric-mode .tcp-footer {
+  grid-area: status;
+  margin: 0;
+}
+.numeric-mode .tcp-footer :is(output, button) {
+  font-size: 13px;
+}
+.numeric-mode #gizmo .pad-config {
+  grid-column: auto;
+  display: flex;
+  padding: 0;
+}
+.numeric-mode #gizmo .pad-claw {
+  padding: 0;
+  border: 0;
+  margin-inline: var(--inner);
+}
+.numeric-mode .pad-claw h3 {
+  font-size: 15px;
+  white-space: nowrap;
+}
+.numeric-mode #padWidth {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}
+@media (max-width: 1090px) {
+  .numeric-mode #tcpEditor {
+    grid-template-columns: 1fr 1.25fr;
+  }
+  .numeric-mode .tcp-current small,
+  .numeric-mode #tcpVectorLabel {
+    display: none;
+  }
+  .numeric-mode .tcp-heading h2 small {
+    display: inline;
+  }
+  .numeric-mode .tcp-axis {
+    padding-inline: 5px;
+  }
+  .numeric-mode .tcp-entry input {
+    font-size: 15px;
+  }
+  .numeric-mode .tcp-entry {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .numeric-mode #tcpApply {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 900px) {
+  .numeric-mode {
+    --deck: 196px;
+  }
+  .numeric-mode.focus-mode main {
+    grid-template-rows: minmax(200px, 1fr) var(--deck);
+    height: 100dvh;
+    min-height: 0;
+  }
+  .numeric-mode #tcpEditor {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: 'title mode' 'axes axes' 'input input' 'status status';
+    grid-template-rows: 32px 64px 46px 22px;
+  }
+  .numeric-mode .tcp-axis {
+    align-items: center;
+  }
+  .numeric-mode #gizmo {
+    grid-template-columns: minmax(0, 1fr) 200px;
+  }
+  .numeric-mode .pad-claw .row {
+    display: grid;
+    grid-template-columns: 1fr;
+    justify-content: stretch;
+  }
+  .numeric-mode .pad-claw h3 {
+    font-size: 13px;
+  }
+  .numeric-mode #padWidth {
+    font-size: 13px;
+  }
+}
+@media (max-width: 620px) {
+  .numeric-mode {
+    --deck: 299px;
+  }
+  .numeric-mode #gizmo {
+    grid-template-columns: 1fr;
+    grid-template-rows: 188px 1fr;
+  }
+  .numeric-mode #gizmo .pad-config {
+    min-height: 0;
+  }
+  .numeric-mode .pad-claw .row {
+    display: flex;
+  }
+}
+@media (max-width: 555px), (max-width: 1024px) and (orientation: portrait) {
+  .numeric-mode main {
+    grid-template-columns: 1fr;
+  }
+  .numeric-mode:not(.focus-mode) main {
+    grid-template-rows: auto minmax(115px, 1.1fr) minmax(105px, 1fr) var(--deck);
+  }
+  .numeric-mode.focus-mode main {
+    grid-template-rows: minmax(125px, 1.1fr) minmax(115px, 1fr) var(--deck);
+  }
+}
+@media (max-width: 555px) {
+  .mode-switch:has(#numericMode:not([hidden])) button {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .numeric-mode .tcp-mode button {
+    padding-inline: 9px;
+  }
+}

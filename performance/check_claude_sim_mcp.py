@@ -1,0 +1,511 @@
+"""Exercise both real simulators over MCP stdio. No model or OS input."""
+
+import asyncio
+import base64
+import io
+import json
+import math
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+
+from mcp import ClientSession, StdioServerParameters, stdio_client
+from PIL import Image
+
+from claude_sim_mcp import ALL_SCENES, DIRECTIONS, Simulator, server_config
+from numeric_bench import DUAL_SCENES, SCENES
+from sim_bench import BlockedAction
+
+CAPTURED = []
+BAD_STEPS = (
+    [[True, 0, 0]],
+    ["close"] * 3,
+    [[250, 250, 0]],
+    [[0, 0, 0]],
+    ["click"],
+)
+
+
+async def capture(client, name, *, stopped=False, **args):
+    res = await client.call_tool(name, args)
+    assert bool(res.is_error) == stopped, res.content[0].text
+    text, image = res.content
+    info = json.loads(text.text)
+    assert bool(info["error"]) == stopped
+    assert info["capture_ms"] <= info["tool_ms"]
+    assert info["directions"] == DIRECTIONS["arms" in info]
+    assert image.mime_type == "image/jpeg"
+    raw_image = base64.b64decode(image.data, validate=True)
+    with Image.open(io.BytesIO(raw_image)) as frame:
+        assert frame.size == (1280, 828)
+        frame.verify()
+    CAPTURED.append(
+        {
+            "tool": name,
+            "arguments": args,
+            "receipt": info,
+            "image": raw_image,
+        }
+    )
+    return info
+
+
+async def rejected(client, frame, steps, **extra):
+    res = await client.call_tool("act", {"frame": frame, "steps": steps, **extra})
+    assert res.is_error and len(res.content) == 1, "invalid request was executed"
+
+
+async def reject_bad_batches(client, frame, **extra):
+    for bad in BAD_STEPS:
+        await rejected(client, frame, [[3, 0, 0], *bad], **extra)
+
+
+def arm_pose(info, side):
+    assert set(info["arms"]) == {"left", "right"}
+    arm = info["arms"][side]
+    return arm["xyz_mm"], arm["gripper_mm"]
+
+
+def assert_displacement(before, after, side, target, tolerance=0.5):
+    start_xyz, _ = arm_pose(before, side)
+    end_xyz, _ = arm_pose(after, side)
+    moved = [end - start for start, end in zip(start_xyz, end_xyz)]
+    assert math.dist(moved, target) < tolerance, (side, moved, target)
+
+
+async def check_single_arm(client):
+    for scene, goal in SCENES.items():
+        initial = await capture(client, "reset", scene=scene)
+        assert initial["scene"] == scene and initial["goal"] == goal
+        assert initial["elapsed_ms"] == 0
+        assert "arms" not in initial and len(initial["xyz_mm"]) == 3
+        moved = await capture(client, "act", frame=initial["frame"], steps=[[3, 0, 0]])
+        assert abs(moved["xyz_mm"][0] - initial["xyz_mm"][0] - 3) < 0.1
+        await rejected(client, initial["frame"], [[3, 0, 0]])
+        returned = await capture(
+            client, "act", frame=moved["frame"], steps=[[-3, 0, 0]]
+        )
+        assert math.dist(initial["xyz_mm"], returned["xyz_mm"]) < 0.1
+        print("PASS single", scene, "reset, frame freshness and reversible movement")
+
+    initial = await capture(client, "reset", scene="spatial03")
+    await rejected(client, initial["frame"], [[3, 0, 0]], arm="left")
+    await reject_bad_batches(client, initial["frame"])
+    await rejected(client, initial["frame"], [[3, 0, 0]], arm="middle")
+    now = await capture(client, "observe")
+    assert now["xyz_mm"] == initial["xyz_mm"]
+    await rejected(client, initial["frame"], ["close"])
+
+    blocked = await capture(
+        client,
+        "act",
+        frame=now["frame"],
+        steps=[[0, 0, -275], "close"],
+        stopped=True,
+    )
+    assert blocked["gripper_mm"] == 80 and blocked["xyz_mm"] == now["xyz_mm"]
+    empty = await capture(
+        client,
+        "act",
+        frame=blocked["frame"],
+        steps=["close", [5, 0, 0]],
+        stopped=True,
+    )
+    assert empty["xyz_mm"] == now["xyz_mm"] and empty["gripper_mm"] < 0.5
+    opened = await capture(client, "act", frame=empty["frame"], steps=["open"])
+    assert opened["gripper_mm"] == 80
+    print("PASS single batch validation, blocked motion, empty grasp and recovery")
+
+
+async def check_dual_arm(client):
+    for scene, goal in DUAL_SCENES.items():
+        initial = await capture(client, "reset", scene=scene)
+        assert initial["scene"] == scene and initial["goal"] == goal
+        assert initial["elapsed_ms"] == 0
+        assert "xyz_mm" not in initial and "gripper_mm" not in initial
+
+        await rejected(client, initial["frame"], [[3, 0, 0]])
+        await rejected(client, initial["frame"], [[3, 0, 0]], arm="middle")
+        left = await capture(
+            client,
+            "act",
+            frame=initial["frame"],
+            steps=[[3, 0, 0]],
+            arm="left",
+        )
+        assert_displacement(initial, left, "left", [3, 0, 0])
+        assert_displacement(initial, left, "right", [0, 0, 0], tolerance=0.1)
+        await rejected(client, initial["frame"], [[0, 3, 0]], arm="right")
+
+        right = await capture(
+            client,
+            "act",
+            frame=left["frame"],
+            steps=[[0, 3, 0]],
+            arm="right",
+        )
+        assert_displacement(left, right, "right", [0, 3, 0])
+        assert_displacement(left, right, "left", [0, 0, 0], tolerance=0.1)
+
+        both = await capture(
+            client,
+            "act",
+            frame=right["frame"],
+            steps=[[0, 0, 5]],
+            arm="both",
+        )
+        assert_displacement(right, both, "left", [0, 0, 5])
+        assert_displacement(right, both, "right", [0, 0, 5])
+
+        # Returning to an independent arm must disable synchronous control.
+        separate = await capture(
+            client,
+            "act",
+            frame=both["frame"],
+            steps=[[-1, 0, 0]],
+            arm="left",
+        )
+        assert_displacement(both, separate, "left", [-1, 0, 0])
+        assert_displacement(both, separate, "right", [0, 0, 0], tolerance=0.1)
+        print("PASS dual", scene, "independent, synchronous and switch-back motion")
+
+    # Malformed requests from either single- or dual-arm schemas reject safely.
+    initial = await capture(client, "reset", scene="lift_pot")
+    await reject_bad_batches(client, initial["frame"], arm="both")
+
+    # An unreachable linked move must commit neither arm nor the following close.
+    blocked = await capture(
+        client,
+        "act",
+        frame=initial["frame"],
+        steps=[[-300, 0, 0], "close"],
+        arm="both",
+        stopped=True,
+    )
+    for side in ("left", "right"):
+        start_xyz, start_gap = arm_pose(initial, side)
+        end_xyz, end_gap = arm_pose(blocked, side)
+        assert end_xyz == start_xyz and end_gap == start_gap
+
+    # Recover in the same synchronous mode while the rejection alert would
+    # otherwise still be visible; the visible world button clears it first.
+    opened_both = await capture(
+        client, "act", frame=blocked["frame"], steps=["open"], arm="both"
+    )
+    for side in ("left", "right"):
+        assert arm_pose(opened_both, side)[1] == 80
+
+    # Close one arm above the handle, then verify batch abort and independent
+    # recovery.
+    empty = await capture(
+        client,
+        "act",
+        frame=opened_both["frame"],
+        steps=["close", [0, 0, 3]],
+        arm="left",
+        stopped=True,
+    )
+    assert arm_pose(empty, "left")[1] < 0.5
+    assert arm_pose(empty, "right")[1] == 80
+    assert arm_pose(empty, "left")[0] == arm_pose(blocked, "left")[0]
+    opened = await capture(
+        client, "act", frame=empty["frame"], steps=["open"], arm="left"
+    )
+    assert arm_pose(opened, "left")[1] == 80
+    print("PASS dual batch validation, atomic rejection, empty grasp and recovery")
+
+    # Verify the visible synchronous controls actually close on both pot handles
+    # and carry the pot through a full lift-and-release sequence.
+    start = await capture(client, "reset", scene="lift_pot")
+    lowered = await capture(
+        client,
+        "act",
+        frame=start["frame"],
+        steps=[[0, 0, -120]],
+        arm="both",
+    )
+    for side in ("left", "right"):
+        assert_displacement(start, lowered, side, [0, 0, -120])
+    closed = await capture(
+        client,
+        "act",
+        frame=lowered["frame"],
+        steps=["close"],
+        arm="both",
+    )
+    for side in ("left", "right"):
+        gap = arm_pose(closed, side)[1]
+        assert 30 < gap < 42, (side, gap)
+    lifted = await capture(
+        client,
+        "act",
+        frame=closed["frame"],
+        steps=[[0, 0, 120]],
+        arm="both",
+    )
+    for side in ("left", "right"):
+        start_z = arm_pose(start, side)[0][2]
+        lifted_z = arm_pose(lifted, side)[0][2]
+        assert abs(lifted_z - start_z) < 2.5, (side, lifted_z, start_z)
+        assert 30 < arm_pose(lifted, side)[1] < 42
+    released = await capture(
+        client,
+        "act",
+        frame=lifted["frame"],
+        steps=["open"],
+        arm="both",
+    )
+    for side in ("left", "right"):
+        assert arm_pose(released, side)[1] == 80
+    print("PASS dual synchronous pot grasp, lift and release")
+
+
+def check_cli_recording():
+    script = Path(__file__).resolve().with_name("claude_sim_mcp.py")
+    assert "--record-dir" not in server_config()["args"]
+    assert "--ready-file" not in server_config()["args"]
+    with TemporaryDirectory(prefix="claude-sim-record-cli-") as tmp:
+        ready_file = Path(tmp) / "tools-ready"
+        ready_config = server_config(ready_file=ready_file)
+        assert ready_config["args"][-2:] == [
+            "--ready-file",
+            str(ready_file.absolute()),
+        ]
+        env = {**os.environ, **ready_config["env"]}
+        process = subprocess.Popen(
+            [ready_config["command"], *ready_config["args"]],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        initialize = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": {"name": "check", "version": "1"},
+            },
+        }
+        process.stdin.write(json.dumps(initialize) + "\n")
+        process.stdin.flush()
+        assert json.loads(process.stdout.readline())["id"] == 1
+        assert not ready_file.exists(), "ready marker appeared before tools/list"
+        tools_list = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
+        process.stdin.write(json.dumps(tools_list) + "\n")
+        process.stdin.flush()
+        listed = json.loads(process.stdout.readline())
+        assert listed["id"] == 2 and len(listed["result"]["tools"]) == 3
+        deadline = time.monotonic() + 2
+        while not ready_file.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert ready_file.is_file()
+        process.stdin.close()
+        assert process.wait(timeout=10) == 0
+        process.stdout.close()
+        process.stderr.close()
+
+        new_dir = Path(tmp) / "missing-parent" / "run"
+        emitted = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(script),
+                "--print-config",
+                "--record-dir",
+                str(new_dir),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        config = json.loads(emitted.stdout)["mcpServers"]["single_arm"]
+        assert config["args"][-2:] == ["--record-dir", str(new_dir.absolute())]
+        assert not new_dir.exists() and not new_dir.parent.exists()
+
+        existing = Path(tmp) / "existing"
+        existing.mkdir()
+        marker = existing / "keep.txt"
+        marker.write_text("keep", encoding="utf-8")
+        refused = subprocess.run(
+            [sys.executable, "-B", str(script), "--record-dir", str(existing)],
+            input="",
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        assert refused.returncode != 0
+        assert "无法创建记录目录" in refused.stderr
+        assert marker.read_text(encoding="utf-8") == "keep"
+        assert list(existing.iterdir()) == [marker]
+    print("PASS record-dir config no-create, exclusive create and refusal")
+
+
+class GuardProbe:
+    """Minimal visible-state fake for grasp interlock state transitions."""
+
+    def __init__(self, dual=False):
+        self.sim = Simulator(Path("."))
+        self.sim.dual = dual
+        self.sim.worker = SimpleNamespace(_wait_stable=self.wait_stable)
+        self.sim.current_readings = self.readings
+        if dual:
+            self.sim.ensure_dual_mode = lambda page, arm: None
+            self.sim.submit_dual = self.submit
+        else:
+            self.sim.submit_single = self.submit
+        sides = ("left", "right") if dual else (None,)
+        self.values = {side: ([0.0, 0.0, 100.0], 36.0) for side in sides}
+        self.submissions = 0
+        self.drop_on_move = False
+        self.shortfall = 0.0
+        self.timed_out = False
+
+    def wait_stable(self, page):
+        if self.timed_out:
+            self.values[None] = (self.values[None][0], 0.1)
+            raise BlockedAction("动作未稳定，请核对下一帧")
+
+    def readings(self, page):
+        return self.values.copy()
+
+    def submit(self, page, step, arm=None):
+        self.submissions += 1
+        sides = ("left", "right") if arm == "both" else (arm,)
+        for side in sides:
+            xyz, gap = self.values[side]
+            if step == "open":
+                self.values[side] = (xyz, 80.0)
+                continue
+            moved = [value + delta for value, delta in zip(xyz, step)]
+            moved[2] -= self.shortfall
+            self.values[side] = (moved, 0.0 if self.drop_on_move else gap)
+        if self.shortfall and step != "open":
+            return f"未到位 · 偏差 {self.shortfall} mm"
+
+    def assert_blocked(self, page, arm=None):
+        before = self.submissions
+        issue = self.sim.execute(page, [5, 0, 0], arm)
+        assert issue and "禁止继续平移" in issue and self.submissions == before
+
+
+def check_grasp_guard():
+    page = object()
+
+    for shortfall in (0.0, 2.5):
+        probe = GuardProbe()
+        sim = probe.sim
+        probe.drop_on_move = True
+        probe.shortfall = shortfall
+        issue = sim.execute(page, [0, 0, 20], None)
+        assert issue and "0.5 mm 以下" in issue and "禁止继续平移" in issue
+        assert ("未到位" in issue) == bool(shortfall)
+        assert probe.values[None][0][2] == 120 - shortfall
+        probe.assert_blocked(page)
+        assert sim.execute(page, "open", None) is None
+        assert not sim.grasp_lost and not sim.lifted_grasp
+        probe.drop_on_move = False
+        probe.shortfall = 0.0
+        assert sim.execute(page, [0, 0, 1], None) is None
+        assert None not in sim.lifted_grasp, "open gripper must not count as a grasp"
+
+    # A slip that appears after the lifting frame must still block the next move.
+    probe = GuardProbe()
+    sim = probe.sim
+    assert sim.execute(page, [0, 0, 20], None) is None
+    assert None in sim.lifted_grasp
+    probe.values[None] = (probe.values[None][0], 0.0)
+    probe.assert_blocked(page)
+
+    # Dual-arm loss is tracked per side and blocks both-left and linked moves.
+    probe = GuardProbe(dual=True)
+    sim = probe.sim
+    assert sim.execute(page, [0, 0, 20], "left") is None
+    assert sim.lifted_grasp == {"left"}
+    probe.values["left"] = (probe.values["left"][0], 0.0)
+    for arm in ("left", "both"):
+        probe.assert_blocked(page, arm)
+    assert sim.execute(page, [0, 0, 1], "right") is None
+    assert probe.values["right"][1] == 36.0
+    assert sim.execute(page, "open", "left") is None
+    assert "left" not in sim.grasp_lost
+
+    # A stable-wait timeout must not discard a grasp loss detected in its final
+    # reading and allow the next translation to bypass the interlock.
+    probe = GuardProbe()
+    sim = probe.sim
+    assert sim.execute(page, [0, 0, 20], None) is None
+    assert sim.lifted_grasp == {None}
+    probe.timed_out = True
+    issue = sim.execute(page, [5, 0, 0], None)
+    assert issue and "禁止继续平移" in issue
+    assert None in sim.grasp_lost and None not in sim.lifted_grasp
+    probe.timed_out = False
+    probe.assert_blocked(page)
+    print("PASS grasp loss blocks further translation and recovers on open")
+
+
+def check_recording(directory):
+    assert directory.is_dir()
+    actions_path = directory / "actions.jsonl"
+    entries = [
+        json.loads(line)
+        for line in actions_path.read_text(encoding="utf-8").splitlines()
+    ]
+    assert entries and len(entries) == len(CAPTURED)
+    assert {path.name for path in directory.iterdir()} == {
+        "actions.jsonl",
+        *(entry["image"] for entry in entries),
+    }
+    for sequence, (entry, captured) in enumerate(zip(entries, CAPTURED), 1):
+        assert entry["sequence"] == sequence
+        assert entry["tool"] == captured["tool"]
+        assert entry["arguments"] == captured["arguments"]
+        assert entry["receipt"] == captured["receipt"]
+        assert entry["is_error"] == bool(captured["receipt"]["error"])
+        assert datetime.fromisoformat(entry["recorded_at"]).tzinfo is not None
+        assert entry["image"].startswith(f"{sequence:06d}-{entry['tool']}")
+        assert entry["image"].endswith(".jpg")
+        assert (directory / entry["image"]).read_bytes() == captured["image"]
+    assert any(entry["is_error"] for entry in entries)
+    print("PASS recording contains only accepted actions, receipts and exact JPEGs")
+
+
+async def check(client):
+    await client.initialize()
+    tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+    assert set(tools) == {"reset", "observe", "act"}
+    scene_schema = tools["reset"].input_schema["properties"]["scene"]
+    assert set(scene_schema["enum"]) == set(ALL_SCENES)
+    assert set(tools["act"].input_schema["properties"]["arm"]["anyOf"][0]["enum"]) == {
+        "left",
+        "right",
+        "both",
+    }
+    assert "Follow the frame's directions" in tools["act"].description
+    await check_single_arm(client)
+    await check_dual_arm(client)
+
+
+async def main():
+    CAPTURED.clear()
+    check_cli_recording()
+    check_grasp_guard()
+    with TemporaryDirectory(prefix="claude-sim-record-") as tmp:
+        record_dir = Path(tmp) / "run"
+        server = StdioServerParameters(**server_config(record_dir))
+        async with stdio_client(server) as pipes, ClientSession(*pipes) as client:
+            await check(client)
+        check_recording(record_dir)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

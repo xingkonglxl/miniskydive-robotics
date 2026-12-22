@@ -85,9 +85,10 @@ Third-party notices are in ../licenses/.
         <div class="scene-tools">
           <div class="task">
             <svg><use href="#cube" /></svg>
-            <select id="task" aria-label="选择 RoboTwin 任务">
+            <select id="task" aria-label="选择双臂任务">
               <option value="lift_pot">双臂抬锅</option>
               <option value="stack_blocks_two">积木堆叠</option>
+              <option value="sort_blocks_two">双色分拣</option>
             </select>
             <svg><use href="#arrow" /></svg>
           </div>
@@ -138,7 +139,7 @@ Third-party notices are in ../licenses/.
         <button
           id="sync"
           aria-pressed="false"
-          title="开启后，操作任一侧会让两臂同时执行相同增量。Esc 取消同步"
+          title="开启后，任一侧输入 XYZ、按键或调节夹爪都会同时控制双臂。Esc 取消同步"
         >
           <svg><use href="#link" /></svg>双臂同步
         </button>
@@ -158,6 +159,7 @@ Third-party notices are in ../licenses/.
       <script src="tasks.js"></script>
       <script src="view.js"></script>
       <script src="simulation.js"></script>
+      <script src="../src/xyz.js"></script>
       <script src="ui.js"></script>
     </template>
     <script src="../src/welcome.js?v=5"></script>

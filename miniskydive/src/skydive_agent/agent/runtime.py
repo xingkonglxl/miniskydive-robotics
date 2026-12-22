@@ -68,6 +68,7 @@ class SkyDiveRuntime:
         display_provider: Callable[[], int] | None = None,
     ):
         self.cfg = cfg or AppConfig()
+        self.fast_output = _FAST_OUTPUT
         self.preview_only = False
         if history is not None:
             self.history: HistoryStore = history
@@ -1166,7 +1167,7 @@ class SkyDiveRuntime:
                         f"{frame_info}\n"
                         f"{_res_note(attach_frame)}"
                         f"Step: {step}/{self.cfg.agent.max_steps_per_task}\n"
-                        + _FAST_OUTPUT
+                        + self.fast_output
                     )
                 elif step == 1:
                     attach_frame = initial_frame
@@ -1176,7 +1177,7 @@ class SkyDiveRuntime:
                         f"New user request ({source}): {goal}\n"
                         f"{_res_note(attach_frame)}"
                         f"Step: {step}/{self.cfg.agent.max_steps_per_task}\n"
-                        + _FAST_OUTPUT
+                        + self.fast_output
                     )
                 elif not from_reflect:
                     # Fast closed-loop continuation: feed the freshly captured post-action screenshot
@@ -1222,7 +1223,7 @@ class SkyDiveRuntime:
                         f"{post_action_stale_note}{stream_notes}"
                         f"{plan_line}"
                         "Inspect the latest screenshot and stream updates. If complete, emit `done \"brief summary\"`. "
-                        + _FAST_OUTPUT
+                        + self.fast_output
                     )
                     pending_fast_summary = ""
                 else:
@@ -1268,7 +1269,7 @@ class SkyDiveRuntime:
                         f"{post_action_stale_note}{stream_notes}"
                         f"Execute the planner's next_action_plan: {active_plan}"
                         f"{recall_block}"
-                        + _FAST_OUTPUT
+                        + self.fast_output
                     )
                     recalled_history = ""
 

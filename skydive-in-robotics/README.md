@@ -22,17 +22,17 @@ Both simulators run MuJoCo locally in WebAssembly. Three.js renders the camera v
 
 ### [Dual arms · 双臂仿真](https://619lyz.github.io/skydive-in-robotics/dual/)
 
-Select **双臂仿真** to [lift a pot](https://619lyz.github.io/skydive-in-robotics/dual/) or [stack two blocks](https://619lyz.github.io/skydive-in-robotics/dual/?task=stack_blocks_two). Watch both arms in the main view and each gripper in its own wrist view. The arms start independent. Enable **双臂同步** to move them together. Press Esc to unlink them.
+Open `web/dual/index.html` locally for all three exercises: pot lifting, block stacking, and [two-color sorting](docs/dual-scenes.zh-CN.md). Use the main view to watch both arms and each wrist view to check its gripper. Enable **双臂同步** to move both arms together. Press Esc to unlink them.
 
-点击「双臂仿真」，选择双臂抬锅或积木堆叠。用主视角观察双臂配合，用左右腕相机分别对准夹爪。默认独立控制，开启「双臂同步」后可同时移动或开合，按 Esc 取消同步。[操作示例与 JavaScript 接口 · Dual-arm guide](docs/dual.md)
+打开本地 `web/dual/index.html`，可练习双臂抬锅、积木堆叠和[双色分拣](docs/dual-scenes.zh-CN.md)三项任务。用主视角观察双臂配合，用左右腕相机分别对准夹爪。默认独立控制，开启「双臂同步」后可同时移动或开合，按 Esc 取消同步。[操作示例与 JavaScript 接口 · Dual-arm guide](docs/dual.md)
 
 [![Two Panda arms holding a pot by its handles · 双臂夹住两侧锅柄抬锅](docs/dual-preview.png)](https://619lyz.github.io/skydive-in-robotics/dual/)
 
 ### [Single arm · 单臂仿真](https://619lyz.github.io/skydive-in-robotics/#sim)
 
-Select **单臂仿真** or press Esc on the home page. Choose one of five tasks in the upper left. The end-effector controls start open and the joint controls start collapsed.
+Open `web/index.html` locally and select **单臂仿真** or press Esc. The upper-left menu includes all seven tasks: two bowl tasks, block placement, can storage, ring placement, letter-block stacking, and drink serving. The end-effector controls start open and the joint controls start collapsed.
 
-在开屏页选择「单臂仿真」或按 Esc。默认展开六维末端增量，收起关节角控制。点击左上角的场景名选择任务。[操作与接口指南](docs/guide.zh-CN.md) · [逆运动学与观测边界](docs/kinematics.zh-CN.md)
+打开本地 `web/index.html`，选择「单臂仿真」或按 Esc。左上角菜单包含七项任务：桌面取碗、叠碗分离、积木归位、饮料收纳、圆环套柱、字母叠塔和饮料出篮。默认展开六维末端增量，收起关节角控制。[操作与接口指南](docs/guide.zh-CN.md) · [逆运动学与观测边界](docs/kinematics.zh-CN.md)
 
 [![Franka Panda with main and wrist cameras and end-effector controls · 主视角、腕部相机与独立操控区](docs/preview.png)](https://619lyz.github.io/skydive-in-robotics/#sim)
 
@@ -65,9 +65,9 @@ Grasping depends on contact and friction. The operator judges success from the i
 
 ## Scope · 实验范围
 
-This is an independent simulation project. Two single-arm tasks follow the goals of [LIBERO-Spatial 03 and 06](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/master/libero/libero/benchmark/libero_suite_task_map.py). The scenes, camera setup and initial states are custom. Three single-arm tasks are original. The [two dual-arm tasks](docs/dual.md) adapt RoboTwin 2.0 layouts to MuJoCo. Results are specific to this simulator.
+This is an independent simulation project. Two single-arm tasks follow the goals of [LIBERO-Spatial 03 and 06](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/master/libero/libero/benchmark/libero_suite_task_map.py). The scenes, camera setup and initial states are custom. Five single-arm tasks are original. In the dual-arm simulator, two tasks adapt RoboTwin 2.0 layouts to MuJoCo and a third is the local two-color sorting exercise described in [the dual-arm guide](docs/dual.md). Results are specific to this simulator.
 
-这是独立开发的仿真项目。两项单臂任务参考 LIBERO-Spatial 第 3、6 项的目标，场景、相机和初始状态由本项目重建。另有三项自定义单臂任务。双臂任务参考 RoboTwin 2.0 的布局，在 MuJoCo 中重建。测试结果仅适用于本项目。项目只控制模拟机械臂。
+这是独立开发的仿真项目。两项单臂任务参考 LIBERO-Spatial 第 3、6 项的目标，场景、相机和初始状态由本项目重建，另有五项自定义单臂任务。双臂仿真含两项参考 RoboTwin 2.0 布局在 MuJoCo 中重建的任务，以及一项本地原创的双色分拣练习。测试结果仅适用于本项目。项目只控制模拟机械臂。
 
 ## Run locally · 本地运行
 

@@ -167,13 +167,17 @@ const motion = (id) => '[data-motion="' + id + '"]';
     }
     await p.mouse.move(0, 0);
     if (process.env.DUAL_SCREENSHOT) await p.screenshot({ path: process.env.DUAL_SCREENSHOT });
-    await p.selectOption('#task', 'stack_blocks_two');
-    assert.equal(await p.getAttribute('#sync', 'aria-pressed'), 'false');
-    assert.equal((await state()).sceneId, 'stack_blocks_two');
-    await p.click('#shuffleTask');
-    await p.click('#reset');
-    assert.equal((await state()).sceneId, 'stack_blocks_two');
-    assert.equal(await p.isVisible('#message'), false);
+    for (const task of ['stack_blocks_two', 'sort_blocks_two']) {
+      await p.selectOption('#task', task);
+      const current = await state();
+      assert.equal(current.sceneId, task);
+      assert.equal(await p.getAttribute('#task', 'title'), current.instruction);
+      assert.equal(await p.getAttribute('#sync', 'aria-pressed'), 'false');
+      await p.click('#shuffleTask');
+      await p.click('#reset');
+      assert.equal((await state()).sceneId, task);
+      assert.equal(await p.isVisible('#message'), false);
+    }
     console.log('PASS linked grippers, lift, Esc, switch, shuffle, reset');
     for (const [width, height] of [
       [1440, 900],

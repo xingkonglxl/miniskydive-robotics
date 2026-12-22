@@ -182,7 +182,8 @@ def run(all_scenes=False):
     scenes = call("listScenes")
     ids = [s["id"] for s in scenes]
     check(len(ids) == len(set(ids)) and all(s["title"] for s in scenes)
-          and {"spatial03", "spatial06", "block", "can", "ring"} <= set(ids), "场景列表异常")
+          and {"spatial03", "spatial06", "block", "can", "ring", "stack", "serve"} <= set(ids),
+          "场景列表异常")
     start = call("getState")
     original = start["sceneId"]
     check(original in ids, "当前场景不在场景列表中")

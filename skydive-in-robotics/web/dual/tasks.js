@@ -19,12 +19,19 @@
       return lo + (hi - lo) * (state / 4294967296);
     };
   }
-  function blockPoses(random) {
+  function blockPoses(random, sorting) {
     if (!random)
       return [
         [-0.2, 0, 0],
         [0.2, 0, 0],
       ];
+    // The local sorting exercise keeps one cube on each side, clear of the targets.
+    if (sorting)
+      return [-1, 1].map((sign) => [
+        sign * random(0.17, 0.25),
+        random(-0.025, 0.045),
+        random(-0.35, 0.35),
+      ]);
     const poses = [];
     while (poses.length < 2) {
       const x = random(-0.28, 0.28);
@@ -63,7 +70,8 @@
   }
 
   function create(scene, id, seed = 0) {
-    if (!['lift_pot', 'stack_blocks_two'].includes(id)) throw new RangeError('未知双臂任务');
+    if (!['lift_pot', 'stack_blocks_two', 'sort_blocks_two'].includes(id))
+      throw new RangeError('未知双臂任务');
     if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff)
       throw new RangeError('布局编号须为无符号 32 位整数');
     const random = seed ? sample(seed) : null;
@@ -205,13 +213,38 @@
       }
     } else {
       const white = material(0xfff8df, 0.62);
-      const poses = blockPoses(random);
+      const sorting = id === 'sort_blocks_two';
+      const poses = blockPoses(random, sorting);
+      // Printed guides have no physical contact geometry.
+      function dots(group, color, offsets, x, y, z) {
+        for (const d of offsets) {
+          const dot = mesh(group, new T.CircleGeometry(0.005, 28), color, x + d, y + d, z);
+          dot.castShadow = false;
+        }
+      }
+      function target(cx, cy, ink, offsets = []) {
+        dots(root, ink, offsets, cx, cy, 0.15);
+        for (const a of [-1, 1])
+          for (const b of [-1, 1]) {
+            for (const [x, y, w, d] of [
+              [a * 33, b * 42, 22, 4],
+              [a * 42, b * 33, 4, 22],
+            ]) {
+              const mark = mesh(root, new T.PlaneGeometry(...mm(w, d)), ink, cx + x, cy + y, 0.15);
+              mark.castShadow = false;
+            }
+          }
+      }
+      if (!sorting) target(0, -130, material(0x285468, 0.8));
       poses.forEach(([x, y, yaw], i) => {
         const block = rigid(i ? 'green' : 'red', [x, y, 0.026], yaw, 0.082, [
           slab(0, 0, 0, 50, 50, 50),
         ]);
-        box(block, material(i ? 0x12ab6c : 0xe64438, 0.41), 0, 0, 0, 50, 50, 50, 2);
-        // Printed pips distinguish the red base from the green top by shape.
+        const color = material(i ? 0x12ab6c : 0xe64438, 0.41);
+        box(block, color, 0, 0, 0, 50, 50, 50, 2);
+        const offsets = i ? [-8, 8] : [0];
+        if (sorting) target(i ? 125 : -125, -170, color, offsets);
+        // Match the pips on the block and the target even without colour.
         for (const axis of [
           new T.Vector3(0, 0, 1),
           new T.Vector3(0, -1, 0),
@@ -222,24 +255,9 @@
           const face = new T.Group();
           face.quaternion.setFromUnitVectors(up, axis);
           block.add(face);
-          for (const offset of i ? [-8, 8] : [0]) {
-            const dot = mesh(face, new T.CircleGeometry(0.005, 28), white, offset, offset, 25.05);
-            dot.castShadow = false;
-          }
+          dots(face, white, offsets, 0, 0, 25.05);
         }
       });
-      // Printed alignment guide for the demonstration target, never a collider.
-      const ink = material(0x285468, 0.8);
-      for (const a of [-1, 1])
-        for (const b of [-1, 1]) {
-          for (const [x, y, w, d] of [
-            [a * 33, -130 + b * 42, 22, 4],
-            [a * 42, -130 + b * 33, 4, 22],
-          ]) {
-            const mark = mesh(root, new T.PlaneGeometry(...mm(w, d)), ink, x, y, 0.15);
-            mark.castShadow = false;
-          }
-        }
     }
     function dispose() {
       scene.remove(root);

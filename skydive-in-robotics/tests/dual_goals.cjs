@@ -1,6 +1,6 @@
 'use strict';
 // Offline assertions only. The interactive app never imports this file.
-// Ported from RoboTwin-Platform/RoboTwin at 11702113eb0ef07d57222e2de88770d020b925c5
+// Lift and stack checks ported from RoboTwin-Platform/RoboTwin at 11702113eb0ef07d57222e2de88770d020b925c5
 // envs/{lift_pot,stack_blocks_two}.py check_success and envs/robot/robot.py.
 // Copyright (c) 2025 Tianxing Chen (陈天行). See ../web/licenses/RoboTwin-LICENSE.txt.
 const assert = require('node:assert/strict');
@@ -41,6 +41,21 @@ function stackTwo(red, green, width) {
     sides.every((side) => width[side] / 80 > 0.8)
   );
 }
+function sorted(props, width) {
+  return props.every(({ node }, i) => {
+    // Every corner of the 50 mm cube must project inside the 80 mm clear area.
+    const { x, y, z } = node.position;
+    const { elements: m } = new T.Matrix4().makeRotationFromQuaternion(node.quaternion);
+    const radius = (j) => 0.025 * (Math.abs(m[j]) + Math.abs(m[4 + j]) + Math.abs(m[8 + j]));
+    return (
+      Math.abs(x - (i ? 0.125 : -0.125)) + radius(0) < 0.04 &&
+      Math.abs(y + 0.17) + radius(1) < 0.04 &&
+      Math.abs(z - 0.025) < 0.001 &&
+      m[10] > 0.99 &&
+      width[sides[i]] > 79
+    );
+  });
+}
 function bench(mj, id, test) {
   const scene = new T.Scene();
   const { props, dispose } = DualTasks.create(scene, id, 0);
@@ -72,13 +87,18 @@ function bench(mj, id, test) {
         .add(new T.Vector3(...pos));
       width[side] = arm.width;
     }
-    return id === 'lift_pot'
-      ? liftPot(props[0].node, tcp)
-      : stackTwo(props[0].node, props[1].node, width);
+    if (id === 'lift_pot') return liftPot(props[0].node, tcp);
+    if (id === 'sort_blocks_two') return sorted(props, width);
+    return stackTwo(props[0].node, props[1].node, width);
   }
   try {
     assert(!check(), 'task already satisfied at reset');
     test(sim, step, check, props);
+    if (id !== 'lift_pot')
+      console.log(
+        id + ' after 2 s, centres mm',
+        props.map((p) => p.node.position.toArray().map((n) => Number((n * 1000).toFixed(1)))),
+      );
     sim.reset();
     assert(!check(), 'reset must restore the initial layout');
   } finally {
@@ -106,6 +126,11 @@ function checkLayouts() {
     }
     assert(red.position.distanceTo(green.position) >= 0.1);
     blocks.dispose();
+    const sorting = DualTasks.create(scene, 'sort_blocks_two', seed);
+    const [left, right] = sorting.props.map((p) => p.node.position);
+    assert(left.x < 0 && right.x > 0, 'each arm should have its own block');
+    assert(Math.min(left.y, right.y) > -0.09, 'blocks must start clear of both targets');
+    sorting.dispose();
   }
   assert.equal(scene.children.length, 0);
 }
@@ -126,7 +151,7 @@ function checkLayouts() {
     assert(!check(), 'ungripped pot should fall');
     assert(pot.node.position.z < 0.005);
   });
-  bench(mj, 'stack_blocks_two', (sim, step, check, props) => {
+  bench(mj, 'stack_blocks_two', (sim, step, check) => {
     for (const side of sides) {
       const arm = [side],
         left = side === 'left';
@@ -141,12 +166,23 @@ function checkLayouts() {
       step(arm, [left ? -200 : 200, 130, 0]);
     }
     sim.advance(1000);
-    const stacked = check();
-    console.log(
-      'stack_blocks_two after 2 s, centres mm',
-      props.map((p) => p.node.position.toArray().map((n) => Number((n * 1000).toFixed(1)))),
-    );
-    assert(stacked, 'stack_blocks_two failed');
+    assert(check(), 'stack_blocks_two failed');
+  });
+  bench(mj, 'sort_blocks_two', (sim, step, check, props) => {
+    step(sides, [0, 0, -195]);
+    step(sides, 0);
+    step(sides, [0, 0, 120]);
+    sim.paint();
+    assert(props.every((p) => p.node.position.z > 0.13), 'both cubes must leave the table');
+    step(['left'], [75, -170, 0]);
+    step(['right'], [-75, -170, 0]);
+    step(sides, [0, 0, -117]);
+    step(['left'], 80);
+    assert(!check(), 'one released cube must not satisfy sorting');
+    step(['right'], 80);
+    step(sides, [0, 0, 120]);
+    sim.advance(1000);
+    assert(check(), 'both cubes must settle upright inside the matching targets');
   });
 })().catch((error) => {
   console.error(error);

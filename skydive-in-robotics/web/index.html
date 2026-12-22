@@ -192,6 +192,9 @@ Third-party notices are in licenses/.
           </button>
         </aside>
         <div class="segmented mode-switch" role="group" aria-label="操控方式">
+          <button id="numericMode" aria-pressed="false" aria-controls="gizmo" hidden>
+            <i data-icon="target"></i>数值控制
+          </button>
           <button id="axisMode" aria-pressed="false" aria-controls="gizmo">
             <i data-icon="axes"></i>拖拽控制
           </button>
@@ -582,6 +585,7 @@ Third-party notices are in licenses/.
       <script src="src/simulation.js?v=2"></script>
       <script src="src/input.js?v=3"></script>
       <script src="src/gizmo.js"></script>
+      <script src="src/xyz.js"></script>
       <script src="src/tcp.js"></script>
       <script src="src/ui.js?v=7"></script>
       <script src="src/bridge.js"></script>

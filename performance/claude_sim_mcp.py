@@ -1,0 +1,548 @@
+"""Stdio MCP for native Claude Code. Control only the bundled simulators."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import math
+import secrets
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import perf_counter
+from typing import Annotated, Literal
+
+import playwright
+from pydantic import BaseModel, Field, ValidationError, field_validator
+
+import numeric_bench as numeric
+import sim_bench as bench
+
+
+ALL_SCENES = {**numeric.SCENES, **numeric.DUAL_SCENES}
+DUAL_SIDES = ("left", "right")
+DIRECTIONS = {
+    False: "单臂腕图斜视：+X 上、+Y 左、+Z 上；按两指与目标的相对位置判断，勿只看图面中心",
+    True: "双臂世界 +X 右、+Y 远、+Z 上",
+}
+
+
+class Observe(BaseModel, extra="forbid", strict=True):
+    """Return a fresh simulator screenshot and replace the previous frame ID."""
+
+
+class Reset(Observe):
+    """Start or restart one scene. Single arm: spatial03 桌面取碗, spatial06 叠碗分离, block 积木归位, can 饮料收纳, ring 套柱, stack 叠积木, serve 饮料上杯垫. Dual arm: lift_pot 双爪抬锅, stack_blocks_two 双爪叠积木, sort_blocks_two 左右分拣."""
+
+    scene: Literal[*ALL_SCENES]
+
+
+Delta = Annotated[list[float], Field(min_length=3, max_length=3)]
+
+
+class Act(Observe):
+    """Use the latest frame once. Each step is [ΔX,ΔY,ΔZ] in millimetres (length 0.01–300) or 'open'/'close'. Follow the frame's directions. Single-arm scenes omit arm. Dual-arm scenes require arm='left', 'right' or 'both'; 'both' applies the same world delta or grip command synchronously to both arms. Inspect the returned image after gripping/lifting, before release and after retreat. Never run in parallel."""
+
+    frame: str
+    steps: list[Delta | Literal["open", "close"]] = Field(min_length=1, max_length=3)
+    arm: Literal["left", "right", "both"] | None = None
+
+    @field_validator("steps")
+    @classmethod
+    def check_steps(cls, steps):
+        for step in steps:
+            if isinstance(step, list):
+                step[:] = [round(x, 2) for x in step]
+                if not 0.01 <= math.hypot(*step) <= 300:
+                    raise ValueError("Invalid distance")
+        return steps
+
+
+TOOLS = {"reset": Reset, "observe": Observe, "act": Act}
+VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+
+
+def result(text, image=None, error=False):
+    content = [{"type": "text", "text": text}]
+    if image:
+        content.append(
+            {
+                "type": "image",
+                "mimeType": "image/jpeg",
+                "data": base64.b64encode(image).decode("ascii"),
+            }
+        )
+    return {"content": content, "isError": error}
+
+
+class Recorder:
+    """Create an exclusive output directory and retain accepted MCP frames."""
+
+    def __init__(self, path):
+        self.path = path
+        self.path.mkdir(parents=True, exist_ok=False, mode=0o700)
+        self.sequence = 0
+
+    def write(self, tool, request, receipt, image):
+        self.sequence += 1
+        label = f"{self.sequence:06d}-{tool}"
+        if tool == "reset":
+            label += f"-{request.scene}"
+        image_name = label + ".jpg"
+        with (self.path / image_name).open("xb") as stream:
+            stream.write(image)
+        entry = {
+            "sequence": self.sequence,
+            "recorded_at": datetime.now(timezone.utc).isoformat(
+                timespec="milliseconds"
+            ),
+            "tool": tool,
+            "arguments": request.model_dump(exclude_none=True, mode="json"),
+            "is_error": bool(receipt["error"]),
+            "receipt": receipt,
+            "image": image_name,
+        }
+        mode = "x" if self.sequence == 1 else "a"
+        with (self.path / "actions.jsonl").open(mode, encoding="utf-8") as stream:
+            print(json.dumps(entry, ensure_ascii=False), file=stream)
+
+
+def readings(page, dual=False):
+    """Read only the visible position and gripper outputs of the active UI."""
+    if dual:
+        result = {}
+        for side in DUAL_SIDES:
+            panel = page.locator(f".panel.{side}:visible")
+            values = panel.locator(".position output").inner_text(timeout=1500).split()
+            if len(values) != 6 or values[::2] != ["X", "Y", "Z"]:
+                raise RuntimeError(f"Missing {side} TCP display")
+            raw_gap = panel.locator(".grip output:visible").inner_text(timeout=1500)
+            result[side] = (
+                [float(value) for value in values[1::2]],
+                float(raw_gap),
+            )
+        return result
+    xyz = page.locator("#tcpAxes .tcp-current strong:visible").all_inner_texts()
+    gap = page.locator("#padWidth:visible").inner_text(timeout=1500).split()[0]
+    if len(xyz) != 3:
+        raise RuntimeError("Missing TCP display")
+    return {None: ([float(value) for value in xyz], float(gap))}
+
+
+def revision(page):
+    """Read the public UI revision used only to wait for an accepted control."""
+    return page.evaluate("window.skydive.getState().revision")
+
+
+class Simulator:
+    """One browser per serial stdio session; the client never chooses the URL."""
+
+    def __init__(self, root, recorder=None):
+        self.root = root
+        self.recorder = recorder
+        self.worker = None
+        self.scene = None
+        self.dual = False
+        self.last = None
+        self.frame = None
+        self.first_frame = None
+        self.lifted_grasp = set()
+        self.grasp_lost = set()
+
+    def close(self):
+        if self.worker:
+            self.worker.close()
+            self.worker = None
+
+    def reset(self, scene):
+        self.close()
+        dual = scene in numeric.DUAL_SCENES
+        worker = numeric.make_worker_class(
+            bench, numeric.DEFAULT_WEB_ROOT, scene=scene, compact_ui=not dual
+        )
+        self.worker = worker(
+            self.root, "numeric", bench.DiagnosticLog(self.root / "sim.log")
+        )
+        self.worker.start()
+        self.scene = scene
+        self.dual = dual
+        self.last = None
+        self.frame = None
+        self.lifted_grasp.clear()
+        self.grasp_lost.clear()
+
+    def current_readings(self, page):
+        return readings(page, self.dual)
+
+    def ensure_dual_mode(self, page, arm):
+        world_button = page.locator("#world")
+        # A rejected numeric submit leaves its alert visible for 2.2 s. Clicking
+        # this visible mode button clears that alert and any stale input without
+        # moving either arm or changing the frame token.
+        if (
+            world_button.get_attribute("aria-pressed") != "true"
+            or page.locator("#message").is_visible()
+        ):
+            world_button.click(timeout=1500)
+        desired = "true" if arm == "both" else "false"
+        sync = page.locator("#sync")
+        if sync.get_attribute("aria-pressed") != desired:
+            sync.click(timeout=1500)
+        if sync.get_attribute("aria-pressed") != desired:
+            return "无法切换到双臂同步状态"
+        if world_button.get_attribute("aria-pressed") != "true":
+            return "无法切换到世界坐标系"
+
+    def wait_for_commit(self, page, before, *, timeout_ms=800):
+        """Wait for a button/rAF action to create a new public revision."""
+        deadline = perf_counter() + timeout_ms / 1000
+        while perf_counter() < deadline:
+            page.wait_for_timeout(20)
+            if revision(page) != before:
+                return True
+        return revision(page) != before
+
+    def selected_sides(self, arm):
+        if not self.dual:
+            return (None,)
+        return DUAL_SIDES if arm == "both" else (arm,)
+
+    def side_label(self, side):
+        return {"left": "左臂", "right": "右臂"}.get(side, "")
+
+    @staticmethod
+    def visible_message(page, fallback):
+        message = page.locator("#message")
+        return message.inner_text() if message.is_visible() else fallback
+
+    @staticmethod
+    def submit_xyz(page, selector, step):
+        field = page.locator(selector)
+        field.fill(" ".join(f"{value:.2f}" for value in step), timeout=1500)
+        field.press("Enter", timeout=1500)
+
+    def submit_single(self, page, step):
+        if isinstance(step, list):
+            if page.locator("#tcpDelta").get_attribute("aria-pressed") != "true":
+                return "增量模式未启用"
+            self.submit_xyz(page, "#tcpVector", step)
+            if page.locator("#tcpHint.error").is_visible():
+                return page.locator("#tcpHint").inner_text()
+            return None
+        selector = "#padOpen" if step == "open" else "#padClose"
+        page.locator(selector).click(timeout=1500)
+        if page.locator("#toast").is_visible():
+            return page.locator("#toast").inner_text()
+        return None
+
+    def submit_dual(self, page, step, arm):
+        before_revision = revision(page)
+        side = "left" if arm == "both" else arm
+        if isinstance(step, list):
+            self.submit_xyz(page, f"#{side}XYZ", step)
+            if revision(page) != before_revision:
+                return None
+            fallback = "数值输入未执行"
+        else:
+            page.locator(f'[data-motion="{side}-{step}"]').click(timeout=1500)
+            if self.wait_for_commit(page, before_revision):
+                return None
+            fallback = "夹爪控制未执行"
+        return self.visible_message(page, fallback)
+
+    def wait_stable(self, page):
+        try:
+            self.worker._wait_stable(page)
+        except bench.BlockedAction as exc:
+            return str(exc)
+        return None
+
+    @staticmethod
+    def is_grasp_width(gap):
+        return 0.5 <= gap < 79.5
+
+    def mark_grasp_loss(self, sides, values):
+        dropped = [side for side in sides if values[side][1] < 0.5]
+        self.lifted_grasp.difference_update(dropped)
+        self.grasp_lost.update(dropped)
+        return dropped
+
+    def grasp_loss_reason(self, sides, *, retained):
+        names = "、".join(filter(None, (self.side_label(side) for side in sides)))
+        prefix = f"{names}：" if names else ""
+        if retained:
+            return (
+                f"{prefix}夹爪从夹持宽度降至 0.5 mm 以下，疑似脱落；禁止继续平移。"
+                "请先张开夹爪或 reset。"
+            )
+        return f"{prefix}检测到夹爪开度曾降至 0.5 mm 以下，禁止继续平移。请先张开夹爪或 reset。"
+
+    def record_move_grasp(self, step, targets, before_values, after_values):
+        held = [side for side in targets if self.is_grasp_width(before_values[side][1])]
+        dropped = self.mark_grasp_loss(held, after_values)
+        if step[2] > 0:
+            self.lifted_grasp.update(
+                side
+                for side in held
+                if after_values[side][0][2] > before_values[side][0][2]
+                and self.is_grasp_width(after_values[side][1])
+            )
+        return dropped
+
+    def execute(self, page, step, arm):
+        targets = self.selected_sides(arm)
+        if self.dual:
+            issue = self.ensure_dual_mode(page, arm)
+            if issue:
+                return issue
+        before_values = self.current_readings(page)
+        self.mark_grasp_loss(self.lifted_grasp, before_values)
+        if isinstance(step, list):
+            lost = [side for side in targets if side in self.grasp_lost]
+            if lost:
+                return self.grasp_loss_reason(lost, retained=False)
+
+        if self.dual:
+            issue = self.submit_dual(page, step, arm)
+        else:
+            issue = self.submit_single(page, step)
+        # "Not arrived" can mean a partial move. Inspect the final readings
+        # even if the page reports an error or the stability wait times out.
+        stable_issue = self.wait_stable(page)
+        after_values = self.current_readings(page)
+        if isinstance(step, list):
+            dropped = self.record_move_grasp(step, targets, before_values, after_values)
+            if dropped:
+                reason = self.grasp_loss_reason(dropped, retained=True)
+                return f"{reason}页面同时报告：{issue}" if issue else reason
+        issue = issue or stable_issue
+        if issue:
+            return issue
+        if isinstance(step, list):
+            for side in targets:
+                start_xyz = before_values[side][0]
+                expected = [value + delta for value, delta in zip(start_xyz, step)]
+                error = math.dist(expected, after_values[side][0])
+                if error > 0.5:
+                    name = self.side_label(side)
+                    return f"{name}未到位（偏差 {error:.1f} mm）"
+        if step == "close":
+            for side in targets:
+                if after_values[side][1] < 0.5:
+                    name = self.side_label(side)
+                    return f"{name}夹爪已合拢，疑似空抓"
+        if step == "open":
+            for side in targets:
+                if after_values[side][1] < 79.5:
+                    name = self.side_label(side)
+                    return f"{name}夹爪未完全张开"
+            for side in targets:
+                self.lifted_grasp.discard(side)
+                self.grasp_lost.discard(side)
+
+    def run(self, page, steps, arm=None):
+        issue = None
+        # A grasp can settle by a few tenths of a millimetre between calls.
+        if steps and self.pose_changed(page):
+            issue = "读数已变化，未执行；按新图重新判断"
+        else:
+            for index, step in enumerate(steps, 1):
+                reason = self.execute(page, step, arm)
+                if reason:
+                    issue = f"第 {index} 步中止：{reason}。后续未执行。"
+                    break
+        before = perf_counter()
+        image = page.screenshot(type="jpeg", quality=bench.FRAME_QUALITY)
+        capture_ms = round((perf_counter() - before) * 1000)
+        self.last = self.current_readings(page)
+        return image, capture_ms, issue
+
+    def pose_changed(self, page):
+        current = self.current_readings(page)
+        return any(
+            math.dist(current[side][0], self.last[side][0]) > 0.5
+            or abs(current[side][1] - self.last[side][1]) > 0.5
+            for side in current
+        )
+
+    def call(self, name, request):
+        start = perf_counter()
+        steps = []
+        if isinstance(request, Reset):
+            self.reset(request.scene)
+        if not self.worker:
+            return result("请先 reset(scene)。", error=True)
+        if isinstance(request, Act):
+            if request.frame != self.frame:
+                return result("过期帧，未执行。请先 observe。", error=True)
+            if self.dual and request.arm is None:
+                return result(
+                    "双臂场景必须指定 arm（left、right 或 both）。", error=True
+                )
+            if not self.dual and request.arm is not None:
+                return result("单臂场景不要指定 arm。", error=True)
+            steps = request.steps
+        arm = request.arm if isinstance(request, Act) else None
+        image, capture_ms, issue = self.worker._call(
+            lambda page: self.run(page, steps, arm)
+        )
+        self.frame = secrets.token_hex(4)
+        now = perf_counter()
+        if isinstance(request, Reset):
+            self.first_frame = now
+        info = {
+            "scene": self.scene,
+            "goal": ALL_SCENES[self.scene],
+            "directions": DIRECTIONS[self.dual],
+            "frame": self.frame,
+            "tool_ms": round((now - start) * 1000),
+            "capture_ms": capture_ms,
+            "elapsed_ms": round((now - self.first_frame) * 1000),
+            "error": issue,
+        }
+        if self.dual:
+            info["arms"] = {
+                side: {
+                    "xyz_mm": self.last[side][0],
+                    "gripper_mm": self.last[side][1],
+                }
+                for side in DUAL_SIDES
+            }
+        else:
+            xyz, gap = self.last[None]
+            info["xyz_mm"] = xyz
+            info["gripper_mm"] = gap
+        if self.recorder:
+            self.recorder.write(name, request, info, image)
+        return result(json.dumps(info, ensure_ascii=False), image, bool(issue))
+
+
+def dispatch(sim, method, params):
+    if method == "initialize":
+        version = params.get("protocolVersion")
+        return {
+            "protocolVersion": version if version in VERSIONS else VERSIONS[-1],
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "single-arm", "version": "1.0.0"},
+        }
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return {
+            "tools": [
+                {
+                    "name": name,
+                    "description": cls.__doc__,
+                    "inputSchema": cls.model_json_schema(),
+                }
+                for name, cls in TOOLS.items()
+            ]
+        }
+    if method != "tools/call":
+        return None
+    name = params.get("name")
+    model = TOOLS.get(name)
+    if not model:
+        return result("未知工具。", error=True)
+    try:
+        request = model.model_validate(params.get("arguments", {}))
+    except ValidationError:
+        return result(
+            "参数不符合工具定义，未执行。请核对场景、帧、控制臂或增量范围。",
+            error=True,
+        )
+    try:
+        return sim.call(name, request)
+    except Exception as exc:
+        sim.close()
+        return result(f"仿真已中止 ({type(exc).__name__})，请 reset。", error=True)
+
+
+def reply(sim, raw):
+    response = {"jsonrpc": "2.0", "id": None}
+    try:
+        msg = json.loads(raw)
+    except (ValueError, RecursionError):
+        return dict(response, error={"code": -32700, "message": "Parse error"})
+    if (
+        not isinstance(msg, dict)
+        or msg.get("jsonrpc") != "2.0"
+        or not isinstance(msg.get("method"), str)
+    ):
+        return dict(response, error={"code": -32600, "message": "Invalid request"})
+    if "id" not in msg:
+        return None  # Notifications must never execute a tool.
+    if type(msg["id"]) not in (str, int):
+        return dict(response, error={"code": -32600, "message": "Invalid id"})
+    response["id"] = msg["id"]
+    params = msg.get("params", {})
+    if not isinstance(params, dict) or not isinstance(params.get("name", ""), str):
+        return dict(response, error={"code": -32602, "message": "Invalid params"})
+    value = dispatch(sim, msg["method"], params)
+    if value is None:
+        return dict(response, error={"code": -32601, "message": "Method not found"})
+    return dict(response, result=value)
+
+
+def server_config(record_dir=None, ready_file=None):
+    # Playwright can live outside the virtualenv in the benchmark dependency tree.
+    arguments = ["-B", str(Path(__file__).resolve())]
+    for flag, path in (("--record-dir", record_dir), ("--ready-file", ready_file)):
+        if path is not None:
+            arguments.extend([flag, str(Path(path).expanduser().absolute())])
+    return {
+        "command": sys.executable,
+        "args": arguments,
+        "env": {"PYTHONPATH": str(Path(playwright.__file__).resolve().parent.parent)},
+    }
+
+
+def serve(session, ready_file):
+    for line in sys.stdin.buffer:
+        answer = reply(session, line)
+        if answer is None:
+            continue
+        print(json.dumps(answer), flush=True)
+        # Only tools/list returns a tools array. Signal once, after flushing it.
+        if ready_file is not None and "tools" in answer.get("result", {}):
+            ready_file.touch(mode=0o600, exist_ok=False)
+            ready_file = None
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--print-config",
+        action="store_true",
+        help="Output a per-session Claude Code MCP config",
+    )
+    parser.add_argument(
+        "--record-dir",
+        type=Path,
+        metavar="NEW_DIR",
+        help="Create a new directory and retain accepted MCP actions, receipts and JPEGs",
+    )
+    parser.add_argument(
+        "--ready-file", type=Path, help="Signal tool discovery to the session launcher"
+    )
+    args = parser.parse_args()
+    record_dir = args.record_dir.expanduser() if args.record_dir else None
+    ready_file = args.ready_file.expanduser() if args.ready_file else None
+    if args.print_config:
+        config = server_config(record_dir, ready_file)
+        print(json.dumps({"mcpServers": {"single_arm": config}}, indent=2))
+        sys.exit(0)
+    try:
+        recorder = Recorder(record_dir) if record_dir else None
+    except OSError as exc:
+        print(f"无法创建记录目录 {record_dir}: {exc}", file=sys.stderr)
+        sys.exit(2)
+    bench.VIEWPORT.update(width=1280, height=828)
+    with TemporaryDirectory(prefix="single-arm-") as directory:
+        session = Simulator(Path(directory), recorder)
+        try:
+            serve(session, ready_file)
+        finally:
+            session.close()

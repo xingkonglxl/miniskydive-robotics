@@ -4,34 +4,87 @@
 本地功能改动、配置和可复现测试工具。仓库按私有备份用途整理，不包含密钥、
 登录令牌、模型权重、原始运行截图或个人会话日志。
 
-## 目录
+## 立即体验
 
-- `miniskydive/`：基于 MiG-NJU/MiniSkydive `19013b5` 的桌面端与 Python 运行时。包含本机 GPT/DeepSeek 推理强度设置、GPT 快速闭环、实时帧控制、桌面控制及对应测试。
-- `skydive-in-robotics/`：基于 619lyz/skydive-in-robotics `5ec0550` 的浏览器仿真器。拖拽页新增基座系 XYZ 增量/目标输入、实时坐标回填、单轴微调和输入校验。
-- `performance/`：本地浏览器中的闭环、截图、模型首字与报告生成工具。详细用法见 `performance/BENCHMARK.md` 和 `performance/REPORTS.md`。
-- `integrations/valen/`：只监听回环地址的 Responses API 桥接与自测。令牌由本机外部文件提供，仓库不保存真实值。
-- `asr-test/transcribe.py`、`verify_installed.py`、`verify_models.py`：本机语音、WebSocket 与模型联调脚本，仅使用合成图片和合成语音。
-- `MiniSkydive 语音点击自测.html`：离线语音点击计时页，不调用麦克风或网络。
+> **[下载增强版离线仿真器 ZIP](https://github.com/xingkonglxl/miniskydive-robotics/releases/download/sim-v1/MiniSkydive-Simulator.zip)**
+>
+> 下载并解压后，双击根目录 `index.html` 打开启动页。离线包无需安装依赖或启动
+> 本地服务，包含 7 个单臂和 3 个双臂场景、基座系 XYZ 数值/目标控制、双臂同步、
+> 两路/三路相机以及全部本地模型与材质资源。也可以在启动页选择单臂数值专注版、
+> 单臂完整版或双臂入口。
 
-## 快速使用
+上游原版在线入口：
 
-### 机械臂仿真器
+- [单臂仿真（上游原版）](https://619lyz.github.io/skydive-in-robotics/#sim)
+- [双臂仿真（上游原版）](https://619lyz.github.io/skydive-in-robotics/dual/)
+
+本私有仓库未开启 GitHub Pages；上面两个在线地址由上游项目托管，不包含本仓库的
+增强功能。增强版请下载上面的离线包，或按下文在本地启动。
+
+## 本地启动与直达入口
 
 ```bash
 python3 -m http.server 8017 --bind 127.0.0.1 --directory skydive-in-robotics/web
 ```
 
-打开 `http://127.0.0.1:8017/index.html?control=axis#sim`。基座坐标面板支持三种输入方式：
+服务启动后，在本机浏览器打开：
 
-- 输入相对增量，如 `10 -5 0`，按回车应用。
-- 切换到“目标”，输入基座系绝对坐标并移动。
-- 使用每轴 `1/5/10/25/50 mm` 微调按钮，或回到拖拽控制。
+| 入口 | 地址 | 说明 |
+| --- | --- | --- |
+| 单臂数值专注版 | `http://127.0.0.1:8017/index.html?control=numeric#focus` | `?control=numeric#focus` 直达紧凑数值布局，默认打开桌面取碗场景，适合直接观察两路画面和操作基座 XYZ 输入框。 |
+| 单臂数值完整版 | `http://127.0.0.1:8017/index.html?control=numeric#sim` | `?control=numeric#sim` 保留完整页面和场景菜单；先选择任意单臂任务，再直接输入增量或目标坐标。 |
+| 单臂拖拽控制 | `http://127.0.0.1:8017/index.html?control=axis#sim` | 完整页面中可用三维控制轴拖动平移和旋转，并可拖动主画面调整视角。 |
+| 双臂仿真 | `http://127.0.0.1:8017/dual/index.html` | 选择双臂抬锅、积木堆叠或双色分拣；支持左右独立控制、双臂同步和三路相机。 |
 
-`#focus` 会进入更紧凑的专注布局，增大两个相机画面的可见面积；`#sim` 保留完整页面。
-仅改变布局或使用 `file://` 不会缩短模型耗时；要减少往返，可让 MiniSkydive 每轮把
-点击输入框、输入 XYZ、按回车放在同一段回复中。
+数值面板支持输入相对增量（如 `10 -5 0`）后按回车，也可切换到“目标”输入基座系
+绝对坐标。完整控制台 `?control=axis#sim` 另提供每轴 `1/5/10/25/50 mm` 微调按钮与
+拖拽控制。`#focus` 会进入更紧凑的专注布局，增大两个相机画面的可见面积；`#sim`
+保留完整页面。仅改变布局或使用 `file://` 不会缩短模型推理耗时；要减少往返，可让
+MiniSkydive 每轮把点击输入框、输入 XYZ、按回车放在同一段回复中。
 
-### MiniSkydive
+## 内置场景
+
+### 单臂：7 个场景
+
+| 场景 | ID | 目标 |
+| --- | --- | --- |
+| 桌面取碗 | `spatial03` | 将桌面中央的黑碗放到白盘上 |
+| 叠碗分离 | `spatial06` | 将白色烤盅上的黑碗取下并放到白盘上 |
+| 积木归位 | `block` | 将红色 A 积木放进红色方框内 |
+| 饮料收纳 | `can` | 将黄色饮料罐放入蓝绿色收纳篮 |
+| 圆环套柱 | `ring` | 将蓝色圆环套到橙色立柱上 |
+| 字母叠塔 | `stack` | 将红色 A 积木叠在蓝色 B 积木上 |
+| 饮料出篮 | `serve` | 将篮中的黄色饮料罐直立放在紫色圆杯垫上 |
+
+### 双臂：3 个场景
+
+| 场景 | ID | 目标 |
+| --- | --- | --- |
+| 双臂抬锅 | `lift_pot` | 双爪夹住两侧锅柄，将锅水平抬离桌面 |
+| 积木堆叠 | `stack_blocks_two` | 左右臂配合，将绿色积木叠在红色积木上 |
+| 双色分拣 | `sort_blocks_two` | 左右臂分别将红色单点积木和绿色双点积木放入对应标记框 |
+
+所有场景都使用本地 MuJoCo WebAssembly 物理与本地材质资源。单臂页面切换场景会重置
+机械臂和道具；双臂页面还支持随机布局和同步控制。
+
+## 用 Claude Code / MCP 操作仿真
+
+[Claude Code MCP 使用与验证文档](performance/claude_sim_mcp.md) 说明了如何在原生
+Claude Code 会话里通过本地 stdio MCP 观察相机、执行数值增量与夹爪动作，并在同一
+会话中访问全部 7 个单臂和 3 个双臂场景。文档包含配置生成、单臂与双臂调用示例、
+原生交互启动器、帧检查与安全边界、回执字段及离线验证命令。运行环境与依赖见
+[基准说明](performance/BENCHMARK.md#环境)。
+
+## 目录
+
+- `miniskydive/`：基于 MiG-NJU/MiniSkydive `19013b5` 的桌面端与 Python 运行时。包含本机 GPT/DeepSeek 推理强度设置、GPT 快速闭环、实时帧控制、桌面控制及对应测试。
+- `skydive-in-robotics/`：基于 619lyz/skydive-in-robotics `5ec0550` 的浏览器仿真器。包含 7 个单臂与 3 个双臂场景、基座系 XYZ 增量/目标输入、实时坐标回填、单轴微调，以及 `packaging/` 中的离线包构建与验证脚本。
+- `performance/`：本地浏览器中的闭环、截图、模型首字、Claude Code MCP 与报告生成工具。详细用法见 `performance/BENCHMARK.md`、`performance/claude_sim_mcp.md` 和 `performance/REPORTS.md`。
+- `integrations/valen/`：只监听回环地址的 Responses API 桥接与自测。令牌由本机外部文件提供，仓库不保存真实值。
+- `asr-test/transcribe.py`、`verify_installed.py`、`verify_models.py`：本机语音、WebSocket 与模型联调脚本，仅使用合成图片和合成语音。
+- `MiniSkydive 语音点击自测.html`：离线语音点击计时页，不调用麦克风或网络。
+
+## MiniSkydive
 
 ```bash
 cd miniskydive

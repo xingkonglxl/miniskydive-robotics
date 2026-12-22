@@ -90,6 +90,119 @@ async def layout_report(page) -> dict:
     )
 
 
+async def check_numeric_layout(page):
+    assert not await page.is_visible("#numericMode")
+    await page.goto((ROOT / "web/index.html").as_uri() + "?control=numeric#focus")
+    await page.wait_for_selector("#tcpVector:focus")
+    field = page.locator("#tcpVector")
+    start_x = await page.evaluate("skydive.getState().tcp.positionMm[0]")
+
+    # A gripper action discards pending translation even with keyboard activation.
+    for button, key in (("#padClose", "Enter"), ("#padOpen", None)):
+        await page.keyboard.type("15 0 0")
+        if key:
+            await page.locator(button).press(key)
+        else:
+            await page.click(button)
+        assert await page.is_visible("#tcpVector:focus")
+        assert await field.input_value() == ""
+    await page.keyboard.type("5 0 0")
+    await page.keyboard.press("Enter")
+    assert close(await page.evaluate("skydive.getState().tcp.positionMm[0]"), start_x + 5, 0.1)
+    assert "已应用" in await page.inner_text("#tcpHint")
+
+    # Controls must be usable without scrolling or clipping in either layout.
+    for layout in ("focus", "sim"):
+        if layout == "sim":
+            await page.click("#exitFocus")
+            await page.wait_for_selector("body:not(.focus-mode) #tcpVector:focus")
+        for width, height in ((1280, 828), (768, 1024), (390, 844), (320, 650)):
+            await page.set_viewport_size({"width": width, "height": height})
+            report = await layout_report(page)
+            assert not report["overlaps"], report
+            assert report["documentScrollWidth"] <= width, report
+            for name in (
+                "tcpTarget",
+                "tcpVector",
+                "tcpApply",
+                "tcpHint",
+                "padClose",
+                "padOpen",
+                "padWidth",
+            ):
+                box = await page.locator("#" + name).bounding_box()
+                assert box and box["y"] + box["height"] <= height, (layout, name, box)
+
+    await page.set_viewport_size({"width": 1280, "height": 828})
+    await page.click("#axisMode")
+    assert await page.is_visible("#movePad")
+    await page.click("#buttonMode")
+    assert not await field.is_visible()
+    await page.click("#numericMode")
+    assert not await page.is_visible("#movePad")
+    await page.click("#sceneChoice")
+    await page.click('#sceneList button[data-id="ring"]')
+    assert await page.is_visible("#tcpVector:focus")
+
+
+async def check_numeric_gripper(page):
+    await page.click("#sceneChoice")
+    await page.click('#sceneList button[data-id="spatial03"]')
+    await page.wait_for_function("skydive.getState().sceneId === 'spatial03'")
+    assert await page.is_visible("#tcpVector:focus")
+
+    # At the initial pose the jaws should be empty as soon as the click returns.
+    await page.click("#padClose")
+    assert await page.evaluate("skydive.getState().gripperMm") == 0
+    await page.wait_for_timeout(400)
+    assert await page.evaluate("skydive.getState().gripperMm") == 0
+    await page.click("#padOpen")
+    assert await page.evaluate("skydive.getState().gripperMm") == 80
+
+    await page.locator("#tcpVector").fill("0 0 -200")
+    await page.locator("#tcpVector").press("Enter")
+    await page.click("#padClose")
+    held = await page.evaluate("skydive.getState().gripperMm")
+    assert 70 < held < 75, held
+    await page.wait_for_timeout(400)
+    settled = await page.evaluate("skydive.getState().gripperMm")
+    assert close(settled, held, 0.05), (held, settled)
+
+    # Off-centre contact must actually occur and then slip before the click returns.
+    await page.click("#reset")
+    await page.locator("#tcpVector").fill("-25 2 -180")
+    await page.locator("#tcpVector").press("Enter")
+    check_xyz(await position(page), [422.94, 2.0, 42.43], tol=0.15)
+    trace, elapsed_ms = await page.locator("#padClose").evaluate(
+        """button => {
+          const trace = [];
+          const stop = skydive.subscribe(state => trace.push(state.gripperMm));
+          const start = performance.now();
+          try {
+            button.click();
+            return [trace, performance.now() - start];
+          } finally {
+            stop();
+          }
+        }"""
+    )
+    assert trace and 50 < trace[0] < 75, trace
+    assert trace[-1] < 0.5 and not await page.is_visible("#toast"), trace
+    assert elapsed_ms < 3000, elapsed_ms
+    await page.wait_for_timeout(400)
+    later = await page.evaluate("skydive.getState().gripperMm")
+    assert later < 0.5 and close(later, trace[-1], 0.2), (trace[-1], later)
+
+    # Legacy axis and button modes retain the real-time jaw motion.
+    for mode, button in (("#axisMode", "#padClose"), ("#buttonMode", "#closeGrip")):
+        await page.click("#reset")
+        await page.click(mode)
+        await page.click(button)
+        immediate = await page.evaluate("skydive.getState().gripperMm")
+        assert immediate > 70, immediate
+        await page.wait_for_function("skydive.getState().gripperMm < 1", timeout=2500)
+
+
 async def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as p:
@@ -252,8 +365,10 @@ async def main() -> int:
             await page.locator("#reset").click()
             assert await page.locator("#tcpVector").input_value() == ""
             assert close(float(await page.locator(".tcp-current strong").first.inner_text()), current[0], 0.05)
+            await check_numeric_layout(page)
+            await check_numeric_gripper(page)
             assert not errors, errors
-            print("PASS base-frame delta, absolute target, synchronization, nudge, safety and layout")
+            print("PASS base-frame controls, safety, synchronization, focus, numeric layout and gripper timing")
         finally:
             await browser.close()
     return 0

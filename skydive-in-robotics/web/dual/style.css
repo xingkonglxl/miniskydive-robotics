@@ -309,7 +309,7 @@ canvas {
 }
 .panel {
   display: grid;
-  grid-template-rows: auto 1fr 1fr;
+  grid-template-rows: auto auto 1fr 1fr;
   gap: clamp(8px, 1.22vh, 15px);
   padding: clamp(10px, 1.45vh, 19px) clamp(14px, 1.36vw, 25px) clamp(13px, 1.8vh, 22px);
   min-width: 0;
@@ -389,6 +389,58 @@ canvas {
   border: 2px solid var(--arm);
   background: white;
   border-radius: 50%;
+}
+.vector {
+  display: grid;
+  grid-template-columns: 1fr auto minmax(105px, 0.8fr) auto;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.position {
+  display: grid;
+  color: var(--muted);
+  font-size: 11px;
+}
+.position output {
+  font: 550 13px var(--num);
+  color: var(--ink);
+  white-space: pre;
+}
+.vector label {
+  font-weight: 600;
+}
+.vector small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.vector input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  font: 550 14px var(--num);
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.vector input:focus {
+  border-color: var(--arm);
+  outline: 2px solid var(--pale);
+  outline-offset: 0;
+}
+.vector button {
+  height: 36px;
+  color: white;
+  background: var(--arm);
+  border: none;
+}
+.vector button:hover {
+  filter: brightness(0.92);
+}
+.linked .vector button {
+  background: var(--blue);
 }
 .axes {
   display: grid;
@@ -525,11 +577,20 @@ body.linked .panel {
   }
   main {
     min-height: 630px;
-    grid-template-rows: minmax(0, 1fr) auto clamp(204px, 27vh, 255px);
+    grid-template-rows: minmax(0, 1fr) auto clamp(245px, 30vh, 285px);
   }
   .panel {
     padding: 11px;
     gap: 8px;
+  }
+  .vector {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .position {
+    grid-column: 1 / -1;
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+    align-items: center;
   }
   .panel h2 {
     font-size: 14px;
@@ -580,7 +641,7 @@ body.linked .panel {
   }
   #panels {
     grid-template-columns: 1fr;
-    grid-auto-rows: 189px;
+    grid-auto-rows: 252px;
   }
   #bar {
     display: flex;
@@ -653,5 +714,26 @@ body.linked .panel {
   }
   .coordinates button {
     flex: 1;
+  }
+}
+@media (max-width: 360px) {
+  .panel header {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .grip {
+    flex: 1;
+    justify-content: space-between;
+    gap: 2px;
+  }
+  #panels {
+    grid-auto-rows: 290px;
+  }
+  .vector {
+    gap: 6px;
+  }
+  .step button {
+    min-width: 22px;
+    font-size: 11px;
   }
 }

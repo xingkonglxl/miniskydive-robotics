@@ -105,7 +105,7 @@
     inputs,
     gizmo,
     editor,
-    axisMode,
+    control,
     compact;
   const fmt = (n, p = 1) => (Math.abs(n) < 0.5 * 10 ** -p ? (0).toFixed(p) : n.toFixed(p));
   function toast(text) {
@@ -185,6 +185,20 @@
       return false;
     }
   }
+  function setNumericGripper(width) {
+    // Advance a numeric gripper command until it contacts, empties, or stays
+    // still, with a bounded loop so a difficult contact cannot hang the page.
+    let previous = api.getState().gripperMm;
+    let quiet = 0;
+    for (let i = 0; i < 100; i++) {
+      const current = api.setGripper(width).gripperMm;
+      if (current === width) return;
+      quiet = Math.abs(current - previous) < 0.03 ? quiet + 1 : 0;
+      if (quiet >= 4) return;
+      previous = current;
+    }
+    throw new Error('夹爪在 100 次推进后仍未稳定，请核对开度后重试');
+  }
 
   inputs = motionInput(api, () => frame, toast);
   gizmo = makeGizmo({ api: manual, getFrame: () => frame, stopKeys: inputs.stop });
@@ -196,23 +210,34 @@
   editor = makeTcpEditor(api, stopMotion, (value) => fmt(value, 2));
   editor.render(state);
   $('#gizmo').addEventListener('pointerdown', (event) => {
-    if (!event.target.closest('#tcpEditor')) editor.clear();
+    if (!event.target.closest('#tcpEditor, .pad-claw button')) editor.clear();
   });
-  function setMode(axis) {
-    if (axisMode === axis) return;
+  const requestedControl = new URLSearchParams(location.search).get('control');
+  const modes = ['numeric', 'axis', 'button'];
+  $('#numericMode').hidden = requestedControl !== 'numeric';
+  function focusVector() {
+    if (control === 'numeric') $('#tcpVector').focus({ preventScroll: true });
+  }
+  $('#tcpApply').addEventListener('click', focusVector);
+  function setMode(mode) {
+    if (control === mode) return;
     stopMotion();
     editor.clear();
-    axisMode = axis;
-    document.body.classList.toggle('axis-mode', axis);
-    $('#axisMode').setAttribute('aria-pressed', axis);
-    $('#buttonMode').setAttribute('aria-pressed', !axis);
-    if (axis) showGrid(false);
+    control = mode;
+    document.body.classList.toggle('axis-mode', mode !== 'button');
+    document.body.classList.toggle('numeric-mode', mode === 'numeric');
+    $('#gizmo').setAttribute('aria-label', mode === 'numeric' ? '数值控制区' : '独立拖拽控制区');
+    for (const name of modes)
+      $('#' + name + 'Mode').setAttribute('aria-pressed', mode === name);
+    if (mode !== 'button') showGrid(false);
     syncCameras();
   }
-  setMode(document.body.classList.contains('axis-mode') ||
-    new URLSearchParams(location.search).get('control') === 'axis');
-  $('#axisMode').onclick = () => setMode(true);
-  $('#buttonMode').onclick = () => setMode(false);
+  setMode(modes.includes(requestedControl) ? requestedControl : 'button');
+  for (const name of modes)
+    $('#' + name + 'Mode').onclick = () => {
+      setMode(name);
+      focusVector();
+    };
   for (const key of ['joint', 'ee']) {
     $('#' + key + 'Eye').onclick = () => api.setControls({ [key]: !state.controls[key] });
   }
@@ -242,10 +267,11 @@
     option.onclick = () => {
       menu(false);
       trigger.focus();
-      if (task.id === state.sceneId) return;
+      if (task.id === state.sceneId) return focusVector();
       command(() => {
         api.selectScene(task.id);
         swap(false);
+        focusVector();
       });
     };
     choices.append(option);
@@ -393,14 +419,17 @@
         for (const [key, buttons] of Object.entries(frameButtons))
           for (const b of buttons) $(b).setAttribute('aria-pressed', key === name);
       };
-  $('#padClose').onclick = () => {
-    gizmo.stop();
-    command(() => manual.setGripper(0));
-  };
-  $('#padOpen').onclick = () => {
-    gizmo.stop();
-    command(() => manual.setGripper(80));
-  };
+  for (const [id, width] of [['#padClose', 0], ['#padOpen', 80]])
+    $(id).onclick = () => {
+      gizmo.stop();
+      editor.clear();
+      command(() =>
+        control === 'numeric'
+          ? setNumericGripper(width)
+          : manual.setGripper(width),
+      );
+      focusVector();
+    };
   inputs.bind($('#lessGrip'), 'gripper', 0, -1, 'BracketLeft');
   inputs.bind($('#moreGrip'), 'gripper', 0, 1, 'BracketRight');
   $('#openGrip').onclick = () => command(() => manual.setGripper(80));
@@ -410,6 +439,7 @@
     api.reset();
     swap(false);
     showGrid(false);
+    focusVector();
   };
   function swap(on) {
     gizmo.stop();
@@ -470,7 +500,7 @@
   const exitFocus = $('#exitFocus');
   const posePanel = $('.pose');
   const focusTip = $('#focusTip');
-  let tipDismissed = false;
+  let tipDismissed = requestedControl === 'numeric';
   $('#dismissFocusTip').onclick = () => {
     tipDismissed = true;
     focusTip.hidden = true;
@@ -490,11 +520,12 @@
     if ($('#docs').open) $('#docs').close();
     document.body.classList.toggle('focus-mode', compact);
     syncCameras();
-    if (compact && !axisMode) $('#buttons').append(posePanel);
+    if (compact && control === 'button') $('#buttons').append(posePanel);
     else if (posePanel.parentNode !== $('.lower-deck')) $('.lower-deck').append(posePanel);
-    if (compact) $(axisMode ? '.pad-claw h3' : '.grip > .row').append(exitFocus);
+    if (compact) $(control === 'button' ? '.grip > .row' : '.pad-claw h3').append(exitFocus);
     exitFocus.hidden = !compact;
     view.grid(!compact && $('#grid').getAttribute('aria-pressed') === 'true');
+    focusVector();
     window.scrollTo(0, 0);
   }
   const enterFocus = () => location.replace('#focus');

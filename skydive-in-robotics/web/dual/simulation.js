@@ -13,6 +13,7 @@
   const tasks = {
     lift_pot: '两只夹爪分别夹住两侧锅柄，一起将锅水平抬离桌面。',
     stack_blocks_two: '把红色积木放在桌面标记内，再将绿色积木叠在红色积木上，松开双爪。',
+    sort_blocks_two: '左右臂各抓一块积木，把红色单点块、绿色双点块分别放入同色标记内，松开双爪。',
   };
   const number = (x) => Math.round(x * 1e6) / 1e6 || 0;
   const deg = 180 / Math.PI;

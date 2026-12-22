@@ -16,6 +16,16 @@ The default practice layout places each gripper above a handle. 初始练习布�
 
 For **积木堆叠**, place the red block inside the four corner marks, stack the green block on top, then open both grippers. 做「积木堆叠」时，先把红色积木放在桌面四角标记内，再把绿色积木叠在上面，松开双爪。
 
+In **双色分拣**, move the red and green blocks into their matching frames. 本仓库新增[双色分拣](dual-scenes.zh-CN.md)，用双臂把红色单点块和绿色双点块分别放入同色标记。
+
+## XYZ input · 数值增量
+
+Use either arm’s XYZ field to enter three signed deltas in millimetres, separated by spaces or commas. Enter or **应用** submits one translation in the selected frame. The world readout shows measured position, even when the tool frame is selected. Invalid input stays selected for correction.
+
+在本仓库的双臂页面中，每侧都能输入 XYZ 增量，例如 `10 -5 0`。按回车或点「应用」一次平移三个轴，单位为毫米，不乘上方的按键步长。单次向量长度上限 300 mm；数字格式、限位或逆运动学校验失败时，两臂都不发令。输入框旁始终显示实测世界坐标。切换坐标系、同步、任务或重置布局时会清空未提交的输入。
+
+在默认抬锅布局中，选世界系、开启「双臂同步」，在任一侧输入 `0 0 -120` 后回车。观察双腕相机，两侧对准锅柄后点一次「闭合」。确认两个夹爪都夹住锅柄，再输入 `0 0 120` 后回车。两侧的提交按钮此时都标为「双臂」，只需提交一次。按 Esc 恢复独立控制。
+
 ## Controls · 操控
 
 Each end effector (EEF) is a parallel gripper. Its tool center point (TCP) lies between the fingers. 每条臂的末端执行器（EEF）是平行夹爪，工具中心点（TCP）位于两指之间。
@@ -69,6 +79,6 @@ Each arm uses inverse kinematics. Contact and friction determine the grasp. Chec
 
 两臂分别求解逆运动学，抓取取决于接触和摩擦。请从画面检查滑动和碰撞。接口不提供物体位姿、接触标志或任务分数。做纯视觉测试时，只向智能体开放屏幕与输入权限。
 
-The tasks adapt RoboTwin 2.0 [Lift Pot](https://robotwin-platform.github.io/doc/tasks/lift_pot.html) and [Stack Blocks Two](https://robotwin-platform.github.io/doc/tasks/stack_blocks_two.html) using the [upstream layout rules](https://github.com/RoboTwin-Platform/RoboTwin/tree/11702113eb0ef07d57222e2de88770d020b925c5/envs) under the [MIT license](../web/licenses/RoboTwin-LICENSE.txt). This browser simulation uses its own geometry, camera poses, base placement, physics and random sequence. The pot and lid form one rigid body. Results apply to this simulator only.
+The first two tasks adapt RoboTwin 2.0 [Lift Pot](https://robotwin-platform.github.io/doc/tasks/lift_pot.html) and [Stack Blocks Two](https://robotwin-platform.github.io/doc/tasks/stack_blocks_two.html) using the [upstream layout rules](https://github.com/RoboTwin-Platform/RoboTwin/tree/11702113eb0ef07d57222e2de88770d020b925c5/envs) under the [MIT license](../web/licenses/RoboTwin-LICENSE.txt). This browser simulation uses its own geometry, camera poses, base placement, physics and random sequence. The pot and lid form one rigid body. Results apply to this simulator only.
 
-两项任务参考 RoboTwin 2.0 的抬锅、积木堆叠及布局采样规则，沿用上游 MIT 许可。网页版使用自建几何体、相机与基座布局、物理参数和随机序列。锅盖与锅身为同一刚体。实验结果仅适用于本仿真环境。
+前两项任务参考 RoboTwin 2.0 的抬锅、积木堆叠及布局采样规则，沿用上游 MIT 许可。网页版使用自建几何体、相机与基座布局、物理参数和随机序列。锅盖与锅身为同一刚体。实验结果仅适用于本仿真环境。

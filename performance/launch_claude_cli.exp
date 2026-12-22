@@ -1,0 +1,61 @@
+#!/usr/bin/expect -f
+# Keep Claude Code in its normal interactive TUI. Wait for both the terminal
+# prompt and a successful local MCP tools/list response before sending the task.
+set prompt [lindex $argv 0]
+set cmd [lrange $argv 1 end]
+if {![info exists env(CLAUDE_SIM_READY_FILE)] || $env(CLAUDE_SIM_READY_FILE) eq ""} {
+  send_user "缺少本地 MCP 就绪标记路径。\n"
+  exit 2
+}
+set ready_file $env(CLAUDE_SIM_READY_FILE)
+proc fail_untrusted {} {
+  send_user "\n专用仿真工作目录尚未被 Claude Code 信任。请先在终端进入该目录手动运行 claude 并确认信任一次，再重新启动。\n"
+  exit 2
+}
+log_user 1
+set timeout 90
+spawn -noecho {*}$cmd
+expect_before {
+  -re {Trust this folder\?} {
+    fail_untrusted
+  }
+  eof {
+    send_user "\nClaude Code 已退出。\n"
+    exit 1
+  }
+}
+expect {
+  -re {shift\+tab to cycle|auto mode on} {}
+  timeout {
+    send_user "\nClaude Code 启动或目录确认超时。\n"
+    exit 1
+  }
+}
+set timeout 2
+set deadline [expr {[clock seconds] + 65}]
+while {![file exists $ready_file]} {
+  if {[clock seconds] >= $deadline} {
+    send_user "\n已进入 Claude Code，但其 MCP 工具未在 65 秒内连接。/mcp 检查配置后可重试。\n"
+    exit 1
+  }
+  expect {
+    timeout {}
+  }
+}
+# Let terminal and MCP startup events surface before typing the task.
+expect {
+  timeout {}
+}
+send_user "本地 MCP 工具已连接。\n"
+send -- $prompt
+# Check once more after typing, before Enter can submit the task.
+set timeout 1
+expect {
+  timeout {}
+}
+send -- "\r"
+expect_before
+set timeout -1
+interact
+set result [wait]
+exit [lindex $result 3]

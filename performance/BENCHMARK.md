@@ -2,8 +2,8 @@
 
 `sim_bench.py`、`loop_bench.py` 和 `numeric_bench.py` 复用 MiniSkydive 的
 `SkyDiveRuntime`，在独立无头 Chrome 中操作 `skydive-in-robotics/web` 的机器人
-仿真页面。模型依据页面截图选择坐标，执行器只接受当前模式允许的网页控件；
-不调用系统鼠标、剪贴板、终端或应用。
+仿真页面。当前包含 7 个单臂场景和 3 个双臂场景。模型依据页面截图选择坐标，
+执行器只接受当前模式允许的网页控件；不调用系统鼠标、剪贴板、终端或应用。
 
 ## 环境
 
@@ -22,10 +22,10 @@ Playwright 使用本机安装的 Chrome（`channel="chrome"`），无需另外�
 
 ## 冒烟检查
 
-不连接模型，只验证浏览器、页面路由、安全边界和一次可见控件动作：
+不连接模型，只验证浏览器、页面路由、安全边界、短系统提示和一次可见控件动作：
 
 ```bash
-.venv/bin/python performance/sim_bench.py --dry-run --control axis \
+.venv/bin/python performance/sim_bench.py --dry-run --sim-prompt --control axis \
   --out-dir /tmp/skydive-smoke
 ```
 
@@ -54,19 +54,59 @@ Playwright 使用本机安装的 Chrome（`channel="chrome"`），无需另外�
 ```
 
 `numeric_bench.py` 默认启动本地 HTTP 服务，加载
-仓库根目录的 `skydive-in-robotics/web`，并仅允许数值输入区与夹爪控件：
+仓库根目录的 `skydive-in-robotics/web`。以下示例使用默认单臂场景 `spatial03`，
+在数值模式下只允许操作坐标输入区和夹爪控件：
 
 ```bash
 .venv/bin/python performance/numeric_bench.py \
-  --code-root miniskydive/src --label numeric-group \
-  --model gpt-6.3-astra --effort low --control numeric --group-xyz \
+  --code-root miniskydive/src --label numeric-batch \
+  --model gpt-6.3-astra --effort low --control numeric --scene spatial03 \
+  --compact-ui --batch-xyz --sim-prompt \
   --max-steps 28 --max-seconds 180 --out-dir /tmp/skydive-numeric
 ```
 
-改用绝对目标坐标时，把 `--group-xyz` 换成 `--target-xyz`；可用
-`--web-root PATH` 覆盖仿真页面目录。Claude 型号需要同目录的
-`claude_cli_bench.py`，沿用官方 Claude Code CLI；只有网关放行非交互带图请求
-时才会产生有效结果。
+### 场景与选项
+
+单臂场景为 `spatial03`、`spatial06`、`block`、`can`、`ring`、
+`stack`、`serve`；双臂场景为 `lift_pot`、`stack_blocks_two`、
+`sort_blocks_two`。双臂示例：
+
+```bash
+.venv/bin/python performance/numeric_bench.py \
+  --code-root miniskydive/src --label dual-lift \
+  --model gpt-6.3-astra --effort low --control numeric --scene lift_pot \
+  --sim-prompt --max-steps 28 --max-seconds 180 --out-dir /tmp/skydive-dual
+```
+
+双臂模式允许操作左右臂 XYZ 增量、夹爪按钮、双臂同步开关及世界系／工具系选择。
+关闭同步时可独立控制每侧，打开后一次操作同步送到两臂。世界系按同一方向移动，
+工具系则以各自夹爪为参照。抬锅必须保持夹紧，分拣和堆叠要松爪退开。双臂只支持
+`--control numeric`，且不能叠加单臂精简布局、批量或坐标提示选项。
+
+- `--scene`：选择上述 10 个场景之一。
+- `--sim-prompt`：使用简短的仿真专用系统提示，减少桌面场景指令干扰。
+- `--compact-ui`：单臂数值模式使用更大相机和精简控件，进入 `?control=numeric#sim`
+  后切换至 `#focus`；点击夹爪后数值框自动重新聚焦。
+- `--batch-xyz`：提示模型把同一阶段可安全连续执行的相邻增量合并到一轮；仍须在
+  抓取、抬起、释放和结束等关键节点查看新截图。
+- `--group-xyz`／`--target-xyz`：分别使用每轮一次增量移动或基座系绝对目标。
+  这两项与 `--batch-xyz` 三选一，均限单臂数值模式。
+- `--web-root PATH`：覆盖仿真页面目录。
+
+Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code CLI 并读取
+本机 `user` 设置；只有网关放行非交互带图请求时才会产生有效结果。结果同时记录
+`fast_requested` 与网关实际返回的 `fast_mode_state`、`speed`，避免把标准模式
+误报成 Fast。需要由原生 Claude Code 自主看图调度工具时，使用
+[Claude Code MCP](claude_sim_mcp.md)，它能访问同一组 7 个单臂和 3 个双臂场景。
+
+## 稳定等待
+
+单臂页面的接触抖动会频繁刷新修订号，双臂页面的修订号则只统计接受的命令与场景变更。
+因此基准在点击、拖拽或回车后约每 50 ms 读取一次机械臂反馈。以同一观察窗口的起点
+为基准，每只手臂的 TCP 位移须 ≤ 0.1 mm、七关节角度差的欧氏范数 ≤ 0.02°、
+夹爪开度变化 ≤ 0.08 mm，连续保持至少 180 ms 才视为稳定。任何一项超过阈值
+就重新计时。等待上限为数值回车 4.5 s、点击 3.5 s、拖拽 4.0 s；
+超时会记录 `动作未稳定，请核对下一帧`。机械臂稳定不能证明物体已落稳，仍需看图验收。
 
 ## 测量口径
 

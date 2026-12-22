@@ -157,6 +157,37 @@
     bind(el, part);
   }
   const indicators = {};
+  function vectorControl(panel, side) {
+    const form = document.createElement('form');
+    form.className = 'vector';
+    const id = side + 'XYZ';
+    form.innerHTML =
+      '<div class="position"><span>世界坐标</span><output></output></div>' +
+      '<label for="' + id + '">增量 XYZ <small>mm</small></label>' +
+      '<input id="' + id + '" aria-label="' + names[side] + ' XYZ 增量，毫米" ' +
+      'placeholder="10  -5  0" autocomplete="off" spellcheck="false" maxlength="80">' +
+      '<button type="submit">应用 ↵</button>';
+    panel.append(form);
+    const input = form.querySelector('input');
+    input.onkeydown = (event) => {
+      if (event.key === 'Enter' && (event.isComposing || event.repeat)) event.preventDefault();
+      if (event.key === 'Escape') input.blur();
+    };
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      stop();
+      input.focus({ preventScroll: true });
+      input.select();
+      run(() => {
+        const delta = parseXYZ(input.value);
+        if (!delta.some(Boolean)) throw new Error('平移增量不能全为 0');
+        const command = { frame, ee: [...delta, 0, 0, 0] };
+        api.step(linked ? { left: command, right: command } : { [side]: command });
+        clearVectors(linked ? sides : [side]);
+      });
+    };
+    return { input, position: form.querySelector('output'), submit: form.querySelector('button') };
+  }
   for (const side of sides) {
     const name = names[side],
       panel = document.createElement('section');
@@ -196,7 +227,12 @@
       sliding = false;
       render(api.getState());
     };
-    indicators[side] = { slider, out: grip.querySelector('output'), sliding: () => sliding };
+    indicators[side] = {
+      slider,
+      out: grip.querySelector('output'),
+      sliding: () => sliding,
+      ...vectorControl(panel, side),
+    };
     for (let row = 0; row < 2; row++) {
       const axesRow = document.createElement('div');
       axesRow.className = 'axes';
@@ -227,7 +263,9 @@
     $('task').title = state.instruction;
     for (const side of sides) {
       const width = state[side].gripperMm;
-      const { slider, out, sliding } = indicators[side];
+      const { slider, out, sliding, position } = indicators[side];
+      const xyz = state[side].tcp.positionMm.map((n, i) => axes[i] + ' ' + n.toFixed(1)).join('  ');
+      if (position.value !== xyz) position.value = xyz;
       if (!sliding()) {
         slider.value = width;
         slider.style.setProperty('--fill', width * 1.25 + '%');
@@ -235,15 +273,20 @@
       if (out.value !== width.toFixed(1)) out.value = width.toFixed(1);
     }
   }
+  function clearVectors(arms = sides) {
+    $('message').hidden = true;
+    for (const side of arms) indicators[side].input.value = '';
+  }
   function sync(on) {
     stop();
+    clearVectors();
     linked = on;
     pressed($('sync'), on);
     document.body.classList.toggle('linked', on);
+    for (const side of sides) indicators[side].submit.textContent = on ? '双臂 ↵' : '应用 ↵';
   }
   function change(fn) {
     sync(false);
-    $('message').hidden = true;
     run(fn);
     render(api.getState());
   }
@@ -251,6 +294,7 @@
   for (const key of ['world', 'tool'])
     $(key).onclick = () => {
       stop();
+      clearVectors();
       frame = key;
       for (const k of ['world', 'tool']) pressed($(k), k === key);
     };

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f5f7fb">
+<link rel="icon" type="image/svg+xml" href="./web/assets/star.svg">
+<title>MiniSkydive · 机械臂仿真台</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7fb;color:#152442;font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft Yahei",sans-serif}
+main{max-width:1040px;padding:32px 32px 48px;margin:0 auto}
+a{color:inherit;text-decoration:none}
+a:focus-visible{outline:3px solid #185deb;outline-offset:4px}
+a:hover{color:#1554d9}
+header,footer{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+header{margin-bottom:26px}
+header b{font-size:21px;letter-spacing:-.5px;line-height:1.3;display:flex;align-items:center;gap:9px}
+header svg{background:#135ce2;color:white;border-radius:11px;padding:6px}
+header a,footer{font-size:14px;color:#546783}
+.hero{position:relative;isolation:isolate;border:1px solid #cfdef8;border-radius:26px;overflow:hidden;padding:clamp(24px,5vw,60px);background:linear-gradient(108deg,#fcfdff 18%,#e2edff 80%,#d0e0fc)}
+.hero:before,.hero:after{content:"";position:absolute;z-index:-2;inset:0}
+.hero:before{background-image:radial-gradient(#83a9df 1px,transparent 1px);background-size:17px 17px;opacity:.6;mask-image:linear-gradient(90deg,transparent 33%,black)}
+.hero:after{inset:9% 4% auto auto;width:35%;aspect-ratio:1;background:#ffffff85;border-radius:50%;border:1px solid #a3bfea77}
+.hero img{position:absolute;z-index:-1;right:1%;top:0;width:42%;height:100%;object-fit:contain;filter:drop-shadow(0 14px 12px #5578ae29)}
+.eyebrow{display:flex;align-items:center;gap:9px;color:#2456a1;font-weight:650;font-size:14px;letter-spacing:.07em}
+.eyebrow:before{content:"";width:8px;height:8px;border-radius:50%;background:#188664;box-shadow:0 0 0 4px #d7f1e9}
+h1{font-size:clamp(38px,5.6vw,60px);line-height:1.15;letter-spacing:-.03em;margin:17px 0 12px}
+p{margin:0;color:#455e7c}
+.hero p{max-width:57%;font-size:17px}
+.primary{display:inline-flex;align-items:center;gap:22px;padding:14px 22px;margin-top:30px;font-weight:650;background:#155ce1;color:white;border-radius:13px;box-shadow:0 6px 14px #145bd51f}
+.primary:hover{color:white;background:#114bc1}
+svg{display:block;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:20px 0 26px}
+.card{display:flex;align-items:center;gap:18px;background:white;border:1px solid #dce4ef;border-radius:19px;padding:27px 26px;box-shadow:0 4px 12px #253f6604}
+.card:hover{border-color:#9cb9ed;box-shadow:0 4px 10px #253f660a}
+.card svg:first-child{padding:10px;border-radius:14px;background:#eef4ff;color:#155ce1}
+.card:last-child svg:first-child{background:#e9f7f4;color:#02766e}
+.card b{font-size:21px;display:block;margin-bottom:4px}
+.card span{flex:1}
+.card small{color:#516685;display:block;font-size:15px}
+footer{padding:0 4px}
+footer a{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:810px){
+  .options{gap:13px}.card{padding:19px;gap:12px}.card svg:first-child{width:43px;height:43px;padding:7px}
+  .card b{font-size:19px}
+}
+@media(max-width:690px){
+  main{padding:20px 16px 32px}.options{grid-template-columns:auto;margin-top:14px}
+  header{margin-bottom:17px}.hero img{width:49%;height:160px;top:4px;right:-3%}.hero:after{top:7%;right:3%;width:39%}
+  h1{font-size:clamp(30px,7vw,40px);max-width:52%}h1 span{display:block}
+  .hero p{font-size:16px;max-width:100%;margin-top:34px}
+  .primary{margin-top:20px;justify-content:space-between;width:100%}
+}
+</style>
+<main>
+  <header>
+    <b><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21h16M7 21l1-5 7-6-4-5M5 6l3-3 3 2M4 6l1 4 4 1"/><circle cx="15" cy="10" r="2.7"/><circle cx="10" cy="16" r="2.2"/></svg>MiniSkydive</b>
+    <a id="welcome" href="./web/index.html">原版欢迎页 ↗</a>
+  </header>
+  <section class="hero">
+    <img src="./web/assets/panda-star.webp" alt="">
+    <div class="eyebrow">离线仿真</div>
+    <h1>机械臂<span>仿真台</span></h1>
+    <p>对照主视角和腕部画面，输入 XYZ 后按回车移动夹爪。可随时切换增量或目标坐标。</p>
+    <a class="primary" id="numeric" href="./web/index.html?control=numeric#focus">进入单臂 · 数值专注版
+      <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a>
+  </section>
+  <section class="options" aria-label="更多控制方式">
+    <a class="card" id="axis" href="./web/index.html?control=axis#sim">
+      <svg width="54" height="54" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v14l12 7M16 17 4 24m11.8-21L12 7m4-4 4 4m3 18 5-1-1-5M9 25l-5-1 1-5"/><circle cx="16" cy="17" r="2" fill="currentColor"/></svg>
+      <span><b>单臂 · 完整控制台</b><small>选择任务，拖动坐标轴、输入数值或点按按钮。</small></span>
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+    </a>
+    <a class="card" id="dual" href="./web/dual/index.html">
+      <svg width="54" height="54" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27h8m10 0h8M7 27v-8l-3-8 6-5 3 3-1 4m13 14v-8l3-8-6-5-3 3 1 4"/><rect x="12" y="16" width="8" height="8" rx="1.5"/><circle cx="4" cy="11" r="2"/><circle cx="28" cy="11" r="2"/></svg>
+      <span><b>双臂 · 协同操作</b><small>对照左右腕部相机，同步抬锅或分步堆叠积木。</small></span>
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+    </a>
+  </section>
+  <footer><span>请在电脑浏览器中打开，保留同目录的 web 文件夹。</span><span>基于 619lyz / Skydive in Robotics　<a href="./LICENSE.txt">MIT 许可</a></span></footer>
+</main>
+</html>

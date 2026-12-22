@@ -27,6 +27,26 @@ HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
 DEFAULT_WEB_ROOT = PROJECT / "skydive-in-robotics" / "web"
 
+SCENES = {
+    "spatial03": "将桌面中央的黑碗放到白盘上",
+    "spatial06": "将白色烤盅上的黑碗放到白盘上",
+    "block": "把红色积木放进红色方框内",
+    "can": "将黄色饮料罐放入蓝绿色收纳篮",
+    "ring": "将蓝色圆环套到橙色立柱上",
+    "stack": "将红色 A 积木叠在蓝色 B 积木上",
+    "serve": "将篮中的黄色饮料罐直立放在紫色圆杯垫上",
+}
+
+DUAL_SCENES = {
+    "lift_pot": "两只夹爪分别夹住两侧锅柄，一起将锅水平抬离桌面。",
+    "stack_blocks_two": "把红色积木放在桌面标记内，再将绿色积木叠在红色积木上，松开双爪。",
+    "sort_blocks_two": "左右臂各抓一块积木，把红色单点块、绿色双点块分别放入同色标记内，松开双爪。",
+}
+DUAL_TARGETS = (
+    "#leftXYZ, #rightXYZ, #sync, #world, #tool, .panel form button,"
+    "button[data-motion$='-open'], button[data-motion$='-close']"
+)
+
 NUMERIC_TYPE_RE = re.compile(r"^[0-9+\-−., ]{1,80}$")
 NUMERIC_KEYS = {
     "enter": "Enter",
@@ -60,16 +80,16 @@ NUMERIC_TARGET_JS = """({x, y, selector}) => {
   return {
     ok:true,
     kind: tag === 'input' ? 'input' : tag === 'label' ? 'label' : 'button',
-    id: target.id || '',
+    id: target.id || target.dataset.motion || '',
     text: (target.getAttribute('aria-label') || target.title ||
            target.textContent || target.value || '').trim().slice(0, 80),
   };
 }"""
 
-NUMERIC_FOCUS_JS = """() => {
-  const field = document.querySelector('#tcpVector');
-  if (!field || document.activeElement !== field) {
-    return {ok:false, reason:'#tcpVector is not focused'};
+NUMERIC_FOCUS_JS = """selector => {
+  const field = document.activeElement;
+  if (!field?.matches(selector)) {
+    return {ok:false, reason:'XYZ input is not focused'};
   }
   const style = getComputedStyle(field);
   const rect = field.getBoundingClientRect();
@@ -83,8 +103,8 @@ NUMERIC_FOCUS_JS = """() => {
     style.display !== 'none' && style.visibility !== 'hidden' &&
     Number(style.opacity) > 0 && rect.width > 0 && rect.height > 0;
   return visible
-    ? {ok:true}
-    : {ok:false, reason:'#tcpVector is not visible or editable'};
+    ? {ok:true, id:field.id}
+    : {ok:false, reason:'XYZ input is not visible or editable'};
 }"""
 
 
@@ -94,6 +114,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--code-root", type=Path, required=True)
     parser.add_argument("--label", required=True)
+    parser.add_argument("--scene", choices=[*SCENES, *DUAL_SCENES], default="spatial03")
+    parser.add_argument("--sim-prompt", action="store_true")
+    parser.add_argument(
+        "--compact-ui", action="store_true", help="Use the numeric-only layout"
+    )
     parser.add_argument(
         "--model",
         choices=(
@@ -117,6 +142,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--out-dir", type=Path, required=True)
     xyz = parser.add_mutually_exclusive_group()
     xyz.add_argument(
+        "--batch-xyz",
+        action="store_true",
+        help="Group short moves between visual checks",
+    )
+    xyz.add_argument(
         "--group-xyz",
         action="store_true",
         help="Ask for one complete numeric move per visual decision",
@@ -133,8 +163,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Request Claude Code fastMode independently of effort (default: on for all Claude levels)",
     )
     args = parser.parse_args(argv)
-    if (args.target_xyz or args.group_xyz) and args.control != "numeric":
-        parser.error("--target-xyz and --group-xyz require --control numeric")
+    if (
+        args.target_xyz or args.group_xyz or args.batch_xyz or args.compact_ui
+    ) and args.control != "numeric":
+        parser.error("XYZ options and --compact-ui require --control numeric")
+    if args.scene in DUAL_SCENES and (
+        args.control != "numeric"
+        or args.compact_ui
+        or args.target_xyz
+        or args.group_xyz
+        or args.batch_xyz
+    ):
+        parser.error(
+            "dual scenes require --control numeric without single-arm layout or XYZ options"
+        )
     if args.model.startswith("claude-"):
         if args.effort not in ("low", "medium", "high"):
             parser.error("Claude 5.6 benchmark supports low, medium, high")
@@ -151,7 +193,7 @@ def build_task_input(goal: str, control: str) -> str:
         "通常左图为主视角、右图为腕部视角。仅使用画面下方当前控制台中的可见控件，"
         "不要切换控制模式。可以使用适合当前模式的点击、拖拽、输入、按键、等待、"
         "noop 和 done；不要打开应用、浏览器地址、终端、剪贴板，也不要使用脚本。"
-        "每次依据最新截图判断与操作；松开夹爪并确认黑碗稳定在白盘上后再结束。"
+        "每次依据最新截图判断与操作；松开夹爪并退开，确认指定物体稳定在目标位置后再结束。"
     )
     instructions = {
         "axis": (
@@ -165,7 +207,7 @@ def build_task_input(goal: str, control: str) -> str:
             "夹爪使用“闭合”或“张开”。不要拖拽，不要切换模式。"
         ),
         "numeric": (
-            "当前控制为 numeric（数值，基座系，单位 mm）：主操作区为画面右下方"
+            "当前控制为 numeric（数值，基座系，单位 mm）：主操作区为画面下方"
             "“基座坐标”面板。平移时先用左键点击 XYZ 输入框（#tcpVector）使其获得焦点，"
             "再只输入按 X、Y、Z 排列的三个数值，例如 10 -5 0（允许空格、逗号、小数点"
             "和正负号），最后按 Enter 应用。输入框默认处于“增量”模式（成功后会自动"
@@ -190,8 +232,12 @@ class _QuietStaticHandler(SimpleHTTPRequestHandler):
         return None
 
 
-def make_worker_class(bench: Any, web_root: Path) -> type[Any]:
+def make_worker_class(
+    bench: Any, web_root: Path, *, scene: str = "spatial03", compact_ui: bool = False
+) -> type[Any]:
     """Build a BrowserWorker subclass bound to one local web-app root."""
+
+    dual = scene in DUAL_SCENES
 
     class LocalWebWorker(bench.BrowserWorker):
         def __init__(self, out_dir: Path, control: str, log: Any) -> None:
@@ -242,7 +288,11 @@ def make_worker_class(bench: Any, web_root: Path) -> type[Any]:
                 self._stop_server()
 
         def _navigation_url(self) -> str:
+            if dual:
+                return f"{self.base_url}dual/index.html?task={scene}"
             page_url = f"{self.base_url}index.html"
+            if compact_ui:
+                return page_url + "?control=numeric#sim"
             if self.control in ("axis", "numeric"):
                 # URLSearchParams reads location.search, so the query must
                 # precede the fragment for the simulator to preselect axis.
@@ -265,12 +315,35 @@ def make_worker_class(bench: Any, web_root: Path) -> type[Any]:
                 'typeof window.skydive?.getState === "function"',
                 timeout=50000,
             )
-            page.wait_for_function(
-                'window.skydive.getState().sceneId === "spatial03"',
-                timeout=25000,
-            )
+            if dual:
+                page.locator("#busy").wait_for(state="hidden")
+                for side in ("left", "right"):
+                    page.locator(f"#{side}XYZ").wait_for(state="visible")
+                self._wait_stable(page)
+                state = page.evaluate("window.skydive.getState()")
+                if (
+                    state["sceneId"] != scene
+                    or state["instruction"] != DUAL_SCENES[scene]
+                ):
+                    raise RuntimeError("双臂任务不匹配")
+                self._setup_info = dict(
+                    url=page.url,
+                    scene=state,
+                    motion_mode="dual",
+                    focus_mode=False,
+                    numeric_input_visible=True,
+                )
+                self._save_setup(state)
+                return
             if page.locator("#dismissFocusTip").is_visible():
                 page.locator("#dismissFocusTip").click(timeout=5000)
+
+            if page.evaluate("window.skydive.getState().sceneId") != scene:
+                page.locator("#sceneChoice").click()
+                page.locator(f'#sceneList button[data-id="{scene}"]').click()
+                page.wait_for_function(
+                    "id => window.skydive.getState().sceneId === id", arg=scene
+                )
 
             if self.control in ("axis", "numeric"):
                 if not page.evaluate("document.body.classList.contains('axis-mode')"):
@@ -287,9 +360,16 @@ def make_worker_class(bench: Any, web_root: Path) -> type[Any]:
             self._wait_stable(page, 4500)
 
             state = page.evaluate("window.skydive.getState()")
-            if state.get("sceneId") != "spatial03":
+            if (
+                state.get("sceneId") != scene
+                or state.get("instruction") != SCENES[scene]
+            ):
                 raise RuntimeError(f"页面初始场景异常: {state.get('sceneId')}")
             axis_mode = page.evaluate("document.body.classList.contains('axis-mode')")
+            if compact_ui and not page.evaluate(
+                "document.body.classList.contains('numeric-mode')"
+            ):
+                raise RuntimeError("精简数值模式未激活")
             focus_mode = page.evaluate("document.body.classList.contains('focus-mode')")
             numeric_visible = page.locator("#tcpVector").is_visible()
             if self.control in ("axis", "numeric") and not axis_mode:
@@ -324,6 +404,9 @@ def make_worker_class(bench: Any, web_root: Path) -> type[Any]:
                     else "simulator_visible_ui_only"
                 ),
             }
+            self._save_setup(state)
+
+        def _save_setup(self, state):
             (self.out_dir / "initial_get_state.json").write_text(
                 json.dumps(state, ensure_ascii=False, indent=2),
                 encoding="utf-8",
@@ -335,7 +418,11 @@ def make_worker_class(bench: Any, web_root: Path) -> type[Any]:
                 return super()._click_target(page, x, y)
             info = page.evaluate(
                 NUMERIC_TARGET_JS,
-                {"x": x, "y": y, "selector": NUMERIC_TARGET_SELECTOR},
+                {
+                    "x": x,
+                    "y": y,
+                    "selector": DUAL_TARGETS if dual else NUMERIC_TARGET_SELECTOR,
+                },
             )
             if not info.get("ok"):
                 raise bench.BlockedAction(
@@ -365,16 +452,22 @@ def make_worker_class(bench: Any, web_root: Path) -> type[Any]:
                     raise bench.BlockedAction(
                         "web_policy_press_rejected: only Enter or Backspace is allowed"
                     )
-            focus = page.evaluate(NUMERIC_FOCUS_JS)
+            focus = page.evaluate(
+                NUMERIC_FOCUS_JS, "#leftXYZ, #rightXYZ" if dual else "#tcpVector"
+            )
             if not focus.get("ok"):
                 reason = focus.get("reason") or "#tcpVector is not focused"
                 raise bench.BlockedAction(f"web_policy_{verb}_focus_required: {reason}")
             if verb == "type":
                 page.keyboard.type(text)
-                return {"kind": "input", "id": "tcpVector", "text": text}
+                return {"kind": "input", "id": focus["id"], "text": text}
             page.keyboard.press(key)
             self._wait_stable(page, 4500 if key == "Enter" else 500)
-            return {"kind": "input", "id": "tcpVector", "key": key}
+            if key == "Enter":
+                error = page.locator("#message" if dual else "#tcpHint.error")
+                if error.is_visible():
+                    raise bench.BlockedAction(error.inner_text()[:120])
+            return {"kind": "input", "id": focus["id"], "key": key}
 
     return LocalWebWorker
 
@@ -410,7 +503,38 @@ async def main(argv: list[str] | None = None) -> int:
 
     wire_counts = loop_bench.observe_sent_images(company_responses)
     bench.VIEWPORT.update(width=1280, height=828)
-    bench.TASK_INPUT = build_task_input(bench.GOAL, args.control)
+    if args.scene in DUAL_SCENES:
+        bench.GOAL = DUAL_SCENES[args.scene]
+        finish_rule = (
+            "对比抬锅前后的锅体位置、锅底与阴影间隙、双爪开度和高度。"
+            "确认水平悬空即保持夹紧并结束，不要放下或重抓。"
+            if args.scene == "lift_pot"
+            else "放置后松开双爪并退开，从终图确认积木稳定在目标位置后再结束。"
+        )
+        bench.TASK_INPUT = (
+            f"{bench.GOAL} 只用仿真页可见的 XYZ 增量框、夹爪、同步与坐标系控件。"
+            "默认使用两臂共用的世界系：画面向右 +X，向远处 +Y，上升 +Z。"
+            '平移一轮连发三行：click x y 选对应输入框，type "0 0 5" 输入增量毫米，press Enter。'
+            "相邻独立动作可同轮执行；开启同步后，操作一侧会带动另一侧。"
+            f"抓取前和抬起后均须看新图。{finish_rule}不读取源码、物体状态或调用其他应用。"
+        )
+    else:
+        bench.GOAL = SCENES[args.scene]
+        bench.TASK_INPUT = build_task_input(bench.GOAL, args.control)
+    if args.batch_xyz:
+        bench.TASK_INPUT += (
+            "\n只用增量，输入框有蓝边且为空时直接 type 和 press Enter。标准俯视抓取，"
+            "腕部画面向上为基座 +X，向左为 +Y。按最新图像估计位移，合并 XYZ。"
+            "一轮可输出多条命令，每条独占一行；短距离无碰撞运动可以连做。"
+            "例如闭合后垂直提起再看图，确认抓牢后平移再下降，张开后垂直退回再看图。"
+            "抓取前、提起后、释放前和最终须看图确认；若没抓到，根据实际偏差调整。"
+        )
+    if args.compact_ui and args.batch_xyz:
+        bench.TASK_INPUT += (
+            " 这个界面启动和点击夹爪后自动聚焦增量框，看到蓝色边框直接输入。"
+            "一次接近可同时水平对齐与下降到物体上方，注意周围遮挡；"
+            "在目标上方再垂直下放，接触即停。保持易倒物体直立。"
+        )
     if args.target_xyz:
         bench.TASK_INPUT = bench.TASK_INPUT.split("当前控制为 numeric")[0] + (
             "本轮请先在基座坐标卡点击“目标”，之后只用目标 XYZ 绝对位置（基座系，毫米）平移。"
@@ -427,7 +551,9 @@ async def main(argv: list[str] | None = None) -> int:
             "闭合和张开夹爪分开执行。"
         )
 
-    bench.BrowserWorker = make_worker_class(bench, web_root)
+    bench.BrowserWorker = make_worker_class(
+        bench, web_root, scene=args.scene, compact_ui=args.compact_ui
+    )
     bench_control = "axis" if args.control == "numeric" else args.control
     cli = None
     if args.model.startswith("claude-"):
@@ -452,6 +578,7 @@ async def main(argv: list[str] | None = None) -> int:
             str(out_dir),
         ]
     )
+    bench_args.sim_prompt = args.sim_prompt
     bench_args.control = args.control
 
     rc, result = await bench.run_case(bench_args, llm=cli)
@@ -469,9 +596,21 @@ async def main(argv: list[str] | None = None) -> int:
         "model": args.model,
         "effort": args.effort,
         "control": args.control,
-        "prompt_mode": "target"
-        if args.target_xyz
-        else ("group-xyz" if args.group_xyz else "default"),
+        "scene": args.scene,
+        "compact_ui": args.compact_ui,
+        "sim_prompt": args.sim_prompt,
+        "prompt_mode": next(
+            (
+                name
+                for name, enabled in [
+                    ("target", args.target_xyz),
+                    ("batch-xyz", args.batch_xyz),
+                    ("group-xyz", args.group_xyz),
+                ]
+                if enabled
+            ),
+            "default",
+        ),
         "mac_buttons": False,
         "web_url": setup.get("url"),
         "motion_mode": setup.get("motion_mode"),

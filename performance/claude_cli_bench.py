@@ -70,7 +70,7 @@ async def _process(row, system, parts, binary):
         binary,
         "-p",
         "--setting-sources",
-        "",
+        "user",
         "--tools",
         "",
         "--strict-mcp-config",
@@ -237,6 +237,7 @@ async def _self_test(tmp: Path) -> None:
         "payload = json.loads(sys.stdin.readline())\n"
         "assert payload['type'] == 'user' and any(p['type']=='image' for p in payload['message']['content'])\n"
         "argv = sys.argv[1:]\n"
+        "assert argv[argv.index('--setting-sources') + 1] == 'user'\n"
         "fast = json.loads(argv[argv.index('--settings') + 1])['fastMode']\n"
         "print(json.dumps({'subtype':'init','fast_mode_state':'on' if fast else 'off'}), flush=True)\n"
         "print(json.dumps({'type':'stream_event','event':{'delta':{'type':'text_delta','text':'done \"ok\"'}}}), flush=True)\n"

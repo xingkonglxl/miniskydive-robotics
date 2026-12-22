@@ -100,32 +100,8 @@
       return m;
     }
 
-    function blocks() {
-      // A thin layer of printed grain shows through the lacquer.
-      const grain = paint(512, 512, (c) => {
-        c.fillStyle = '#fff9ed';
-        c.fillRect(0, 0, 512, 512);
-        for (let i = 0; i < 1000; i++) {
-          c.strokeStyle = 'rgba(121,42,20,' + (0.015 + 0.027 * (1 + sin(i * 21.1))) + ')';
-          c.beginPath();
-          for (let j = 0; j <= 512; j += 16) {
-            const x =
-              i * 0.52 +
-              1.4 * sin(j * 0.031 + i * 0.049) +
-              5 * sin(j * 0.009 - i * 0.008) +
-              2 * sin(i * 2.764);
-            c.lineTo(x, j);
-          }
-          c.stroke();
-        }
-      });
-      const lacquer = (color) => surface(color, 0.35, 0.025, { map: grain });
-      const red = lacquer(0xe52c28),
-        teal = lacquer(0x099c9a),
-        honey = lacquer(0xffbd3e),
-        blue = lacquer(0x245a9d),
-        mint = lacquer(0x92d7bb);
-      box(item, red, 0.054, 0.054, 0.054, 0, 0, 0.027, 0.0038);
+    function letterBlock(node, id, color, text, size, mass) {
+      box(node, color, size, size, size, 0, 0, size / 2, 0.0038);
       const letter = paint(256, 256, (c) => {
         c.fillStyle = '#fff1c8';
         c.strokeStyle = c.fillStyle;
@@ -135,25 +111,28 @@
         c.stroke();
         c.textAlign = 'center';
         c.font = 'bold 218px Georgia';
-        c.fillText('A', 128, 204);
+        c.fillText(text, 128, 204);
       });
       for (let i = 0; i < 5; i++) {
         const angle = (i * PI) / 2,
-          z = i === 4 ? 0.05408 : 0.027;
+          z = i === 4 ? size + 0.00008 : size / 2;
         const mark = label(
-          item,
+          node,
           letter,
           0.042,
           0.042,
-          i === 4 ? 0 : 0.02708 * sin(angle),
-          i === 4 ? 0 : -0.02708 * cos(angle),
+          i === 4 ? 0 : (size / 2 + 0.00008) * sin(angle),
+          i === 4 ? 0 : -(size / 2 + 0.00008) * cos(angle),
           z,
         );
         mark.material.transparent = true;
         mark.material.alphaTest = 0.05;
         mark.rotation.set(i === 4 ? 0 : PI / 2, 0, i === 4 ? -PI / 2 : angle, 'ZXY');
       }
-      rigid(item, 'block', 0.085, [cuboid(0.054, 0.054, 0.054)]);
+      rigid(node, id, mass, [cuboid(size, size, size)]);
+    }
+
+    function landingPad() {
       slab(target, surface(0xb9191a, 0.6), 0.125, 0.125, gz, 0.009, 0, 0, 0);
       const pad = paint(512, 512, (c) => {
         c.fillStyle = '#e02326';
@@ -182,6 +161,36 @@
       label(target, pad, 0.116, 0.116, 0, 0, gz + 0.00006).rotation.z = -PI / 2;
 
       rigid(target, 'pad', 0.072, [cuboid(0.125, 0.125, gz)], 0.82);
+    }
+
+    function blocks() {
+      // A thin layer of printed grain shows through the lacquer.
+      const grain = paint(512, 512, (c) => {
+        c.fillStyle = '#fff9ed';
+        c.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 1000; i++) {
+          c.strokeStyle = 'rgba(121,42,20,' + (0.015 + 0.027 * (1 + sin(i * 21.1))) + ')';
+          c.beginPath();
+          for (let j = 0; j <= 512; j += 16) {
+            const x =
+              i * 0.52 +
+              1.4 * sin(j * 0.031 + i * 0.049) +
+              5 * sin(j * 0.009 - i * 0.008) +
+              2 * sin(i * 2.764);
+            c.lineTo(x, j);
+          }
+          c.stroke();
+        }
+      });
+      const lacquer = (color) => surface(color, 0.35, 0.025, { map: grain });
+      const red = lacquer(0xe52c28),
+        teal = lacquer(0x099c9a),
+        honey = lacquer(0xffbd3e),
+        blue = lacquer(0x245a9d),
+        mint = lacquer(0x92d7bb);
+      letterBlock(item, 'block', red, 'A', 0.054, 0.085);
+      if (config.id === 'stack') letterBlock(target, 'base_block', blue, 'B', gz, 0.19);
+      else landingPad();
 
       // A layout frame never moves. Its children are independent toy parts.
       const fort = group(decor, 0.574, 0.307, 0);
@@ -412,13 +421,21 @@
         [drum(0.025, 0.005), drum(0.03, 0.089, 0, 0, 0.0495), drum(0.0255, 0.006, 0, 0, 0.097)],
         0.55,
       );
-      slab(target, teal, 0.18, 0.164, gz, 0.014, 0, 0, 0, 0.0016);
+      const serving = config.id === 'serve';
+      const basket = serving ? group(decor, config.start[0], config.start[1], 0) : target;
+      if (serving) {
+        cylinder(target, surface(0x793ac9, 0.5), 0.063, gz, 0, 0, gz / 2);
+        torus(target, ivory, 0.053, 0.0016, gz - 0.0007);
+        rigid(target, 'coaster', 0.084, [drum(0.063, gz)], 0.82);
+      }
+      const floor = serving ? config.start[2] : gz;
+      slab(basket, teal, 0.18, 0.164, floor, 0.014, 0, 0, 0, 0.0016);
       for (let i = -3; i <= 3; i++) {
-        box(target, lip, 0.003, 0.14, 0.00048, i * 0.022, 0, gz - 0.00022, 0.00021);
+        box(basket, lip, 0.003, 0.14, 0.00048, i * 0.022, 0, floor - 0.00022, 0.00021);
       }
       // Open slots and rounded rolled rim let the can stay visible after release.
       for (let d = 0; d < 4; d++) {
-        const wall = group(target);
+        const wall = group(basket);
         wall.rotation.z = (d * PI) / 2;
         const w = d % 2 ? 0.164 : 0.18,
           offset = d % 2 ? 0.087 : 0.079;
@@ -439,15 +456,15 @@
       }
       const rim = roundRect(0.187, 0.171, 0.015);
       rim.holes.push(roundRect(0.168, 0.152, 0.009));
-      extrude(target, rim, lip, 0.007, 0.00145, 0, 0, 0.043);
-      const walls = [cuboid(0.18, 0.164, gz)];
+      extrude(basket, rim, lip, 0.007, 0.00145, 0, 0, 0.043);
+      const walls = [cuboid(0.18, 0.164, floor)];
       for (const s of [-1, 1]) {
         walls.push(
-          cuboid(0.18, 0.007, 0.05 - gz, 0, s * 0.079, (0.05 + gz) / 2),
-          cuboid(0.007, 0.151, 0.05 - gz, s * 0.087, 0, (0.05 + gz) / 2),
+          cuboid(0.18, 0.007, 0.05 - floor, 0, s * 0.079, (0.05 + floor) / 2),
+          cuboid(0.007, 0.151, 0.05 - floor, s * 0.087, 0, (0.05 + floor) / 2),
         );
       }
-      rigid(target, 'basket', 0.118, walls, 0.67);
+      rigid(basket, 'basket', 0.118, walls, 0.67);
 
       // A rigid approximation of an open paper bag, with two loop handles.
       const bag = group(decor, 0.595, 0.273, 0);
@@ -674,9 +691,11 @@
     }
     switch (config.id) {
       case 'block':
+      case 'stack':
         blocks();
         break;
       case 'can':
+      case 'serve':
         groceries();
         break;
       case 'ring':

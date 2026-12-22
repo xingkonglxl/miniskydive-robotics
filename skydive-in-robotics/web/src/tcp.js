@@ -37,12 +37,6 @@
       hint.textContent = text;
       hint.classList.toggle('error', error);
     }
-    function parseValue(text) {
-      const value = Number(text);
-      if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text) || !Number.isFinite(value))
-        throw new Error('请输入有效数字');
-      return value;
-    }
     // In target mode the three values track the live TCP until the user
     // begins editing. Applying or switching back restores live synchronization.
     function syncField() {
@@ -72,13 +66,6 @@
       });
       syncField();
     }
-    function readVector() {
-      const raw = field.value.normalize('NFKC').trim().replaceAll('−', '-');
-      const pieces = raw.split(/\s*,\s*|\s+/);
-      if (pieces.length !== 3 || pieces.some((v) => !v))
-        throw new Error('请按 X Y Z 输入三个数值');
-      return pieces.map(parseValue);
-    }
     function move(values, absolute = false) {
       const start = api.getState().tcp.positionMm;
       const delta = absolute ? values.map((value, i) => value - start[i]) : values;
@@ -95,7 +82,7 @@
     }
     function apply() {
       try {
-        move(readVector(), mode === 'target');
+        move(parseXYZ(field.value), mode === 'target');
         if (mode === 'target') field.select();
       } catch (error) {
         setHint(error.message, true);
