@@ -206,10 +206,7 @@
     document.body.classList.toggle('axis-mode', axis);
     $('#axisMode').setAttribute('aria-pressed', axis);
     $('#buttonMode').setAttribute('aria-pressed', !axis);
-    if (axis) {
-      showGrid(false);
-      view.resetView();
-    }
+    if (axis) showGrid(false);
     syncCameras();
   }
   setMode(document.body.classList.contains('axis-mode') ||
@@ -420,14 +417,14 @@
     syncCameras();
   }
   function syncCameras() {
-    view.setCameras(swapped, compact || !axisMode);
+    view.setCameras(swapped, true);
     for (const [surface, label, main] of [
       [$('#mainView'), $('#mainLabel'), !swapped],
       [$('#wristView'), $('#wristLabel'), swapped],
     ]) {
       label.textContent = main ? '主视角' : '腕部相机';
       surface.setAttribute('aria-label', label.textContent);
-      if (compact || axisMode) surface.removeAttribute('title');
+      if (compact) surface.removeAttribute('title');
       else surface.title = main ? '拖动旋转，滚轮缩放，右键拖动平移，双击复位' : '相机跟随夹爪移动';
     }
   }

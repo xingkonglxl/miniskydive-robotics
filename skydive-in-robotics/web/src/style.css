@@ -1429,7 +1429,7 @@ button[data-motion].held {
   margin-left: clamp(12px, 2vw, 32px);
 }
 body:not(.axis-mode) #gizmo,
-.axis-mode :is(.pose, .control-column, #api, #grid, #recenter, .toolbar em) {
+.axis-mode :is(.pose, .control-column, #api, #grid, .toolbar em) {
   display: none;
 }
 .axis-mode main {
