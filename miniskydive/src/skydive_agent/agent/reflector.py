@@ -104,12 +104,12 @@ class PostActionReflector:
             bounds_note = (
                 f"\n{session_index}\n"
                 "(Tools available via next_action_plan: `recall_history HH:MM:SS HH:MM:SS` | `recall_history last 5m` | "
-                "`recall_history turns A-B` | `recall_history seq A-B` | `run_bash <cmd>`.)"
+                "`recall_history turns A-B` | `recall_history seq A-B`.)"
             )
         elif history_bounds is not None:
             bounds_note = (
                 f"\nArchived history time range: {history_bounds[0]} .. {history_bounds[1]} "
-                "(Tools: `recall_history HH:MM:SS HH:MM:SS`, `recall_history last 5m`, `recall_history turns A-B`, `run_bash <cmd>`.)"
+                "(Tools: `recall_history HH:MM:SS HH:MM:SS`, `recall_history last 5m`, `recall_history turns A-B`.)"
             )
         else:
             bounds_note = ""
@@ -124,7 +124,7 @@ class PostActionReflector:
             f"{bounds_note}"
             f"{loop_block}"
             "Critically verify from the screenshot whether the ENTIRE goal (including visual quality and completeness) is truly achieved. "
-            "If you need earlier interactions/screenshots or local shell info, invoke `recall_history ...` or `run_bash ...` in next_action_plan. "
+            "If you need earlier interactions/screenshots, invoke `recall_history ...` in next_action_plan. Use only tools listed in the system prompt. "
             "Otherwise write a clear ordered milestone plan in next_action_plan (with exact pixel coordinates for the immediate next step). "
             "Return strict JSON with exact keys: task_completed, should_continue, next_action_plan."
         )
@@ -154,7 +154,7 @@ class PostActionReflector:
             f"[RECALLED HISTORY FROM {history_path}]\n"
             f"{recalled.format_text()}\n"
             "Use the recalled operations and attached historical screenshots above to decide the actual task status, "
-            "run another `recall_history ...` / `run_bash ...` if needed, or emit a concrete next_action_plan. "
+            "use another listed planner tool if needed, or emit a concrete next_action_plan. "
             "Keep reasoning concise and emit strict JSON immediately with exact keys: task_completed, should_continue, next_action_plan."
         )
         primary = recalled.frames[0] if recalled.frames else None

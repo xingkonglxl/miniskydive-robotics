@@ -104,6 +104,7 @@
     swapped = false,
     inputs,
     gizmo,
+    editor,
     axisMode,
     compact;
   const fmt = (n, p = 1) => (Math.abs(n) < 0.5 * 10 ** -p ? (0).toFixed(p) : n.toFixed(p));
@@ -155,6 +156,8 @@
     );
     range($('#gripper'), s.gripperMm);
     $('#width').innerHTML = fmt(s.gripperMm, 0) + '<small>mm</small>';
+    $('#padWidth').textContent = fmt(s.gripperMm, 1) + ' mm';
+    editor?.render(s);
   }
   let api, view, manual;
   try {
@@ -162,6 +165,7 @@
     ({ api, view, manual } = createSimulation(mj, render, () => {
       inputs?.stop();
       gizmo?.stop();
+      editor?.clear();
     }));
     window.skydive = api;
   } catch (e) {
@@ -184,11 +188,20 @@
 
   inputs = motionInput(api, () => frame, toast);
   gizmo = makeGizmo({ api: manual, getFrame: () => frame, stopKeys: inputs.stop });
-  function setMode(axis) {
-    if (axisMode === axis) return;
+  function stopMotion() {
     inputs.stop();
     gizmo.stop();
     manual.stop();
+  }
+  editor = makeTcpEditor(api, stopMotion, (value) => fmt(value, 2));
+  editor.render(state);
+  $('#gizmo').addEventListener('pointerdown', (event) => {
+    if (!event.target.closest('#tcpEditor')) editor.clear();
+  });
+  function setMode(axis) {
+    if (axisMode === axis) return;
+    stopMotion();
+    editor.clear();
     axisMode = axis;
     document.body.classList.toggle('axis-mode', axis);
     $('#axisMode').setAttribute('aria-pressed', axis);
@@ -199,7 +212,8 @@
     }
     syncCameras();
   }
-  setMode(document.body.classList.contains('axis-mode'));
+  setMode(document.body.classList.contains('axis-mode') ||
+    new URLSearchParams(location.search).get('control') === 'axis');
   $('#axisMode').onclick = () => setMode(true);
   $('#buttonMode').onclick = () => setMode(false);
   for (const key of ['joint', 'ee']) {
@@ -377,9 +391,7 @@
   for (const [name, ids] of Object.entries(frameButtons))
     for (const id of ids)
       $(id).onclick = () => {
-        inputs.stop();
-        gizmo.stop();
-        manual.stop();
+        stopMotion();
         frame = name;
         for (const [key, buttons] of Object.entries(frameButtons))
           for (const b of buttons) $(b).setAttribute('aria-pressed', key === name);
@@ -474,9 +486,8 @@
     focusTip.hidden = tipDismissed || location.hash !== '#sim';
     if (compact === requested) return;
     compact = requested;
-    inputs.stop();
-    gizmo.stop();
-    manual.stop();
+    editor.clear();
+    stopMotion();
     if (!choices.hidden) menu(false);
     $('#toast').hidden = true;
     if ($('#docs').open) $('#docs').close();

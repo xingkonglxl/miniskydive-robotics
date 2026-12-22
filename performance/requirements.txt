@@ -1,0 +1,3 @@
+# Additional benchmark dependencies. Install MiniSkydive from ./miniskydive too.
+pillow>=10.0
+playwright>=1.60,<2

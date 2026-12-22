@@ -1,0 +1,349 @@
+/* Numeric TCP controls sit beside the two drag pads and share their visual
+   language. Colors match the X/Y/Z arrows and the pose readings. */
+#tcpEditor {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  padding: 0;
+}
+#tcpEditor > .tcp-heading {
+  height: clamp(46px, 6.4vh, 63px);
+  flex: none;
+  gap: 8px;
+  margin: 0 14px;
+  border-bottom: 1px solid #e9edf2;
+}
+.tcp-heading h2,
+.pad-config .head h2 {
+  font-size: 15px;
+  gap: 7px;
+}
+.tcp-heading h2 small {
+  color: #7d899b;
+  font: 500 11px var(--numeric);
+}
+.tcp-heading h2 svg,
+.pad-config .head svg {
+  width: 18px;
+  height: 18px;
+}
+.tcp-mode {
+  padding: 2px;
+  gap: 1px;
+}
+.tcp-mode button {
+  height: 25px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.tcp-columns,
+#tcpAxes,
+.tcp-steps,
+.tcp-entry,
+.tcp-footer {
+  margin-inline: 14px;
+}
+#tcpAxes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-evenly;
+}
+.tcp-columns {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin-top: 5px;
+  color: #7b8799;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.tcp-axis {
+  display: grid;
+  grid-template-columns: 24px minmax(72px, 1fr) 22% 22%;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  flex: 1;
+  max-height: 42px;
+}
+.tcp-axis-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--axis);
+  font: 700 13px var(--numeric);
+}
+.tcp-axis-name i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 15%, transparent);
+}
+.tcp-current {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: flex-end;
+  color: #26354a;
+  font: 600 16px var(--numeric);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.tcp-current small {
+  margin: 0 10px 0 4px;
+  color: #8a95a5;
+  font: 450 10px var(--numeric);
+  letter-spacing: 0;
+}
+.tcp-nudge {
+  width: 100%;
+  height: clamp(27px, 3.7dvh, 36px);
+  padding: 0;
+  border: 1px solid #dce5f2;
+  border-radius: 7px;
+  background: #f7f9fc;
+  color: #40516a;
+  font: 650 14px var(--numeric);
+}
+.tcp-nudge:hover {
+  border-color: #9bbcf8;
+  background: #edf4ff;
+  color: var(--accent);
+}
+.tcp-nudge:active {
+  background: #dfeaff;
+}
+.tcp-steps {
+  min-height: 27px;
+  flex: none;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 3px 0;
+  border-top: 1px solid #edf0f4;
+}
+.tcp-steps > span {
+  margin-right: auto;
+  color: #6f7c8f;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tcp-steps button {
+  min-width: 28px;
+  height: clamp(24px, 3.3dvh, 32px);
+  padding: 0 6px;
+  border-radius: 6px;
+  color: #617087;
+  background: #f1f4f8;
+  flex: 1;
+  font: 600 13px var(--numeric);
+}
+.tcp-steps button[aria-pressed='true'] {
+  color: white;
+  background: var(--accent);
+}
+.tcp-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  margin-top: 1px;
+}
+.tcp-entry label {
+  color: #5c6b80;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tcp-entry input {
+  min-width: 0;
+  height: clamp(32px, 4.3dvh, 42px);
+  padding: 0 8px;
+  border: 1px solid #ccd7e6;
+  border-radius: 7px;
+  background: #fbfcfe;
+  color: #213047;
+  font: 550 14px var(--numeric);
+  text-align: center;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.tcp-entry input::placeholder {
+  color: #a0aaba;
+}
+.tcp-entry input:hover {
+  border-color: #9fb3d0;
+}
+.tcp-entry input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px #2565ee1f;
+  background: white;
+}
+.tcp-entry button {
+  height: clamp(32px, 4.3dvh, 42px);
+  padding: 0 9px;
+  border-color: #c6d8fa;
+  border-radius: 7px;
+  background: var(--accent);
+  color: white;
+  font-size: 13px;
+  font-weight: 630;
+}
+.tcp-entry button:hover {
+  border-color: #8db5ff;
+  background: #164dc4;
+}
+.tcp-footer {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  margin-bottom: 3px;
+  gap: 7px;
+}
+.tcp-footer output {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: #778497;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tcp-footer output.error {
+  color: #be3a3e;
+}
+.tcp-footer button {
+  padding: 0 3px;
+  color: #718095;
+  font-size: 12px;
+}
+.tcp-footer button:hover {
+  color: var(--accent);
+}
+/* Four balanced panels: two drag surfaces, numeric control, and pad settings. */
+#gizmo {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(346px, 1.23fr) minmax(235px, 0.84fr);
+}
+.pad-config {
+  min-width: 0;
+}
+.pad-options,
+.pad-claw {
+  margin-inline: 14px;
+}
+.pad-options .row {
+  gap: 6px;
+}
+.pad-options .segmented button {
+  min-width: 56px;
+  padding: 0 8px;
+}
+.pad-claw h3 {
+  gap: 5px;
+  font-size: 12px;
+}
+.pad-claw h3 svg {
+  width: 17px;
+  height: 17px;
+}
+#padWidth {
+  margin-left: auto;
+  color: #6b788b;
+  font: 500 11px var(--numeric);
+}
+.focus-mode .tcp-steps {
+  padding-block: 2px;
+}
+.focus-mode .pad-claw {
+  padding-top: 4px;
+}
+@media (max-width: 1190px) {
+  #gizmo {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(312px, 1.24fr) minmax(205px, 0.82fr);
+  }
+  .tcp-heading h2 small {
+    display: none;
+  }
+  .tcp-mode button {
+    padding-inline: 6px;
+  }
+  .tcp-columns,
+  #tcpAxes,
+  .tcp-steps,
+  .tcp-entry,
+  .tcp-footer {
+    margin-inline: 11px;
+  }
+  .pad-options .segmented button {
+    min-width: 47px;
+    padding-inline: 5px;
+  }
+  .pad-claw button {
+    padding-inline: 5px;
+  }
+}
+@media (max-height: 770px) {
+  .tcp-columns { display: none; }
+  #tcpEditor > .tcp-heading { height: 40px; }
+  .tcp-entry button, .tcp-entry input { height: 31px; }
+}
+@media (max-width: 1100px) {
+  #gizmo .gesture { display: none; }
+  .tcp-entry button { font-size: 12px; padding-inline: 5px; }
+  .tcp-entry input { font-size: 13px; padding-inline: 3px; }
+  .pad-claw h3 { gap: 4px; }
+}
+@media (max-width: 900px) {
+  #tcpEditor > .tcp-heading { height: 40px; }
+  #tcpEditor .tcp-columns { display: none; }
+  .axis-mode .tcp-nudge { height: 28px; }
+  .tcp-entry input, .tcp-entry button { height: 32px; }
+  .tcp-steps button { height: 25px; }
+  .focus-mode.axis-mode main {
+    height: auto;
+    min-height: 100dvh;
+    grid-template-rows: minmax(210px, 1fr) auto;
+  }
+  .axis-mode #gizmo {
+    grid-template-columns: minmax(315px, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: clamp(170px, 26dvh, 255px) 272px;
+  }
+  .axis-mode .pad-config {
+    grid-column: auto;
+    display: flex;
+    padding: 0;
+  }
+  .axis-mode .pad-claw {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: 0;
+    margin-inline: 14px;
+  }
+}
+@media (max-width: 620px) {
+  .axis-mode #gizmo {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 174px 264px 112px;
+  }
+  .axis-mode #tcpEditor,
+  .axis-mode .pad-config {
+    grid-column: 1 / -1;
+  }
+  .axis-mode .pad-config {
+    display: grid;
+  }
+  .axis-mode .pad-claw {
+    border: 0;
+    padding: 0 6px;
+    margin: 0;
+  }
+}
+@media (max-width: 555px) {
+  .focus-mode.axis-mode main {
+    grid-template-rows: minmax(150px, 1.1fr) minmax(140px, 1fr) auto;
+  }
+  .axis-mode #padWidth { display: none; }
+}

@@ -1,0 +1,307 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+
+import httpx
+from starlette.testclient import TestClient
+
+from skydive_agent.agent.runtime import SkyDiveRuntime
+from skydive_agent.api.server import create_app
+from skydive_agent.audio.asr import MockASR
+from skydive_agent.config import AppConfig, VADConfig
+from skydive_agent.context.history_store import HistoryStore
+from skydive_agent.llm import company_responses
+from skydive_agent.llm.client import UnifiedDualModeLLM
+
+BRIDGE = company_responses.BASE
+GPT = "gpt-6.3-astra"
+DEEPSEEK = "deepseek-v4-flash"
+_HTML = Path(__file__).resolve().parents[1] / "src/skydive_agent/api/effort.html"
+
+
+class _NoopExecutor:
+    async def execute(self, command, frame):
+        raise AssertionError(f"unexpected desktop action: {command}")
+
+
+def _runtime(tmp_path, *, model=GPT, prefs=None, session="effort-test"):
+    cfg = AppConfig(vad=VADConfig(backend="energy"))
+    cfg.context.runs_dir = str(tmp_path / "runs")
+    cfg.context.persistent_desktop_memory = False
+    cfg.llm.base_url = BRIDGE
+    cfg.llm.model = model
+    cfg.llm.company_preferences_file = str(prefs or tmp_path / "effort.json")
+    cfg.agent.auto_capture_screen = False
+    rt = SkyDiveRuntime(
+        cfg,
+        asr=MockASR("test"),
+        executor=_NoopExecutor(),
+        history=HistoryStore(cfg.context.runs_dir, session_id=session),
+    )
+    return cfg, rt
+
+
+def _assert_chinese_error(response):
+    assert response.status_code == 400
+    message = response.json()["error"]
+    assert isinstance(message, str) and message
+    assert any("\u4e00" <= ch <= "\u9fff" for ch in message)
+
+
+def test_effort_routes_validate_input_persist_and_set_no_store(tmp_path):
+    cfg, rt = _runtime(tmp_path)
+    prefs = Path(cfg.llm.company_preferences_file)
+    app = create_app(runtime=rt)
+    with TestClient(app) as client:
+        initial = client.get("/v1/effort")
+        assert client.post("/v1/effort", json={"model": GPT, "effort": "high"},
+                           headers={"origin":"https://example.com"}).status_code == 403
+        assert initial.status_code == 200
+        assert initial.headers["cache-control"] == "no-store"
+        assert initial.json()["active_model"] == GPT
+        assert [m["effort"] for m in initial.json()["models"]] == ["low", "low"]
+
+        page = client.get("/effort")
+        assert page.status_code == 200
+        assert page.text == _HTML.read_text(encoding="utf-8")
+        assert page.headers["cache-control"] == "no-store"
+        assert "推理强度" in page.text
+
+        bad_requests = [
+            client.post("/v1/effort", content=json.dumps({"model": GPT, "effort": "high"}), headers={"Content-Type": "text/plain"}),
+            client.post("/v1/effort", content="{", headers={"Content-Type": "application/json"}),
+            client.post("/v1/effort", json=[GPT, "high"]),
+            client.post("/v1/effort", json={"model": GPT}),
+            client.post("/v1/effort", json={"model": GPT, "effort": "high", "extra": True}),
+            client.post("/v1/effort", json={"model": GPT, "effort": 3}),
+            client.post("/v1/effort", json={"model": "unknown-model", "effort": "high"}),
+            client.post("/v1/effort", json={"model": DEEPSEEK, "effort": "medium"}),
+        ]
+        for response in bad_requests:
+            _assert_chinese_error(response)
+            assert response.headers["cache-control"] == "no-store"
+
+        raw_ok = client.post(
+            "/v1/effort",
+            content=json.dumps({"model": GPT, "effort": "medium"}),
+            headers={"Content-Type": "application/json; charset=utf-8"},
+        )
+        assert raw_ok.status_code == 200
+        assert raw_ok.headers["cache-control"] == "no-store"
+        assert raw_ok.json()["models"][0]["effort"] == "medium"
+        assert client.get("/v1/config").json()["llm"]["company_effort"] == "medium"
+
+        deepseek = client.post("/v1/effort", json={"model": DEEPSEEK, "effort": "max"})
+        assert deepseek.status_code == 200
+        assert deepseek.json()["models"][1]["effort"] == "max"
+        assert json.loads(prefs.read_text()) == {GPT: "medium", DEEPSEEK: "max"}
+
+    # A later app creation reads the saved preferences and applies them before serving.
+    cfg2, rt2 = _runtime(tmp_path, model=DEEPSEEK, session="effort-reopened")
+    assert cfg2.llm.company_effort == "low"
+    app2 = create_app(runtime=rt2)
+    assert cfg2.llm.company_effort == "max"
+    assert rt2.cfg.llm.company_effort == "max"
+    assert rt2.llm.cfg.company_effort == "max"
+    with TestClient(app2) as client:
+        state = client.get("/v1/effort").json()
+        assert state["active_model"] == DEEPSEEK
+        assert [m["effort"] for m in state["models"]] == ["medium", "max"]
+        assert client.get("/v1/config").json()["llm"]["company_effort"] == "max"
+
+
+def test_effort_routes_reject_non_loopback(tmp_path):
+    _, rt = _runtime(tmp_path, session="effort-loopback")
+    app = create_app(runtime=rt)
+
+    async def probe():
+        transport = httpx.ASGITransport(app=app, client=("203.0.113.9", 43210))
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            page_res = await client.get("/effort")
+            get_res = await client.get("/v1/effort")
+            post_res = await client.post("/v1/effort", json={"model": GPT, "effort": "high"})
+            return page_res, get_res, post_res
+
+    with TestClient(app):
+        page_res, get_res, post_res = asyncio.run(probe())
+    assert page_res.status_code == 403
+    assert page_res.headers["cache-control"] == "no-store"
+    assert get_res.status_code == 403
+    assert get_res.headers["cache-control"] == "no-store"
+    assert get_res.json()["error"]
+    assert post_res.status_code == 403
+    assert post_res.json()["error"]
+
+
+def test_websocket_slash_commands_apply_everywhere_without_starting_tasks(tmp_path, monkeypatch):
+    _, rt = _runtime(tmp_path, session="effort-ws-base")
+    app = create_app(runtime=rt)
+    with TestClient(app) as client:
+        saved = client.post("/v1/effort", json={"model": GPT, "effort": "high"})
+        assert saved.status_code == 200
+        api_rt = app.state.sessions.get("api-sibling")
+        assert api_rt is not rt
+        assert api_rt.llm.cfg is not api_rt.cfg.llm
+        assert api_rt.cfg.llm.company_effort == "high"
+        assert api_rt.llm.cfg.company_effort == "high"
+
+        with client.websocket_connect("/v1/session") as ws:
+            ws.send_json({"type": "session.create", "data": {"mode": "dry-run", "live": False}})
+            assert ws.receive_json()["type"] == "session.created"
+            assert ws.receive_json()["type"] == "computer.label.updated"
+            sess = next(iter(app.state.sessions._app_sessions.values()))
+            assert sess.runtime.cfg.llm.company_effort == "high"
+            assert sess.runtime.llm.cfg.company_effort == "high"
+            assert sess.runtime.llm.cfg is not sess.runtime.cfg.llm
+
+            submitted, started = [], []
+
+            async def record_submit(text, *, source="text", wait=True):
+                submitted.append((text, source))
+                return {"status": "started"}
+
+            async def record_start(text, *, source):
+                started.append((text, source))
+
+            monkeypatch.setattr(sess.runtime, "submit_text", record_submit)
+            monkeypatch.setattr(sess, "_start_task", record_start)
+
+            # An active task must not be stopped or replaced by a slash preference command.
+            sess.runtime._state = "running"
+            ws.send_json({"type": "input.text.append", "data": {"text": "/think"}})
+            reply = ws.receive_json()
+            assert reply["type"] == "say" and "当前" in reply["data"]["text"]
+            assert sess.runtime._state == "running"
+            sess.runtime._state = "idle"
+
+            # Unknown slash-like text stays ordinary input; /effort high changes GPT only.
+            ws.send_json({"type": "input.text.append", "data": {"text": "/highway"}})
+            ws.send_json({"type": "input.text.append", "data": {"text": "/effort high"}})
+            reply = ws.receive_json()
+            assert reply["type"] == "say" and "high" in reply["data"]["text"]
+            assert started == [("/highway", "text")]
+            assert submitted == []
+            assert sess.runtime._tasks_processed == 0
+
+            for command, expected in (
+                ("/fast", "low"),
+                ("/low", "low"),
+                ("/medium", "medium"),
+                ("/max", "xhigh"),
+                ("/xhigh", "xhigh"),
+                ("/default", "default"),
+                ("/high", "high"),
+            ):
+                ws.send_json({"type": "input.text.append", "data": {"text": command}})
+                reply = ws.receive_json()
+                assert reply["type"] == "say"
+                assert sess.runtime.cfg.llm.company_effort == expected
+                assert api_rt.cfg.llm.company_effort == expected
+                assert rt.llm.cfg.company_effort == expected
+
+            ws.send_json({"type": "input.text.append", "data": {"text": "/effort"}})
+            reply = ws.receive_json()
+            assert reply["type"] == "say" and "当前：高" in reply["data"]["text"]
+            assert submitted == [] and started == [("/highway", "text")]
+
+            # Switching model applies that model's independent saved effort everywhere.
+            switched = client.post("/v1/config", json={"llm": {"model": DEEPSEEK}})
+            assert switched.status_code == 200
+            assert switched.json()["llm"]["company_effort"] == "low"
+            for runtime in (rt, api_rt, sess.runtime):
+                assert runtime.cfg.llm.model == DEEPSEEK
+                assert runtime.cfg.llm.company_effort == "low"
+            assert sess.runtime.llm.cfg.company_effort == "low"
+
+            ws.send_json({"type": "input.text.append", "data": {"text": "/max"}})
+            reply = ws.receive_json()
+            assert reply["type"] == "say" and "已设为最高" in reply["data"]["text"]
+            assert client.get("/v1/config").json()["llm"]["company_effort"] == "max"
+
+            ws.send_json({"type": "input.text.append", "data": {"text": "/medium"}})
+            reply = ws.receive_json()
+            assert reply["type"] == "say" and "可选" in reply["data"]["text"]
+            assert sess.runtime.cfg.llm.company_effort == "max"
+            assert json.loads(Path(rt.cfg.llm.company_preferences_file).read_text())[DEEPSEEK] == "max"
+
+            # Switching back restores GPT's independent value.
+            switched = client.post("/v1/config", json={"llm": {"model": GPT}})
+            assert switched.json()["llm"]["company_effort"] == "high"
+            assert rt.cfg.llm.company_effort == "high"
+            assert rt.llm.cfg.company_effort == "high"
+
+
+def test_company_bridge_payloads_use_saved_effort(tmp_path, monkeypatch):
+    _, rt = _runtime(tmp_path, session="effort-payload")
+    app = create_app(runtime=rt)
+    seen: list[dict] = []
+    monkeypatch.setattr(company_responses, "_authorization", lambda: "Bearer test-only")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/responses"
+        assert request.headers["authorization"] == "Bearer test-only"
+        seen.append(json.loads(request.content))
+        body = (
+            'data: {"type":"response.output_text.delta","delta":"ok"}\n\n'
+            'data: {"type":"response.completed","response":{"usage":{"input_tokens":3,"output_tokens":1}}}\n\n'
+        )
+        return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
+
+    async def send_both(cfg):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            llm = UnifiedDualModeLLM(cfg, http_client=client)
+            messages = [{"role": "user", "content": "hi"}]
+            chunks = [chunk async for chunk in llm.stream_fast_action(messages)]
+            assert "".join(chunks) == "ok"
+            assert (await llm.reflect_low_thinking(messages)).content == "ok"
+
+    cases = [
+        (GPT, "low"), (GPT, "medium"), (GPT, "high"), (GPT, "xhigh"), (GPT, "default"),
+        (DEEPSEEK, "low"), (DEEPSEEK, "high"), (DEEPSEEK, "max"), (DEEPSEEK, "default"),
+    ]
+    with TestClient(app) as client:
+        api_rt = app.state.sessions.get("payload-sibling")
+        active = GPT
+        for model, effort in cases:
+            if model != active:
+                client.post("/v1/config", json={"llm": {"model": model}})
+                active = model
+            response = client.post("/v1/effort", json={"model": model, "effort": effort})
+            assert response.status_code == 200
+            assert api_rt.cfg.llm.company_effort == effort
+            seen.clear()
+            asyncio.run(send_both(api_rt.llm.cfg))
+            assert len(seen) == 2
+            if model == DEEPSEEK:
+                # A real simulator frame required 2,180 tokens at low before the first click.
+                assert min(p["max_output_tokens"] for p in seen) > 2180
+            assert "text" not in seen[0] and seen[1]["text"]["format"]["type"] == "json_object"
+            for payload in seen:
+                assert payload["model"] == model
+                if effort == "default":
+                    assert "reasoning" not in payload
+                else:
+                    assert payload["reasoning"] == {"effort": effort}
+
+        rejected = client.post("/v1/effort", json={"model": DEEPSEEK, "effort": "medium"})
+        _assert_chinese_error(rejected)
+        assert client.get("/v1/effort").json()["models"][1]["effort"] == "default"
+
+
+def test_image_limit_keeps_last_burst_and_does_not_discard_memory():
+    def images(*ids):
+        return {"role":"user", "content":[
+            {"type":"image_url", "image_url":{"url": f"data:image/jpeg;base64,{i}"}} for i in ids
+        ]}
+    history = [images(1), images(2), images(3, 4, 5), {"role":"user", "content":"what changed?"}]
+    def sent(limit):
+        payload = company_responses.convert(history, image_limit=limit)
+        return [p["image_url"].split(",")[1] for msg in payload if isinstance(msg["content"], list)
+                for p in msg["content"] if p["type"] == "input_image"]
+    assert sent(2) == ["3","4","5"]
+    assert sent(4) == ["2","3","4","5"]
+    assert sent(None) == ["1","2","3","4","5"]
+    history.append(images(6))
+    assert sent(2) == ["5","6"]

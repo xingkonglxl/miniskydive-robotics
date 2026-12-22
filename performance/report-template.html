@@ -1,0 +1,151 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MiniSkydive｜桌面取碗实测</title><style>
+:root{font:16px/1.72 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--ink:#152f3d;--light:#506772;--teal:#006f62;--edge:#d9e3e4}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#f5f7f6}body,button,select{font-variant-numeric:tabular-nums}
+header{background:#103341;color:#f5fefa;border-top:4px solid #54c2a6;padding-bottom:35px}
+main,header>div{width:min(1130px,92%);margin:auto}main{padding-bottom:70px}
+nav{display:flex;flex-wrap:wrap;gap:18px;align-items:center;padding:20px 0 40px;font-size:.87rem}
+nav b{margin-right:auto;letter-spacing:.4px}a{color:var(--teal);text-underline-offset:4px}nav a{color:#dfefed;text-decoration:none}
+h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(2rem,4.3vw,3.55rem);line-height:1.2;letter-spacing:-.04em}h2{font-size:clamp(1.45rem,3vw,2.05rem);line-height:1.38;letter-spacing:-.03em}h3{font-size:1.09rem}
+section{margin-top:46px;scroll-margin-top:12px}.k{font-size:.78rem;letter-spacing:1px;font-weight:700;color:var(--teal);margin:0 0 10px}
+header .k{color:#94e6d1}header p{color:#d4e5e9;max-width:760px}header h1{margin-bottom:18px}
+.top,.two{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+.top{grid-template-columns:1.05fr 1fr;align-items:center}
+img{display:block;width:100%;height:auto;border-radius:11px}
+.top img{aspect-ratio:2.12;object-position:center top;object-fit:cover}
+figcaption,small,.small{font-size:.86rem;line-height:1.7;color:var(--light)}header figcaption{color:#bcd3d8}figure{margin:0}figcaption{margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:20px 0 0}
+.box,.stats>div,details{background:white;border:1px solid var(--edge);border-radius:16px;padding:22px;min-width:0}
+.stats b{display:block;font-size:clamp(1.55rem,3.1vw,2.34rem);letter-spacing:-.035em;color:var(--teal);line-height:1.36}
+.link,button,select{border:1px solid #c9d8d9;background:#fff;padding:9px 14px;border-radius:10px;font:inherit;font-size:.9rem;color:inherit;cursor:pointer;max-width:100%}
+button:hover,.link:hover{border-color:var(--teal);color:var(--teal)}
+.link{display:inline-block;text-decoration:none;background:var(--teal);color:white}.link:hover{background:#155b55;color:white}
+table{font-size:.94rem;width:100%;border-collapse:collapse;text-align:left}
+th{font-weight:600;color:var(--light);font-size:.82rem;background:#f3f7f8}
+th,td{padding:12px 14px;border-bottom:1px solid #e7eded;white-space:nowrap}tr:last-child td{border-bottom:0}
+th.num,td.num{text-align:right}
+td button{padding:3px 12px;font-size:.83rem}
+.table{border-radius:14px;background:#fff;border:1px solid var(--edge);overflow:hidden;margin:15px 0}
+tr.chosen{background:#e4f3ee}tr.chosen button{background:#116d60;color:white;border-color:#116d60}
+.tag{display:inline-block;padding:2px 10px;font-weight:600;font-size:.83rem;border-radius:6px;background:#e4f4ed;color:#00614f}
+.warn{color:#9b4b07;background:#fff1e1}
+.bar{height:12px;border-radius:8px;display:flex;background:#dfe7e9;overflow:hidden}
+.bar i{background:#138779}.bar u{background:#ecaf50}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.note{padding:13px 18px;border-left:3px solid var(--teal);background:#e6f1ef;border-radius:0 10px 10px 0;font-size:.93rem;margin:15px 0}
+#viewer{display:grid;grid-template-columns:1.6fr 1fr;gap:20px;scroll-margin-top:12px;margin-top:16px}
+#viewer>div{min-width:0}#photo{aspect-ratio:1280/828;background:#eef3f5}input{width:100%;accent-color:var(--teal);margin:14px 0 5px}
+#caption{font-size:.88rem;font-weight:600}#data{font-family:ui-monospace,monospace;font-size:.81rem}
+#viewer p{font-size:.95rem}#viewer .row{margin:8px 0}
+.sides{display:flex;flex-wrap:wrap;gap:6px}#chooser{width:100%;margin-bottom:12px}
+details{margin-top:14px;padding:15px 19px}summary{cursor:pointer;font-weight:620}details p:first-of-type{margin-top:12px}
+code{font-size:.87rem;overflow-wrap:anywhere;background:#e9efef;padding:2px 5px;border-radius:5px}
+.box p:last-child{margin-bottom:0}#times{font-size:.93rem}.keys{display:grid;grid-template-columns:6.3rem auto;gap:12px 4px;margin:18px 0}
+.keys code{justify-self:start;align-self:start}.keys span{font-size:.92rem}
+#notes{overflow-wrap:anywhere}.foot{margin-top:32px;border-top:1px solid var(--edge);padding:18px 0}
+@media(max-width:860px){.top,.two,#viewer{grid-template-columns:1fr}nav{padding-bottom:26px}nav b{flex-basis:100%}
+.stats>div,.box{padding:15px}.stats{gap:8px}.stats small{font-size:.76rem}
+thead{display:none}table,tbody{display:block}tbody{display:grid;grid-template-columns:1fr 1fr;gap:10px}tr{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--edge);border-radius:12px;padding:12px;background:white;gap:10px}
+td,td.num{border:none;padding:0;text-align:left;white-space:normal}td:before{display:block;content:attr(data-head);color:var(--light);font-size:.75rem}
+.table{background:none;border:none;overflow:visible}td button{padding:6px 13px}.table:not(.simple) tr td:nth-child(3){grid-column:1/-1}
+}
+@media(max-width:540px){tbody{grid-template-columns:1fr}main,header>div{width:92%}.stats{grid-template-columns:1fr} .stats>div{display:flex;align-items:center;gap:8px;justify-content:space-between}.stats small{text-align:right}.stats b{white-space:nowrap}section{margin-top:32px}nav{gap:13px}#viewer{padding:12px}.keys{grid-template-columns:5.5rem auto}}
+</style></head><body>
+<header><div><nav><b>MiniSkydive　/　实测笔记</b><a href="#runs">实测结果</a><a href="#viewer">逐步查看</a><a href="#speed">耗时分析</a><a href="#setup">本机设置</a></nav>
+<div class="top"><div><div class="k">2026.12.21　 /　 LIBERO · SPATIAL 03</div><h1>把黑碗放上白盘</h1>
+<p>这道题先试 GPT 快速档 + 拖拽。它用 15 轮决策完成任务，耗时 104.7 秒。提高推理强度减少了决策次数，但每次等得更久。</p>
+</div><figure><img src="__HERO__" alt="GPT 快速拖拽终图：目标黑碗在盘中，另一只留在后方"><figcaption>GPT 快速拖拽 · 松爪抬手后的全景与腕部视图</figcaption></figure></div></div></header>
+<main><div class="stats"><div><b>104.7 秒</b><small>快速拖拽 · 本次最快完成</small></div><div><b>106.6 秒</b><small>高档拖拽 · 少 3 轮决策</small></div><div><b>5.1 秒</b><small>已知位移的脚本对照 · 不含推理</small></div></div>
+<section id="runs"><div class="k">01　/　同一场景，分别重置</div><h2>两款模型，四种组合，各做一次</h2>
+<p>每次限制 28 步、180 秒。以下是 GPT 的首轮与 DeepSeek 修正截断后的首轮。每行都能查看截图。这里只比较本次表现，样本不足以估计成功率。</p>
+<div class="table" id="mainTable"></div><p class="small">决策 / 复核为模型调用次数，含未完成的请求。首字取动作请求从发起到第一段可见文本的中位数，不含没有返回文本的请求。总耗时从提交指令起算，包含画面更新、鼠标执行、等待及复核，不计网页加载。</p>
+<details open><summary>点按复测：为什么第一次会低估 GPT？</summary>
+<p>动作输出偶尔在坐标后夹带异常文字。严格测试器将多出的字段当成非法鼠标按键。GPT 高档点按首轮被拒绝 6 次，超时时已移到盘子上方，仍夹着碗。沿用严格规则再跑一次，164.0 秒完成。</p>
+<p>原生 Mac 端将未知按键按左键处理。下面后两组依照这条规则复测，仍只操作网页允许的控件。各次路径与响应时间都在变，不能将时间差全部归因于按键映射。</p><div class="table" id="extraTable"></div>
+</details>
+<div class="box" id="viewer"><div><img id="photo" alt="该次实验的网页截图"><input id="frame" type="range" min="0" step="1" aria-label="查看不同操作后的截图">
+<div class="row"><span id="caption"></span><div class="sides"><button id="prev" aria-label="上一帧">←</button><button id="next" aria-label="下一帧">→</button><button id="start">初始</button><button id="end">终图</button></div></div>
+<div id="data" class="small"></div></div>
+<div><div class="k">画面验收　 /　 选择不同测试</div><select id="chooser" aria-label="测试选择"></select>
+<div class="row"><h3 id="name"></h3><span id="outcome"></span></div><p id="verdict"></p><p class="small" id="stats"></p>
+<div id="times"><div class="bar"><i></i><u></u></div><div class="row"><span id="decide"></span><span id="review"></span></div></div>
+<p class="small">拖动滑块查看实际鼠标动作后画面。编号来自执行器记录，包含被拒绝的操作，省略等待与文字回复。下方数值为夹爪开度和基座坐标系中末端位置，不代表碗的位置。</p></div></div></section>
+<section id="speed"><div class="k">02　/　快在哪里，慢在哪里</div><h2>一次拖动能代替几次点按</h2>
+<div class="two"><div class="box"><h3>任务容易理解，执行要不断看图</h3>
+<p>初始末端在目标碗正上方，高度约 222 mm。主要步骤是下降、闭合、抬升、横移、下降、松开、退回。另一个黑碗在靠柜子一侧，不是目标。</p>
+<p>点按模式的预设步长最大 50 mm，下降约 195 mm 通常要点很多次。拖拽的标准灵敏度为沿轴 2 mm/像素，精细为 0.4 mm/像素。模型需要按住轴线拖动，直接拖碗或从轴心空处开始不会移动机械臂。</p>
+<p>这里模型不读隐藏物体位置。腕相机随夹爪移动，碗画面居中也可能是夹着碗悬在空中。必须再看全景、夹爪和释放后的画面。</p></div>
+<div class="box"><h3>为什么调到高档，没有明显更快？</h3>
+<p>GPT 快速拖拽的决策首字中位数为 3.22 秒，高档为 6.67 秒。高档只调用了 12 次决策和 1 次复核，快速档则是 15 次和 3 次。最终两者只差 1.9 秒。</p>
+<p>快速点按首轮用了 136.7 秒，其中动作请求累计 95.0 秒、复核请求 29.5 秒。连续点同一按钮会触发防循环复核，例如第 3、14、17 步。它能阻止错误重试，也会给重复调节增加开销。</p>
+<p>MiniSkydive 可以在收到完整命令行时立即执行。若模型还在推理，或者只输出一行且最后没有换行，执行端仍需等到可解析的动作到达。</p></div></div>
+<div class="note"><b>有位移先验的对照。</b> 独立脚本参考页面公开的初始位置，使用自定义步长框和原网页按钮，8 次机械臂动作涉及 14 次鼠标点击、6 次数字输入及回车。5.10 秒完成抬手，额外等 2 秒后在 7.21 秒验收。它没有做视觉推理，不能作为模型成绩。</div>
+<details><summary>展开脚本路线、初始与最终截图</summary><p>基座系，单位 mm：Z−195.4 → 闭合 → Z+65 → X+78.1 → Y+205 → Z−56 → 张开 → Z+144。此数值只适用于该仿真网页的固定开局；主对照没有给模型这条路线。</p>
+<div class="two"><figure><img src="__REF0__" alt="脚本初始"><figcaption>初始：两只黑碗，目标靠前。</figcaption></figure><figure><img src="__REF1__" alt="脚本最终"><figcaption>终图：夹爪退回，目标在盘中。</figcaption></figure></div></details></section>
+<section id="setup"><div class="k">03　/　已安装的本机版本</div><h2>日常用快速档，复杂任务按需切换</h2>
+<div class="two"><div class="box"><h3>在浮窗里单独输入一条命令</h3>
+<p>先点钥匙选择模型。两个模型分别记住自己的强度。切档从下一次模型请求起生效，已发出的请求不会重跑。</p>
+<div class="keys"><code>/think</code><span>查看当前模型和档位。</span><code>/fast</code><span>快速 · low。初始选中，控制推理强度，不购买加速服务。</span><code>/medium</code><span>中 · 仅 GPT。</span><code>/high</code><span>高 · 需要更多规划或纠错时使用。</span><code>/max</code><span>最高 · GPT 请求 xhigh，DeepSeek 请求 max。</span><code>/default</code><span>由服务商决定，不传强度参数。</span></div>
+<a class="link" href="http://127.0.0.1:8790/effort">打开本机设置 ↗</a> <small>需 MiniSkydive 正在运行</small></div>
+<figure><img src="__EFFORT__" alt="本机推理强度页面实拍"><figcaption>测试当日的设置页。</figcaption></figure></div>
+<div class="two" style="margin-top:18px"><div class="box"><h3>日常桌面操作的改动</h3>
+<p>对于“打开飞书”“切换到计算器”等完整单一指令，本机直接发起应用启动。快速档收到系统前台应用匹配结果即可结束；未确认则交给视觉复核。说话时同一应用已开始启动，完整指令会等待这一次回执。带条件或组合动作走常规推理。</p>
+<p>快速档首轮只有简短回复并正常结束时，省掉额外复核。点击、拖拽以及失败的动作保留结果检查。原生程序签名和语音识别方式沿用本机安装版。</p></div>
+<div class="box"><h3>改了历史图传输，保留当前画面</h3>
+<p>快速档通常发最近 2 张图，复核发 3 张；中档 4 张，高档 6 张，最高和服务端默认档不额外限图。最新一组连帧完整保留，不降最新图分辨率，也不删本地历史。</p>
+<p>同为快速档，合成 10 帧交替按钮，各模型按正反顺序各做两对。请求序列化体积约 274 KB → 66 KB，8 次全部命中。首字均值：GPT 3.42 → 3.13 秒，DeepSeek 0.59 → 0.69 秒。少发图降低了传输量，延迟还取决于服务端和网络。</p></div></div>
+<details open><summary>模型与语音联测 · 9 档均通过</summary>
+<p>两款模型按所有可选档位各做一次合成图点击与一次结果判断。下表显示首字延迟，不含语音时间。点击命中、复核 JSON 正确，能说明请求可用；无法独立证明上游内部使用了多少推理计算。</p><div class="table simple" id="levels"></div>
+<p>另用同一段合成中文“点击蓝色按钮”，通过本地 SenseVoice、WebSocket 和公司模型联调。从开始输入到模拟点击，GPT 5.32 秒，DeepSeek 2.40 秒。两组均正确转写、各击中一次，按钮左右位置不同。未拿真实桌面或真人麦克风做这项测量。</p></details>
+<details><summary>DeepSeek 截断排查与原始四组结果</summary>
+<p>初测快速档动作预算为 768 token，高档为 3072。三组在第一条动作前就中断，高档点按在 14 次操作后中断。用相同场景单独复现时，桥接层返回 max_output_tokens，表明至少存在输出额度问题。原始错误未保留全部错误码，不能断定四次原因完全相同。</p>
+<p>额外探针把上限改到 4096 后，点按样本耗用 2180 个输出 token 才返回点击，拖拽页面样本耗用 1826 个。现给 DeepSeek 快速和默认档至少 6144，高档及最高至少 12288；GPT 快速、中档和默认至少 4096，高和最高至少 8192。上限不是每次都要用完的目标值。调整后四组都能连续执行，但都没有放稳。</p>
+<div id="rawTable" class="table"></div></details></section>
+<section id="notes"><div class="k">04　/　怎么测的</div><h2>只算松手后碗留在盘中的结果</h2>
+<div class="box"><p>使用本机 MiniSkydive 的 SkyDiveRuntime、动作解析器、复核和公司模型桥。独立无头 Chrome 打开 <a href="https://619lyz.github.io/skydive-in-robotics/#sim">指定页面</a>，从缓存加载原站静态资源，场景 spatial03，1280 × 828。固定初始状态，以文本下达同一目标和控件说明。模型观察网页截图和历史动作，没有预置轨迹、DOM 坐标或物体位姿。</p>
+<p>由 Playwright 在隔离页执行鼠标命令，允许点按预设步长、方向和夹爪，或在轴控件内拖动；未开放自定义键入。直接调用网页的机器人控制接口不在测试中。getState 只记录反馈、辅助等待画面稳定。人工验收全景、腕部、夹爪开合及目标去向；模型自报完成不算证据。</p>
+<p>这是模型控制网页的测试，不覆盖 Mac 原生鼠标注入、三屏选屏或麦克风。部分组并行运行，网络负载、缓存和模型输出存在波动。GPT 首轮在调整输出预算前完成；后续点按复测用调整后的预算。首轮中 GPT 并未报告输出被截断。</p>
+<p>代码回归：207 项通过，1 项未通过。缺少 Windows 安装包，无法运行其文件检查。Mac 版另验签名、应用会话、录屏、辅助功能、设置页、WebSocket 和模型联调。</p></div></section>
+<div class="foot small">MiniSkydive 0.2.0 本机定制版　·　2026-12-21　·　报告内嵌截图，可离线查看。实验记录：performance/</div></main>
+<script>
+const runs=__RUNS__, levels=__LEVELS__;
+const el=id=>document.getElementById(id), current=el('chooser'), slider=el('frame');
+function table(id,titles,rows,numeric){
+ let t=document.createElement('table'),h=t.createTHead().insertRow(),b=t.createTBody();
+ titles.forEach((s,j)=>{let x=document.createElement('th');x.scope='col';x.textContent=s;if(numeric.includes(j))x.className='num';h.append(x)});
+ rows.forEach((items)=>{let tr=b.insertRow();items.forEach((item,j)=>{let td=tr.insertCell();td.dataset.head=titles[j];if(numeric.includes(j))td.className='num';td.append(item)})});
+ el(id).append(t)
+}
+function label(r){return r.passed?'成功':({error:'中断',paused:'暂停',timeout:'超时'}[r.state]||'未完成')}
+function badge(r){const p=document.createElement('span');p.className='tag'+(r.passed?'':' warn');p.textContent=label(r);return p}
+function variant(i){return i<8?'主测':i===8?'严格复测':i<11?'Mac 映射':'修正前'}
+function group(key,start,end){
+ const rows=runs.slice(start,end).map((r,i)=>{
+ let idx=start+i,btn=document.createElement('button');btn.textContent='看截图';btn.setAttribute('aria-label','查看 '+current.options[idx].text);btn.dataset.index=idx;btn.onclick=()=>select(idx,true);
+ return [r.name,r.level,key==='extraTable'?variant(idx):r.control,badge(r),r.duration.toFixed(1)+' 秒',r.nf+' / '+r.nr,r.ttft===null?'—':r.ttft.toFixed(2)+' 秒',btn]
+ });
+ table(key,['模型','强度',key==='extraTable'?'点按条件':'控制','结果','耗时','决策 / 复核','首字中位','画面'],rows,[4,5,6]);
+}
+runs.forEach((r,i)=>current.add(new Option(r.name+' · '+r.level+' · '+r.control+' · '+variant(i),i)));
+group('mainTable',0,8);group('extraTable',8,11);group('rawTable',11,15);
+table('levels',['模型','请求强度','首字','动作命中','复核正确'],levels.map(v=>[v.model,v.effort,v.ttft_ms+' ms',v.hit?'是':'否',v.json?'是':'否']),[2]);
+function show(index){
+ const r=runs[+current.value], i=Math.min(r.shots.length-1,Math.max(0,index)),s=r.shots[i];
+ slider.value=i;el('photo').src=s.url;el('photo').alt=r.name+' '+s.label;
+ el('data').textContent='夹爪 '+s.grip+' mm　·　XYZ ('+s.tcp.join(', ')+') mm';
+ el('caption').textContent=s.label;el('prev').disabled=i===0;el('next').disabled=i===r.shots.length-1;
+}
+function select(idx,scroll=false){
+ const r=runs[idx];current.value=idx;slider.max=r.shots.length-1;show(+slider.max);
+ el('name').textContent=r.name+' · '+r.control+' '+r.duration.toFixed(1)+' 秒';
+ el('outcome').replaceChildren(badge(r));el('verdict').textContent=r.note;
+ el('stats').textContent=r.nf+' 次决策请求，'+r.nr+' 次复核请求，'+r.missed+' 次控件操作被拒绝。';
+ for(const [t,n] of [['i',r.fast],['u',r.review]])document.querySelector('#times '+t).style.width=100*n/r.duration+'%';
+ el('decide').textContent='决策 '+r.fast.toFixed(1)+' 秒';el('review').textContent='复核 '+r.review.toFixed(1)+' 秒';
+ document.querySelectorAll('[data-index]').forEach(b=>b.closest('tr').classList.toggle('chosen',+b.dataset.index===idx));
+ if(scroll) el('viewer').scrollIntoView({block:'start'});
+}
+slider.oninput=()=>show(+slider.value);current.onchange=()=>select(+current.value);
+el('prev').onclick=()=>show(+slider.value-1);el('next').onclick=()=>show(+slider.value+1);
+el('start').onclick=()=>show(0);el('end').onclick=()=>show(+slider.max);select(0);
+</script></body></html>

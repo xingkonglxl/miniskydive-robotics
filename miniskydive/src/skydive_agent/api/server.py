@@ -18,6 +18,7 @@ import os
 import re
 import signal
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from starlette.applications import Starlette
@@ -29,15 +30,18 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from ..actions.android_executor import list_android_devices
 from ..actions.executor import check_platform_permissions, normalize_device_target
 from ..agent.runtime import SkyDiveRuntime
-from ..config import AppConfig, sanitize_ascii_field
+from ..config import AppConfig, LLMConfig, sanitize_ascii_field
 from ..context.history_store import HistoryStore
 from ..llm.realtime_bridge import resolve_realtime_provider
 from .console_ui import CONSOLE_HTML
+from .effort import EffortSettings
 from .skydive_session import SkydiveAppSession
 
 _SAFE_SID_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _UNICODE_DASH_RE = re.compile(r"[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]")
 _ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200d\ufeff]")
+_NO_STORE = {"Cache-Control": "no-store"}
+_EFFORT_HTML_PATH = Path(__file__).with_name("effort.html")
 
 
 def _clean_ascii_field(raw: str) -> str:
@@ -53,11 +57,20 @@ def _sanitize_session_id(raw: str | None) -> str | None:
     return cleaned
 
 
+def _apply_effort_to_runtime(runtime: SkyDiveRuntime, settings: EffortSettings) -> None:
+    """Apply preferences to both the runtime config and its session LLM config."""
+    settings.apply(runtime.cfg.llm)
+    client_cfg = getattr(runtime.llm, "cfg", None)
+    if isinstance(client_cfg, LLMConfig) and client_cfg is not runtime.cfg.llm:
+        settings.apply(client_cfg)
+
+
 class SessionManager:
     """Manages isolated `SkyDiveRuntime` instances keyed by `session_id`."""
 
-    def __init__(self, base_runtime: SkyDiveRuntime) -> None:
+    def __init__(self, base_runtime: SkyDiveRuntime, effort_settings: EffortSettings | None = None) -> None:
         self.base = base_runtime
+        self.effort_settings = effort_settings
         self._sessions: dict[str, SkyDiveRuntime] = {}
         self._app_sessions: dict[str, SkydiveAppSession] = {}
 
@@ -81,10 +94,14 @@ class SessionManager:
                 history=HistoryStore(cfg.context.runs_dir, session_id=sid),
                 frame_provider=self.base._frame_provider,
             )
+            if self.effort_settings is not None:
+                _apply_effort_to_runtime(rt, self.effort_settings)
             self._sessions[sid] = rt
         return rt
 
     def register_app_session(self, session: SkydiveAppSession) -> None:
+        if self.effort_settings is not None:
+            _apply_effort_to_runtime(session.runtime, self.effort_settings)
         self._app_sessions[session.session_id] = session
 
     def unregister_app_session(self, session_id: str) -> None:
@@ -125,6 +142,11 @@ class SessionManager:
                 {
                     "session_id": sid,
                     "kind": "app",
+                    "mode": sess.mode,
+                    "live": sess.live_on,
+                    "has_frame": sess.latest_app_frame is not None,
+                    "frame_seq": sess.latest_app_seq,
+                    "display_id": sess.display_id,
                     "state": sess.runtime._state,
                     "tasks_processed": sess.runtime._tasks_processed,
                     "context": sess.runtime.memory.stats(),
@@ -155,17 +177,43 @@ def _extract_session_id(conn: Request | WebSocket, body: dict[str, Any] | None =
     return None
 
 
-def _is_loopback_request(req: Request) -> bool:
+def _is_loopback_request(req: Request | WebSocket) -> bool:
     host = (req.client.host if req.client else "") or ""
     return host in ("127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost", "testclient")
 
 
+def _local_effort_request(req: Request | WebSocket) -> bool:
+    if not _is_loopback_request(req) or req.url.hostname not in {"localhost", "127.0.0.1", "::1", "testserver"}:
+        return False
+    origin = req.headers.get("origin")
+    scheme = "https" if req.url.scheme in {"https", "wss"} else "http"
+    return origin is None or origin == f"{scheme}://{req.url.netloc}"
+
+
 def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None = None) -> Starlette:
     rt = runtime or SkyDiveRuntime(cfg)
-    sessions = SessionManager(rt)
+    effort_settings = EffortSettings(rt.cfg.llm)
+    _apply_effort_to_runtime(rt, effort_settings)
+    sessions = SessionManager(rt, effort_settings)
+
+    def _all_runtimes() -> list[SkyDiveRuntime]:
+        return [
+            rt,
+            *sessions._sessions.values(),
+            *(sess.runtime for sess in sessions._app_sessions.values()),
+        ]
+
+    def _apply_all_efforts() -> None:
+        for runtime in _all_runtimes():
+            _apply_effort_to_runtime(runtime, effort_settings)
+
+    def _save_effort(model: str, effort: str) -> None:
+        effort_settings.save(model, effort)
+        _apply_all_efforts()
 
     @asynccontextmanager
     async def lifespan(_app: Starlette):
+        _apply_all_efforts()
         if hasattr(rt.asr, "prewarm"):
             asyncio.create_task(_safe_prewarm(rt.asr))
         try:
@@ -198,6 +246,7 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
                     "dialect": rt.cfg.llm.dialect,
                     "base_url": rt.cfg.llm.base_url,
                     "model": rt.cfg.llm.model,
+                    "company_effort": rt.cfg.llm.company_effort,
                     "has_api_key": bool(rt.cfg.llm.api_key()),
                     "realtime_provider": resolve_realtime_provider(rt.cfg.llm),
                 },
@@ -260,8 +309,7 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
         if "jpeg_quality" not in cap_in and body.get("jpeg_quality") is not None:
             cap_in["jpeg_quality"] = body.get("jpeg_quality")
 
-        all_rts = [rt, *sessions._sessions.values(), *(s.runtime for s in sessions._app_sessions.values())]
-        for r in all_rts:
+        for r in _all_runtimes():
             if isinstance(vcur_in, bool):
                 r.cfg.agent.virtual_cursor = vcur_in
             if cap_in.get("max_edge") is not None:
@@ -284,6 +332,12 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
                     r.llm._uploaded_img_keys.clear()  # type: ignore[attr-defined]
             if isinstance(llm_in.get("model"), str) and _clean_ascii_field(llm_in["model"]):
                 r.cfg.llm.model = _clean_ascii_field(llm_in["model"])
+            client_cfg = getattr(r.llm, "cfg", None)
+            if isinstance(client_cfg, LLMConfig) and client_cfg is not r.cfg.llm:
+                if "model" in llm_in:
+                    client_cfg.model = r.cfg.llm.model
+                if "base_url" in llm_in:
+                    client_cfg.base_url = r.cfg.llm.base_url
             if isinstance(llm_in.get("api_key"), str):
                 val = _clean_ascii_field(llm_in["api_key"])
                 r.cfg.llm.api_key_value = val
@@ -298,6 +352,7 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
                 val = asr_in["api_key"].strip()
                 r.cfg.asr.api_key_value = val
                 r.cfg.asr.api_key_cleared = val == ""
+        _apply_all_efforts()
         for sess in list(sessions._app_sessions.values()):
             await sess.notify_config_updated()
         if rt.cfg.asr.mode.strip().lower() == "local" and hasattr(rt.asr, "prewarm"):
@@ -472,7 +527,13 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
             target.unsubscribe(q)
 
     async def skydive_session_ws(ws: WebSocket) -> None:
-        session = SkydiveAppSession(ws, rt)
+        def effort_command(text: str, cfg: LLMConfig) -> str | None:
+            if not _local_effort_request(ws):
+                reply = effort_settings.command(text, cfg, lambda *_: None)
+                return "只允许本机访问推理强度设置" if reply is not None else None
+            return effort_settings.command(text, cfg, _save_effort)
+
+        session = SkydiveAppSession(ws, rt, effort_command=effort_command)
         sessions.register_app_session(session)
         try:
             await session.run()
@@ -481,6 +542,55 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
 
     async def console_page(_req: Request) -> HTMLResponse:
         return HTMLResponse(CONSOLE_HTML)
+
+    async def effort_page(req: Request) -> Response:
+        if not _local_effort_request(req):
+            return PlainTextResponse("只允许本机访问推理强度设置", status_code=403, headers=_NO_STORE)
+        html = await asyncio.to_thread(_EFFORT_HTML_PATH.read_text, encoding="utf-8")
+        return HTMLResponse(html, headers=_NO_STORE)
+
+    def _effort_status_response() -> JSONResponse:
+        return JSONResponse(effort_settings.status(rt.cfg.llm), headers=_NO_STORE)
+
+    async def get_effort(req: Request) -> JSONResponse:
+        if not _local_effort_request(req):
+            return JSONResponse({"error": "只允许本机访问推理强度设置"}, status_code=403, headers=_NO_STORE)
+        return _effort_status_response()
+
+    async def save_effort(req: Request) -> JSONResponse:
+        if not _local_effort_request(req):
+            return JSONResponse({"error": "只允许本机访问推理强度设置"}, status_code=403, headers=_NO_STORE)
+        content_type = req.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            return JSONResponse(
+                {"error": "Content-Type 必须为 application/json"},
+                status_code=400,
+                headers=_NO_STORE,
+            )
+        try:
+            body = await req.json()
+        except (ValueError, RecursionError):
+            return JSONResponse({"error": "请求正文不是有效的 JSON"}, status_code=400, headers=_NO_STORE)
+        if (
+            not isinstance(body, dict)
+            or set(body) != {"model", "effort"}
+            or not isinstance(body.get("model"), str)
+            or not isinstance(body.get("effort"), str)
+        ):
+            return JSONResponse(
+                {"error": "请求必须且只能包含 model 和 effort 两个字符串字段"},
+                status_code=400,
+                headers=_NO_STORE,
+            )
+        try:
+            _save_effort(body["model"], body["effort"])
+        except ValueError:
+            return JSONResponse({"error": "此模型不支持该推理强度"}, status_code=400, headers=_NO_STORE)
+        except OSError:
+            return JSONResponse({"error": "无法保存推理强度设置"}, status_code=400, headers=_NO_STORE)
+        except Exception:
+            return JSONResponse({"error": "保存推理强度设置失败"}, status_code=400, headers=_NO_STORE)
+        return _effort_status_response()
 
     async def get_device(req: Request) -> JSONResponse:
         cfg_a = rt.cfg.agent
@@ -591,6 +701,7 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
         routes=[
             Route("/console", console_page, methods=["GET"]),
             Route("/phone", console_page, methods=["GET"]),
+            Route("/effort", effort_page, methods=["GET"]),
             Route("/health", health, methods=["GET"]),
             Route("/v1/shutdown", shutdown_server, methods=["POST"]),
             Route("/v1/device", get_device, methods=["GET"]),
@@ -598,6 +709,8 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
             Route("/v1/device/screenshot.jpg", device_screenshot, methods=["GET"]),
             Route("/v1/config", get_config, methods=["GET"]),
             Route("/v1/config", update_config, methods=["POST"]),
+            Route("/v1/effort", get_effort, methods=["GET"]),
+            Route("/v1/effort", save_effort, methods=["POST"]),
             Route("/v1/sessions", list_sessions, methods=["GET"]),
             Route("/v1/sessions/{session_id}", delete_session, methods=["DELETE"]),
             Route("/v1/context", context_stats, methods=["GET"]),

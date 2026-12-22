@@ -8,16 +8,19 @@ host = "127.0.0.1"
 port = 8790
 
 [llm]
-base_url = "http://127.0.0.1:8000/v1"
-model = "your-vision-model"
+base_url = "http://127.0.0.1:47181/v1"
+model = "gpt-6.3-astra"
+dialect = "deepseek"
 api_key_env = "SKYDIVE_API_TOKEN"
 timeout_s = 60.0
 action_max_tokens = 768
+company_effort = "low"
+company_preferences_file = "~/Library/Application Support/Skydive-Agent/effort.json"
 reflect_max_tokens = 6144
 reflect_reasoning_effort = "low"
 
 [context]
-max_tokens = 131072  # 128K window (auto-clamps to server max_model_len if smaller)
+max_tokens = 32768
 reserve_output_tokens = 4096
 # Pure append-only until crossing threshold -> 100% KV-cache prefix hit!
 # Once full (or right after model finishes outputting above 85%), compact older history into a summary,
@@ -30,7 +33,9 @@ keep_initial_frame = false
 compact_evicted_summary = true
 prefill_on_rollover = true
 image_token_estimate = 900
-runs_dir = "runs"
+runs_dir = "~/Library/Application Support/Skydive-Agent/runs"
+persistent_desktop_memory = false
+restore_recent_memory = false
 
 [vad]
 # Runs locally on CPU via Silero ONNX (no GPU needed); only detected speech WAV is sent to ASR
@@ -59,10 +64,11 @@ max_steps_per_task = 36
 fast_burst_max_steps = 12
 reflect_mode = "always"  # "always" (verify EVERY real user task with slow model) | "smart"
 coord_space = "pixel"
-dry_run = false
+dry_run = true  # the native app enables real actions only for an explicitly enabled Drive session
 post_action_settle_ms = 180
 post_action_fresh_timeout_ms = 400
-auto_capture_screen = true
+gpt_fast_loop = true
+auto_capture_screen = false
 # Continuous visual screen-change trigger (audio + vision dual-driven)
 proactive_screen_watch = true
 watch_min_interval_s = 0.6
@@ -78,6 +84,6 @@ early_action_on_partial = true
 early_action_min_chars = 3
 early_action_max_per_utterance = 5
 # Slow-model memory interval recall & controlled bash tool
-allow_slow_bash = true
+allow_slow_bash = false
 slow_bash_timeout_s = 30.0
 slow_max_tool_rounds = 12

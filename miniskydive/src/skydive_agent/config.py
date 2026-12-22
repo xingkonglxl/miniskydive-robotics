@@ -63,6 +63,8 @@ class LLMConfig:
     fallback_api_key_value: str = ""
     timeout_s: float = 60.0
     action_max_tokens: int = 768
+    company_effort: str = "low"
+    company_preferences_file: str = ""
     reflect_max_tokens: int = 6144
     reflect_reasoning_effort: str = "low"
     reflect_effort_int: int | None = 25
@@ -160,6 +162,7 @@ class AgentConfig:
     virtual_cursor: bool = True  # Show smooth click-through AI virtual pointer overlay on desktop shells
     post_action_settle_ms: int = 250
     post_action_fresh_timeout_ms: int = 400
+    gpt_fast_loop: bool = True  # Local GPT low: overlap settling, bound visual history and repeat checks.
     auto_capture_screen: bool = False
     # Continuous visual screen-change trigger (audio + vision dual-driven)
     proactive_screen_watch: bool = False

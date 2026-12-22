@@ -1,0 +1,44 @@
+[
+  {
+    "run": "baseline-axis",
+    "version": "before",
+    "ok": true,
+    "frames": [3, 5, 9, 10],
+    "note": "原版 · 拖拽。首次拖拽落点未命中；随后闭合夹爪、搬移并张开抬起。终图目标碗平放在白盘内，夹爪已张开（80 mm），运行时 completed。"
+  },
+  {
+    "run": "before-button",
+    "version": "before",
+    "ok": true,
+    "frames": [10, 12, 22, 24],
+    "note": "原版 · 点按。终图目标碗平放在白盘内，夹爪完全张开并抬起，运行时 completed。第 7 次输出在坐标后追加了提示词文本，仍按原坐标执行。"
+  },
+  {
+    "run": "after-axis",
+    "version": "trial",
+    "ok": true,
+    "frames": [3, 5, 26, 27],
+    "note": "首轮尝试 · 拖拽。终图目标碗已放稳且夹爪已张开抬起；末次复核返回非 JSON 内容，运行时停在 paused。共 28 个决策步，耗时高于原版。"
+  },
+  {
+    "run": "after-button",
+    "version": "trial",
+    "ok": true,
+    "frames": [8, 10, 25, 26],
+    "note": "首轮尝试 · 点按。终图目标碗平放在白盘内、夹爪已张开并抬起，运行时 completed；动作路线比原版更长，共 28 个决策步。"
+  },
+  {
+    "run": "nolow-axis",
+    "version": "after",
+    "ok": true,
+    "frames": [3, 5, 12, 13],
+    "note": "最终优化版 · 拖拽。终图目标碗平放在白盘内、夹爪已张开并抬起；14 次决策后 completed。"
+  },
+  {
+    "run": "nolow-button",
+    "version": "after",
+    "ok": true,
+    "frames": [8, 10, 20, 22],
+    "note": "最终优化版 · 点按。终图目标碗平放在白盘内、夹爪已张开并抬起；23 次决策、3 次复核后 completed。"
+  }
+]

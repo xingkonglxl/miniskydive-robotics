@@ -151,7 +151,7 @@ struct FloatingCompanionView: View {
             let busy = vm.activeTask != nil || vm.phase == .working
             let word = vm.phaseLabel.trimmingCharacters(in: .whitespacesAndNewlines)
             if !vm.liveEnabled && !busy {
-                return ("PAUSED", MSDesign.amber, false)
+                return (vm.driveMode ? "开启语音" : "演练 · 开启语音", MSDesign.amber, false)
             }
             let lower = word.lowercased()
             if lower.contains("plan") || lower.contains("think") {
@@ -351,11 +351,11 @@ struct FloatingCompanionView: View {
             if micNotDetermined && !needScreen {
                 return "Microphone access required for live voice control."
             } else if needScreen {
-                return "Screen Recording required — enable MiniSkydive in System Settings (after an update, remove with '-' & re-add), then Relaunch."
+                return "请允许 MiniSkydive 录屏。点左侧麦克风开启语音，点钥匙图标选择模型和桌面控制。"
             } else if onlySilent {
                 return "No audio detected from the active microphone — check Sound Input or click Retry."
             } else if onlyAccessibility {
-                return "Accessibility required for desktop control — enable MiniSkydive in System Settings → Accessibility."
+                return "正在演练。要点击和输入，请在系统设置中允许 MiniSkydive 使用辅助功能。"
             } else {
                 return "Microphone access denied — enable MiniSkydive in System Settings → Microphone, then Relaunch."
             }
@@ -371,12 +371,12 @@ struct FloatingCompanionView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             if micNotDetermined && !needScreen {
-                Button("Allow Mic") {
+                Button("允许麦克风") {
                     vm.requestMicPermission()
                 }
                 .buttonStyle(MSPrimaryButtonStyle())
             } else if onlyAccessibility {
-                Button("Grant") {
+                Button("去授权") {
                     vm.requestAccessibilityPermission()
                 }
                 .buttonStyle(MSPrimaryButtonStyle())
@@ -390,7 +390,7 @@ struct FloatingCompanionView: View {
                 }
                 .buttonStyle(MSPrimaryButtonStyle())
             } else {
-                Button("Settings") {
+                Button("去设置") {
                     if needScreen {
                         vm.requestScreenPermission()
                     } else {
@@ -398,7 +398,7 @@ struct FloatingCompanionView: View {
                     }
                 }
                 .buttonStyle(MSSecondaryButtonStyle())
-                Button("Relaunch") {
+                Button("重启") {
                     vm.relaunchApp()
                 }
                 .buttonStyle(MSPrimaryButtonStyle())
@@ -542,14 +542,14 @@ struct FloatingCompanionView: View {
     private var apiDrawerCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("OPEN API CONFIGURATION")
+                Text("模型与语音")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(MSDesign.indigo)
                 Spacer()
                 if let banner = vm.configBanner {
                     Text(banner)
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(banner.hasPrefix("Saved") ? MSDesign.emerald : MSDesign.rose)
+                        .foregroundStyle((banner.hasPrefix("Saved") || banner.hasPrefix("已切换")) ? MSDesign.emerald : MSDesign.rose)
                 }
                 Button { drawer = .none } label: {
                     Image(systemName: "xmark")
@@ -559,6 +559,15 @@ struct FloatingCompanionView: View {
                 .buttonStyle(.plain)
                 .padding(.leading, 4)
             }
+
+            CompanyModelButtons(vm: vm)
+            if vm.usingCompanyEndpoint {
+                Text("公司模型使用本机授权，无需填写密钥。切换即保存。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Toggle("桌面控制（关闭时只演练）", isOn: $vm.driveMode)
+                .toggleStyle(.switch).controlSize(.small)
+                .disabled(vm.setupCheck)
 
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
                 GridRow {
@@ -573,20 +582,22 @@ struct FloatingCompanionView: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11.5, design: .monospaced))
                 }
-                GridRow {
-                    Text("LLM Key").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-                    HStack(spacing: 6) {
-                        SecureField(vm.hasSavedLLMToken ? "Saved (enter to replace)" : "sk-...", text: $vm.llmTokenInput)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 11.5, design: .monospaced))
-                        if vm.hasSavedLLMToken {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(MSDesign.emerald)
-                            Button("Clear") { vm.applyConfig(clearLLMToken: true) }
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(.secondary)
-                                .buttonStyle(.plain)
+                if !vm.usingCompanyEndpoint {
+                    GridRow {
+                        Text("LLM Key").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            SecureField(vm.hasSavedLLMToken ? "Saved (enter to replace)" : "sk-...", text: $vm.llmTokenInput)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 11.5, design: .monospaced))
+                            if vm.hasSavedLLMToken {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(MSDesign.emerald)
+                                Button("Clear") { vm.applyConfig(clearLLMToken: true) }
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                    .buttonStyle(.plain)
+                            }
                         }
                     }
                 }

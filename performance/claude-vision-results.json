@@ -1,0 +1,160 @@
+[
+  {
+    "model": "opus",
+    "effort": "low",
+    "input": "screenshot",
+    "init_fast": "off",
+    "error": true,
+    "fast": "off",
+    "speed": "standard",
+    "returned": [],
+    "http": 500,
+    "cause": [
+      "\u5f02\u5e38",
+      "\u5ba2\u6237\u7aef"
+    ],
+    "elapsed_s": 1.86
+  },
+  {
+    "model": "sonnet",
+    "effort": "low",
+    "input": "screenshot",
+    "init_fast": "off",
+    "error": true,
+    "fast": "off",
+    "speed": "standard",
+    "returned": [],
+    "http": 500,
+    "cause": [
+      "\u5f02\u5e38",
+      "\u5ba2\u6237\u7aef"
+    ],
+    "elapsed_s": 1.57
+  },
+  {
+    "model": "opus",
+    "effort": "medium",
+    "input": "screenshot",
+    "init_fast": "off",
+    "error": true,
+    "fast": "off",
+    "speed": "standard",
+    "returned": [],
+    "http": 500,
+    "cause": [
+      "\u5f02\u5e38",
+      "\u5ba2\u6237\u7aef"
+    ],
+    "elapsed_s": 2.65
+  },
+  {
+    "model": "sonnet",
+    "effort": "medium",
+    "input": "screenshot",
+    "init_fast": "off",
+    "error": true,
+    "fast": "off",
+    "speed": "standard",
+    "returned": [],
+    "http": 500,
+    "cause": [
+      "\u5f02\u5e38",
+      "\u5ba2\u6237\u7aef"
+    ],
+    "elapsed_s": 1.06
+  },
+  {
+    "model": "opus",
+    "effort": "high",
+    "input": "screenshot",
+    "init_fast": "off",
+    "error": true,
+    "fast": "off",
+    "speed": "standard",
+    "returned": [],
+    "http": 500,
+    "cause": [
+      "\u5f02\u5e38",
+      "\u5ba2\u6237\u7aef"
+    ],
+    "elapsed_s": 1.0
+  },
+  {
+    "model": "sonnet",
+    "effort": "high",
+    "input": "screenshot",
+    "init_fast": "off",
+    "error": true,
+    "fast": "off",
+    "speed": "standard",
+    "returned": [],
+    "http": 500,
+    "cause": [
+      "\u5f02\u5e38",
+      "\u5ba2\u6237\u7aef"
+    ],
+    "elapsed_s": 1.17
+  },
+  {
+    "model": "opus",
+    "effort": "low",
+    "input": "default",
+    "init_fast": "off",
+    "error": true,
+    "fast": "off",
+    "speed": "standard",
+    "returned": [],
+    "http": 500,
+    "cause": [
+      "\u5ba2\u6237\u7aef"
+    ],
+    "elapsed_s": 1.0
+  },
+  {
+    "model": "opus",
+    "effort": "low",
+    "input": "text",
+    "init_fast": "off",
+    "error": true,
+    "fast": "off",
+    "speed": "standard",
+    "returned": [],
+    "http": 500,
+    "cause": [
+      "\u5f02\u5e38",
+      "\u5ba2\u6237\u7aef"
+    ],
+    "elapsed_s": 0.91
+  },
+  {
+    "model": "sonnet",
+    "effort": "low",
+    "input": "default",
+    "init_fast": "off",
+    "error": true,
+    "fast": "off",
+    "speed": "standard",
+    "returned": [],
+    "http": 500,
+    "cause": [
+      "\u5ba2\u6237\u7aef"
+    ],
+    "elapsed_s": 2.12
+  },
+  {
+    "model": "sonnet",
+    "effort": "low",
+    "input": "text",
+    "init_fast": "off",
+    "error": true,
+    "fast": "off",
+    "speed": "standard",
+    "returned": [],
+    "http": 500,
+    "cause": [
+      "\u5f02\u5e38",
+      "\u5ba2\u6237\u7aef"
+    ],
+    "elapsed_s": 0.84
+  }
+]

@@ -67,6 +67,50 @@ class StubDualModeLLM:
         return None
 
 
+def test_mac_preview_explains_simulation_instead_of_retrying_unchanged_screen(tmp_path):
+    class PreviewLLM(StubDualModeLLM):
+        async def stream_fast_action(self, messages):
+            self.calls.append(("fast", messages))
+            yield "click 400 250 left\n"
+
+    llm = PreviewLLM()
+    cfg = AppConfig(vad=VADConfig(backend="energy"))
+    cfg.context.runs_dir = str(tmp_path)
+    cfg.context.persistent_desktop_memory = False
+    cfg.agent.auto_capture_screen = False
+    rt = SkyDiveRuntime(cfg, llm=llm, asr=MockASR("test"))
+    with TestClient(create_app(runtime=rt)) as client, client.websocket_connect("/v1/session") as ws:
+        ws.send_json({"type": "session.create", "data": {
+            "client": "MiniSkydive.app/1.0", "mode": "dry-run", "live": False, "displays": [{"id": 1}]
+        }})
+        assert ws.receive_json()["type"] == "session.created"
+        session, = (s for s in client.get("/v1/sessions").json()["sessions"] if s["kind"] == "app")
+        assert session["mode"] == "dry-run" and not session["live"] and not session["has_frame"]
+        ws.send_bytes(MEDIA_HEADER.pack(1, 0.1, 7) + _make_jpeg())
+        ws.send_json({"type": "input.text.append", "data": {"text": "点击蓝色按钮"}})
+        notices, commands = [], []
+        for _ in range(24):
+            ev = ws.receive_json()
+            kind, data = ev["type"], ev["data"]
+            if kind == "computer.commands":
+                for cmd in data["cmds"]:
+                    commands.append(cmd["mode"])
+                    ws.send_json({"type": "computer.command.results", "data": {
+                        "results": [{"cmd_id": cmd["cmd_id"], "ok": True, "at": 0.25}]
+                    }})
+            elif kind == "say":
+                notices.append(data["text"])
+            elif kind == "task.outcome":
+                assert data["state"] == "stopped" and data["outcome"] == "preview"
+                break
+        else:
+            raise AssertionError("preview did not stop")
+    assert commands == ["dry-run"]
+    assert any("桌面控制" in note and "辅助功能" in note for note in notices)
+    assert [mode for mode, _ in llm.calls] == ["fast"]
+    assert "run_bash" not in llm.calls[0][1][0]["content"]
+
+
 def test_macos_helpers_and_skydive_command_translation():
     # Retina-safe logical point mapping
     lx, ly = normalized_to_logical(500, 250, bounds=(0.0, 0.0, 1470.0, 956.0))
@@ -127,6 +171,8 @@ def test_skydive_session_text_and_live_vad_asr_roundtrip(tmp_path):
             created = ws.receive_json()
             assert created["type"] == "session.created"
             assert created["data"]["brain"] == "skydive-agent/0.1"
+            session, = (s for s in client.get("/v1/sessions").json()["sessions"] if s["kind"] == "app")
+            assert session["mode"] == "drive"
             label = ws.receive_json()
             assert label["type"] == "computer.label.updated"
 

@@ -1,0 +1,85 @@
+import asyncio
+from pathlib import Path
+from urllib.parse import urlparse
+
+from playwright.async_api import async_playwright
+
+HERE = Path(__file__).resolve().parent
+WEB = HERE.parent / "skydive-in-robotics" / "web"
+URL = "https://619lyz.github.io/skydive-in-robotics/#sim"
+
+
+async def launch(p):
+    return await p.chromium.launch(
+        channel="chrome",
+        headless=True,
+        args=[
+            "--enable-unsafe-swiftshader",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+        ],
+    )
+
+
+async def scene(b, mode):
+    page = await b.new_page(
+        viewport={"width": 1280, "height": 828}, device_scale_factor=1, locale="zh-CN"
+    )
+    page.on("pageerror", lambda e: print("page error", str(e)[:115], flush=True))
+    page.on(
+        "requestfailed", lambda r: print("failed", r.url[:125], r.failure, flush=True)
+    )
+    page.on(
+        "console",
+        lambda m: print("console", m.text[:155], flush=True)
+        if m.type == "error"
+        else None,
+    )
+
+    async def serve(r):
+        if not r.request.url.startswith(URL.split("#")[0]):
+            return await r.abort()
+        name = urlparse(r.request.url).path.removeprefix("/skydive-in-robotics/")
+        if not name:
+            page_path = HERE / "robot-page.html"
+            return await r.fulfill(
+                path=page_path if page_path.is_file() else WEB / "index.html"
+            )
+        for source in (HERE / "web-cache", WEB):
+            path = (source / name).resolve()
+            if path.is_file() and path.is_relative_to(source.resolve()):
+                return await r.fulfill(path=path)
+        await r.abort()
+
+    await page.route("**/*", serve)
+    await page.goto(URL, wait_until="domcontentloaded", timeout=50000)
+    await page.wait_for_function(
+        'typeof window.skydive?.getState === "function"', timeout=20000
+    )
+    if await page.locator("#dismissFocusTip").is_visible():
+        await page.locator("#dismissFocusTip").click(timeout=4000)
+    await page.locator("#" + mode + "Mode").click()
+    await page.locator("#focusMode").click()
+    await page.wait_for_timeout(1200)
+    return page
+
+
+async def main():
+    async with async_playwright() as p:
+        b = await launch(p)
+        try:
+            for mode in ["button", "axis"]:
+                page = await scene(b, mode)
+                print(
+                    mode, await page.evaluate("window.skydive.getState()"), flush=True
+                )
+                await page.screenshot(
+                    path=HERE / ("initial-" + mode + ".jpg"), quality=88
+                )
+                await page.close()
+        finally:
+            await b.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

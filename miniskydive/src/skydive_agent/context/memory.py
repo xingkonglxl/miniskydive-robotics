@@ -385,11 +385,24 @@ class SharedKVCacheMemory32K:
         self._needs_prefill = True
         return True
 
-    def messages(self) -> list[dict[str, Any]]:
-        """Return the exact OpenAI/vLLM multimodal message list (100% prefix-cache aligned)."""
-        out: list[dict[str, Any]] = [{"role": "system", "content": self.system_prompt}]
-        for turn in self._turns:
-            out.append(self._format_message(turn.role, turn.text, turn.all_frames()))
+    def messages(self, *, image_limit: int | None = None) -> list[dict[str, Any]]:
+        """Format the conversation, optionally skipping encoding of off-wire images.
+
+        Match company_responses.convert: keep the latest visual turn intact
+        (even a long motion sequence), then fill the budget from recent frames.
+        This view leaves the underlying history available for later recall.
+        """
+        out: list[dict[str, Any]] = []
+        kept = 0
+        for turn in reversed(self._turns):
+            frames = turn.all_frames()
+            omit = 0
+            if image_limit and kept:
+                omit = max(0, len(frames) - max(0, image_limit - kept))
+            kept += len(frames) - omit
+            out.append(self._format_message(turn.role, turn.text, frames[omit:], older_omitted=bool(omit)))
+        out.append({"role": "system", "content": self.system_prompt})
+        out.reverse()
         return out
 
     def messages_with_ephemeral_user(
@@ -420,18 +433,22 @@ class SharedKVCacheMemory32K:
         return out
 
     @staticmethod
-    def _format_message(role: str, text: str, frames: list[ScreenFrame] | ScreenFrame | None) -> dict[str, Any]:
+    def _format_message(
+        role: str, text: str, frames: list[ScreenFrame] | ScreenFrame | None, *, older_omitted: bool = False
+    ) -> dict[str, Any]:
         if frames is None:
             frame_list: list[ScreenFrame] = []
         elif isinstance(frames, ScreenFrame):
             frame_list = [frames]
         else:
             frame_list = list(frames)
-        if not frame_list:
+        if not frame_list and not older_omitted:
             return {"role": role, "content": text}
         parts: list[dict[str, Any]] = []
         if text:
             parts.append({"type": "text", "text": text})
+        if older_omitted and text != "[Older image omitted]":
+            parts.append({"type": "text", "text": "[Older image omitted]"})
         for fr in frame_list:
             parts.append({"type": "image_url", "image_url": {"url": fr.data_url()}})
         return {"role": role, "content": parts}

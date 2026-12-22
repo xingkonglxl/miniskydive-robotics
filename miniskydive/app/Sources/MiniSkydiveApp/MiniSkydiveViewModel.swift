@@ -7,6 +7,13 @@ import Foundation
 import MiniSkydiveKit
 import SwiftUI
 
+enum CompanyProfile: String, CaseIterable {
+    case gpt = "gpt-6.3-astra"
+    case deepSeek = "deepseek-v4-flash"
+    static let endpoint = "http://127.0.0.1:47181/v1"
+    var title: String { self == .gpt ? "公司 GPT" : "公司 DeepSeek" }
+}
+
 /// Central `@MainActor` state store driving the Floating Bar, Menu Bar, Settings, History,
 /// OverlayController, BrainLauncher, and SkydiveSessionClient.
 @MainActor
@@ -26,7 +33,7 @@ final class MiniSkydiveViewModel: ObservableObject {
     @Published var phase: AgentPhase = .idle
     @Published var phaseLabel: String = "Listening"
     @Published var phaseDetail: String? = nil
-    @Published var liveEnabled: Bool = true
+    @Published var liveEnabled: Bool = false
     @Published var isSpeaking: Bool = false
     @Published var micLevel: Float = 0
     @Published var draftText: String = ""
@@ -41,7 +48,6 @@ final class MiniSkydiveViewModel: ObservableObject {
     @Published var driveMode: Bool {
         didSet {
             defaults.set(driveMode, forKey: "ms.driveMode")
-            session.setDriveMode(driveMode)
             refreshPermissions()
         }
     }
@@ -81,6 +87,13 @@ final class MiniSkydiveViewModel: ObservableObject {
     @Published var asrTokenInput: String = ""
     @Published var hasSavedASRToken: Bool = false
 
+    @Published private(set) var activeCompany: CompanyProfile?
+    var usingCompanyEndpoint: Bool { llmBaseURL == CompanyProfile.endpoint && llmDialect == "deepseek" }
+    var setupCheck: Bool { session.setupCheck }
+    private var driveAllowed: Bool {
+        driveMode && !setupCheck && (deviceTarget == "android" || (hasScreenPermission && hasAccessibilityPermission))
+    }
+
     @Published var configBanner: String? = nil
     @Published var isSavingConfig: Bool = false
 
@@ -109,7 +122,7 @@ final class MiniSkydiveViewModel: ObservableObject {
     init() {
         let savedWS = defaults.string(forKey: "ms.brainWSURL") ?? MiniSkydiveConstants.defaultBrainWSURL
         self.brainWSURL = savedWS
-        self.driveMode = defaults.object(forKey: "ms.driveMode") == nil ? true : defaults.bool(forKey: "ms.driveMode")
+        self.driveMode = !defaults.bool(forKey: "ms.setupCheck") && defaults.bool(forKey: "ms.driveMode")
         self.letModelSeeOwnWindow = defaults.bool(forKey: "ms.seeOwnWindow")
         self.routeRepliesToCaptions = defaults.bool(forKey: "ms.routeCaptions")
         self.virtualCursorEnabled = defaults.object(forKey: "ms.virtualCursor") == nil ? true : defaults.bool(forKey: "ms.virtualCursor")
@@ -119,8 +132,6 @@ final class MiniSkydiveViewModel: ObservableObject {
         self.asrMode = defaults.string(forKey: "ms.saved.asrMode") ?? "local"
         self.asrEndpoint = defaults.string(forKey: "ms.saved.asrEndpoint") ?? "https://api.siliconflow.cn/v1/audio/transcriptions"
         self.asrModel = defaults.string(forKey: "ms.saved.asrModel") ?? "FunAudioLLM/SenseVoiceSmall"
-        self.hasSavedLLMToken = KeychainStore.load(account: llmKeyAccount) != nil
-        self.hasSavedASRToken = KeychainStore.load(account: asrKeyAccount) != nil
 
         let url = URL(string: savedWS) ?? URL(string: MiniSkydiveConstants.defaultBrainWSURL)!
         self.session = SkydiveSessionClient(wsURL: url)
@@ -146,53 +157,20 @@ final class MiniSkydiveViewModel: ObservableObject {
     }
 
     var parsedWSURL: URL {
-        URL(string: brainWSURL.trimmingCharacters(in: .whitespacesAndNewlines))
+        if setupCheck { return URL(string: MiniSkydiveConstants.defaultBrainWSURL)! }
+        return URL(string: brainWSURL.trimmingCharacters(in: .whitespacesAndNewlines))
             ?? URL(string: MiniSkydiveConstants.defaultBrainWSURL)!
     }
 
     func startApp() {
         overlay.install()
         overlay.setVisibleToCapture(letModelSeeOwnWindow)
-        hotkeys.start()
-        refreshPermissions()
-        proactivelyRequestMicIfNeeded()
-        proactivelyRequestAccessibilityIfNeeded()
-        startPermissionWatchdog()
+        if !setupCheck {
+            hotkeys.start()
+            refreshPermissions()
+            startPermissionWatchdog()
+        }
         bootAndConnect()
-    }
-
-    private func proactivelyRequestAccessibilityIfNeeded() {
-        guard driveMode, !AXIsProcessTrusted(), !defaults.bool(forKey: "ms.promptedAccessibilityOnce") else { return }
-        defaults.set(true, forKey: "ms.promptedAccessibilityOnce")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
-            guard let self, self.driveMode, !AXIsProcessTrusted() else { return }
-            let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-            _ = AXIsProcessTrustedWithOptions(opts)
-            self.refreshPermissions()
-        }
-    }
-
-    /// On fresh macOS installs (`LSUIElement = true`), proactively activate and trigger the native
-    /// Microphone TCC prompt immediately instead of waiting for backend WebSocket handshake.
-    private func proactivelyRequestMicIfNeeded() {
-        guard liveEnabled, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            guard let self else { return }
-            guard AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined else {
-                self.refreshPermissions()
-                return
-            }
-            NSApp.activate(ignoringOtherApps: true)
-            AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.refreshPermissions()
-                    if granted && self.liveEnabled && self.connection == .connected && !self.session.micCapture.isRunning {
-                        self.session.micCapture.start()
-                    }
-                }
-            }
-        }
     }
 
     func shutdown() {
@@ -211,7 +189,7 @@ final class MiniSkydiveViewModel: ObservableObject {
 
         var env: [String: String] = [:]
         if let savedDialect = defaults.string(forKey: "ms.saved.llmDialect"), !savedDialect.isEmpty {
-            env["SKYDIVE_DS_LLM_DIALECT"] = savedDialect
+            env["SKYDIVE_DS_DIALECT"] = savedDialect
         }
         if let savedURL = defaults.string(forKey: "ms.saved.llmBaseURL"), !savedURL.isEmpty {
             env["SKYDIVE_API_BASE_URL"] = savedURL
@@ -228,13 +206,14 @@ final class MiniSkydiveViewModel: ObservableObject {
         if let savedASRModel = defaults.string(forKey: "ms.saved.asrModel"), !savedASRModel.isEmpty {
             env["SKYDIVE_ASR_MODEL"] = savedASRModel
         }
-        if let llmTok = KeychainStore.load(account: llmKeyAccount) {
+        if env["SKYDIVE_API_BASE_URL"] != CompanyProfile.endpoint, env["SKYDIVE_API_BASE_URL"] != nil,
+           let llmTok = KeychainStore.load(account: llmKeyAccount) {
             let cleanTok = Self.sanitizeASCIIIdentifier(llmTok)
             if !cleanTok.isEmpty {
                 env["SKYDIVE_API_TOKEN"] = cleanTok
             }
         }
-        if let asrTok = KeychainStore.load(account: asrKeyAccount) {
+        if env["SKYDIVE_ASR_MODE"] == "http", let asrTok = KeychainStore.load(account: asrKeyAccount) {
             let cleanAsrTok = Self.sanitizeASCIIIdentifier(asrTok)
             if !cleanAsrTok.isEmpty {
                 env["SKYDIVE_ASR_TOKEN"] = cleanAsrTok
@@ -255,7 +234,7 @@ final class MiniSkydiveViewModel: ObservableObject {
                 await self.syncConfigFromBackend()
                 self.session.connect(
                     liveOn: self.liveEnabled,
-                    driveMode: self.driveMode,
+                    driveMode: self.driveAllowed,
                     includeOwnWindows: self.letModelSeeOwnWindow
                 )
             case .failed(let msg):
@@ -267,16 +246,17 @@ final class MiniSkydiveViewModel: ObservableObject {
 
     func syncConfigFromBackend() async {
         Task { await syncDeviceFromBackend(scanADB: false) }
-        guard let cfg = await SkydiveSessionClient.fetchRuntimeConfig(wsURL: parsedWSURL) else { return }
+        guard let cfg = await SkydiveSessionClient.fetchRuntimeConfig(wsURL: parsedWSURL), !isSavingConfig else { return }
         llmDialect = cfg.llmDialect
         llmBaseURL = cfg.llmBaseURL
         llmModel = cfg.llmModel
-        hasSavedLLMToken = cfg.llmHasToken || (KeychainStore.load(account: llmKeyAccount) != nil)
+        activeCompany = usingCompanyEndpoint ? CompanyProfile(rawValue: cfg.llmModel) : nil
+        hasSavedLLMToken = !usingCompanyEndpoint && cfg.llmHasToken
         virtualCursorEnabled = cfg.virtualCursor
         asrMode = cfg.asrMode
         asrEndpoint = cfg.asrEndpoint
         asrModel = cfg.asrModel
-        hasSavedASRToken = cfg.asrHasToken || (KeychainStore.load(account: asrKeyAccount) != nil)
+        hasSavedASRToken = cfg.asrHasToken
         session.screenCapture.updateCaptureQuality(maxEdge: cfg.captureMaxEdge, jpegQuality: cfg.captureJpegQuality)
     }
 
@@ -336,13 +316,25 @@ final class MiniSkydiveViewModel: ObservableObject {
         return String(String.UnicodeScalarView(scalars))
     }
 
+    func chooseCompany(_ profile: CompanyProfile) {
+        guard !isSavingConfig else { return }
+        llmDialect = "deepseek"
+        llmBaseURL = CompanyProfile.endpoint
+        llmModel = profile.rawValue
+        llmTokenInput = ""
+        asrMode = "local"
+        asrTokenInput = ""
+        applyConfig()
+    }
+
     func applyConfig(clearLLMToken: Bool = false, clearASRToken: Bool = false) {
+        guard !isSavingConfig else { return }
         llmBaseURL = Self.sanitizeASCIIIdentifier(llmBaseURL)
         llmModel = Self.sanitizeASCIIIdentifier(llmModel)
         asrEndpoint = Self.sanitizeASCIIIdentifier(asrEndpoint)
         asrModel = Self.sanitizeASCIIIdentifier(asrModel)
-        let newLLMTok = Self.sanitizeASCIIIdentifier(llmTokenInput)
-        let newASRTok = Self.sanitizeASCIIIdentifier(asrTokenInput)
+        let newLLMTok = usingCompanyEndpoint ? "" : Self.sanitizeASCIIIdentifier(llmTokenInput)
+        let newASRTok = asrMode == "local" ? "" : Self.sanitizeASCIIIdentifier(asrTokenInput)
 
         if clearLLMToken {
             KeychainStore.delete(account: llmKeyAccount)
@@ -395,7 +387,8 @@ final class MiniSkydiveViewModel: ObservableObject {
                 self.asrMode = updated.asrMode
                 self.asrEndpoint = updated.asrEndpoint
                 self.asrModel = updated.asrModel
-                self.hasSavedLLMToken = updated.llmHasToken
+                self.activeCompany = self.usingCompanyEndpoint ? CompanyProfile(rawValue: updated.llmModel) : nil
+                self.hasSavedLLMToken = !self.usingCompanyEndpoint && updated.llmHasToken
                 self.hasSavedASRToken = updated.asrHasToken
                 self.defaults.set(updated.llmDialect, forKey: "ms.saved.llmDialect")
                 self.defaults.set(updated.llmBaseURL, forKey: "ms.saved.llmBaseURL")
@@ -403,9 +396,10 @@ final class MiniSkydiveViewModel: ObservableObject {
                 self.defaults.set(updated.asrMode, forKey: "ms.saved.asrMode")
                 self.defaults.set(updated.asrEndpoint, forKey: "ms.saved.asrEndpoint")
                 self.defaults.set(updated.asrModel, forKey: "ms.saved.asrModel")
-                self.configBanner = "Saved & applied"
+                self.configBanner = self.activeCompany.map { "已切换到" + $0.title } ?? "Saved & applied"
             case .failure(let err):
-                self.configBanner = "Save failed: \(err.localizedDescription)"
+                self.configBanner = "保存失败：\(err.localizedDescription)"
+                await self.syncConfigFromBackend()
             }
         }
     }
@@ -415,6 +409,11 @@ final class MiniSkydiveViewModel: ObservableObject {
     }
 
     func setLive(_ enabled: Bool) {
+        guard !setupCheck else { return }
+        if enabled && AVCaptureDevice.authorizationStatus(for: .audio) != .authorized {
+            requestMicPermission(startAfterGrant: true)
+            return
+        }
         liveEnabled = enabled
         session.setLive(enabled)
         if !enabled {
@@ -424,6 +423,7 @@ final class MiniSkydiveViewModel: ObservableObject {
     }
 
     func submitDraft() {
+        guard !setupCheck else { return }
         let text = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         draftText = ""
@@ -459,6 +459,7 @@ final class MiniSkydiveViewModel: ObservableObject {
     }
 
     func refreshPermissions() {
+        guard !setupCheck else { return }
         hasScreenPermission = CGPreflightScreenCaptureAccess()
         hasAccessibilityPermission = AXIsProcessTrusted()
         micAuthStatus = AVCaptureDevice.authorizationStatus(for: .audio)
@@ -467,6 +468,7 @@ final class MiniSkydiveViewModel: ObservableObject {
         micCaptureBlocked = liveEnabled && !hasMicPermission
         micSilentWarning = liveEnabled && hasMicPermission && session.micCapture.isDeliveringZeroSilence
         accessibilityBlocked = driveMode && !hasAccessibilityPermission
+        session.setDriveMode(driveAllowed)
         if !screenCaptureBlocked && !micCaptureBlocked && !micSilentWarning && !accessibilityBlocked {
             permissionBannerDismissed = false
         }
@@ -477,6 +479,7 @@ final class MiniSkydiveViewModel: ObservableObject {
     }
 
     func retryMicCapture() {
+        guard !setupCheck else { return }
         session.micCapture.stop()
         if liveEnabled && hasMicPermission {
             session.micCapture.start()
@@ -494,6 +497,7 @@ final class MiniSkydiveViewModel: ObservableObject {
     }
 
     private func pollPermissionsAndRecover() {
+        guard !setupCheck else { return }
         refreshPermissions()
         guard connection == .connected else { return }
 
@@ -523,17 +527,20 @@ final class MiniSkydiveViewModel: ObservableObject {
     }
 
     func requestScreenPermission() {
+        guard !setupCheck else { return }
         CGRequestScreenCaptureAccess()
         openPrivacyPane("Privacy_ScreenCapture")
     }
 
     func requestAccessibilityPermission() {
+        guard !setupCheck else { return }
         let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(opts)
         openPrivacyPane("Privacy_Accessibility")
     }
 
-    func requestMicPermission() {
+    func requestMicPermission(startAfterGrant: Bool = false) {
+        guard !setupCheck else { return }
         let status = AVCaptureDevice.authorizationStatus(for: .audio)
         switch status {
         case .notDetermined:
@@ -543,7 +550,9 @@ final class MiniSkydiveViewModel: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.refreshPermissions()
-                    if granted && self.liveEnabled && self.connection == .connected {
+                    if granted && startAfterGrant {
+                        self.setLive(true)
+                    } else if granted && self.liveEnabled && self.connection == .connected {
                         self.session.micCapture.start()
                     } else if !granted {
                         self.openPrivacyPane("Privacy_Microphone")

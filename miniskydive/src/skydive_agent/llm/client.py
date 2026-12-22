@@ -13,6 +13,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+from contextlib import aclosing
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -21,6 +23,15 @@ from typing import Any, AsyncIterator, Protocol
 import httpx
 
 from ..config import LLMConfig, sanitize_api_token, sanitize_ascii_field
+from . import company_responses
+
+
+# Some GPT responses continue a complete pointer command with a copy of
+# the user prompt. Never interpret that copy as additional commands. A literal
+# prompt marker inside quoted text (say, type, labels, ...) must pass through.
+_POINTER_ECHO = re.compile(
+    r"^\s*((?:click \d+ \d+(?: left)?|drag \d+ \d+ \d+ \d+))\s+USER: \[MODE: FAST_ACTION\]"
+)
 
 
 def _ensure_loopback_no_proxy() -> None:
@@ -65,6 +76,9 @@ class UnifiedDualModeLLM:
     ):
         self.cfg = cfg
         self.session_id: str = session_id or f"s_{uuid.uuid4().hex[:16]}"
+        # Keep GPT actions and verification on one cache route. Do not send
+        # a caller-supplied session name or share the key across child clients.
+        self._prompt_cache_key = uuid.uuid4().hex
         _ensure_loopback_no_proxy()
         self._owns_client = http_client is None
         self._client = http_client or httpx.AsyncClient(
@@ -227,6 +241,37 @@ class UnifiedDualModeLLM:
         return payload
 
     async def stream_fast_action(self, messages: list[dict[str, Any]]) -> AsyncIterator[str]:
+        if company_responses.uses_bridge(self.cfg):
+            self.last_usage = {}
+            self.last_ttft_ms = None
+            t0 = time.perf_counter()
+            chunks = company_responses.stream(
+                self._client, self.cfg, messages, self.last_usage, prompt_cache_key=self._prompt_cache_key
+            )
+            guard = self.cfg.model == company_responses.MODELS[0] and self.cfg.company_effort == "low"
+            pending = ""
+            async with aclosing(chunks):
+                async for text in chunks:
+                    if self.last_ttft_ms is None:
+                        self.last_ttft_ms = 1000 * (time.perf_counter() - t0)
+                    if guard:
+                        pending += text
+                        match = _POINTER_ECHO.match(pending)
+                        if match:
+                            self.last_usage["echo_stopped"] = True
+                            yield match[1] + "\n"
+                            return
+                        # Buffer only the first pointer line until its usual
+                        # parser boundary. Stream everything else normally.
+                        head = pending.lstrip()
+                        if ("\n" not in head and len(head) < 128
+                                and any(head.startswith(v) or v.startswith(head) for v in ("click ", "drag "))):
+                            continue
+                        text, pending, guard = pending, "", False
+                    yield text
+                if pending:
+                    yield pending
+            return
         await self._ensure_dedup_probe()
         self.last_usage = {}
         self.last_ttft_ms = None
@@ -288,6 +333,17 @@ class UnifiedDualModeLLM:
                 raise
 
     async def reflect_low_thinking(self, messages: list[dict[str, Any]]) -> LLMCallResult:
+        if company_responses.uses_bridge(self.cfg):
+            t0 = time.perf_counter()
+            self.last_usage = {}
+            chunks = [
+                text async for text in company_responses.stream(
+                    self._client, self.cfg, messages, self.last_usage, reflect=True,
+                    prompt_cache_key=self._prompt_cache_key,
+                )
+            ]
+            return LLMCallResult(content="".join(chunks).strip(), usage=self.last_usage,
+                                 elapsed_ms=1000 * (time.perf_counter() - t0))
         await self._ensure_dedup_probe()
         t0 = time.perf_counter()
         force_keys: set[str] | None = None
@@ -366,6 +422,8 @@ class UnifiedDualModeLLM:
         """
         import asyncio
 
+        if company_responses.uses_bridge(self.cfg):
+            return 0.0
         await self._ensure_dedup_probe()
         req_msgs = list(messages)
         if not req_msgs or req_msgs[-1].get("role") != "user":
@@ -395,6 +453,8 @@ class UnifiedDualModeLLM:
 
     async def detect_max_model_len(self) -> int | None:
         """Query OpenAI-compatible `/v1/models` to read deployed server `max_model_len` (best-effort)."""
+        if company_responses.uses_bridge(self.cfg):
+            return None
         try:
             url = f"{self.cfg.base_url.rstrip('/')}/models"
             resp = await self._client.get(url, headers=self._headers(), timeout=3.0)

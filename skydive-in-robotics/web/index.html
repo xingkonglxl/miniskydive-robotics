@@ -34,6 +34,7 @@ Third-party notices are in licenses/.
     <link rel="stylesheet" href="src/style.css?v=3" />
     <link rel="stylesheet" href="src/welcome.css?v=6" />
     <link rel="stylesheet" href="src/focus.css?v=4" />
+    <link rel="stylesheet" href="src/tcp.css" />
   </head>
   <body>
     <dialog id="welcome" aria-labelledby="welcomeTitle">
@@ -456,6 +457,37 @@ Third-party notices are in licenses/.
               aria-label="沿 Roll、Pitch、Yaw 圆环拖动"
             ></svg>
           </section>
+          <section class="panel" id="tcpEditor" aria-labelledby="tcpTitle">
+            <div class="row tcp-heading">
+              <h2 id="tcpTitle"><i data-icon="target"></i>基座坐标 <small>mm</small></h2>
+              <div class="segmented tcp-mode" role="group" aria-label="数值输入方式">
+                <button id="tcpDelta" type="button" aria-pressed="true" title="输入相对当前位置的增量">增量</button>
+                <button id="tcpTarget" type="button" aria-pressed="false" title="输入基座系目标坐标">目标</button>
+              </div>
+            </div>
+            <div class="tcp-columns" aria-hidden="true">
+              <span>当前位置</span><span>单轴微调</span>
+            </div>
+            <div id="tcpAxes"></div>
+            <div class="row tcp-steps" role="group" aria-label="微调步长（毫米）">
+              <span>步长 mm</span>
+              <button type="button" aria-pressed="false">1</button>
+              <button aria-pressed="false">5</button>
+              <button aria-pressed="true">10</button>
+              <button aria-pressed="false">25</button>
+              <button aria-pressed="false">50</button>
+            </div>
+            <div class="tcp-entry">
+              <label for="tcpVector" id="tcpVectorLabel">增量 XYZ</label>
+              <input type="text" id="tcpVector" placeholder="10  -5  0" autocomplete="off"
+                spellcheck="false" aria-label="基座系 X Y Z 增量（毫米）" aria-describedby="tcpHint" />
+              <button type="button" id="tcpApply">应用 ↵</button>
+            </div>
+            <div class="row tcp-footer">
+              <output id="tcpHint" role="status">当前坐标实时同步</output>
+              <button id="tcpClear" type="button" title="清空输入，不移动机械臂 (Esc)">清空</button>
+            </div>
+          </section>
           <section class="panel pad-config">
             <div class="row head">
               <h2><i data-icon="joint"></i>操控设置</h2>
@@ -483,7 +515,7 @@ Third-party notices are in licenses/.
               </div>
             </div>
             <div class="pad-claw">
-              <h3><i data-icon="grip"></i>夹爪控制</h3>
+              <h3><i data-icon="grip"></i>夹爪控制 <output id="padWidth"></output></h3>
               <div class="row">
                 <button id="padClose" class="base"><i data-icon="inward"></i>闭合</button>
                 <button id="padOpen" class="base"><i data-icon="outward"></i>张开</button>
@@ -550,7 +582,8 @@ Third-party notices are in licenses/.
       <script src="src/simulation.js?v=2"></script>
       <script src="src/input.js?v=3"></script>
       <script src="src/gizmo.js"></script>
-      <script src="src/ui.js?v=6"></script>
+      <script src="src/tcp.js"></script>
+      <script src="src/ui.js?v=7"></script>
       <script src="src/bridge.js"></script>
     </template>
     <script src="src/welcome.js?v=5"></script>

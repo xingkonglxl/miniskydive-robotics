@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<link rel="icon" href="data:,">
+<title>推理强度 · MiniSkydive</title>
+<style>
+:root{font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#152c36;background:#f5f7f8;--teal:#096a61;--muted:#556975;--edge:#dde5e7}
+*{box-sizing:border-box}
+body{margin:0;border-top:3px solid var(--teal);min-height:100vh;background:radial-gradient(ellipse at 90% 0,#dcede9,transparent 46%)}
+main{max-width:808px;margin:auto;padding:32px 24px 44px}
+header,.brand,.row,.pill,.name,.actions,li{display:flex;align-items:center}
+header,.row{justify-content:space-between;gap:12px}
+.brand{gap:9px;font-weight:700;letter-spacing:-.3px;font-size:17px}
+.brand svg{width:30px;height:30px}
+.actions{gap:8px;color:var(--muted);font-size:13px}
+button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}
+button:disabled{cursor:wait}
+button:focus-visible{outline:3px solid #247faa;outline-offset:2px}
+#refresh{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;border:1px solid #cbdcdd}
+#refresh:enabled:hover{background:white}
+h1,h2,p,ul{margin:0}
+h1{font-size:clamp(27px,4vw,34px);letter-spacing:-1px;line-height:1.3;margin:32px 0 9px}
+p{color:var(--muted);font-size:14px}
+#models{margin-top:23px;display:grid;gap:14px}
+article{padding:21px 23px 23px;border:1px solid var(--edge);border-radius:19px;background:#fff;box-shadow:0 2px 3px #193d4610,0 9px 24px #193d4605}
+article.active{border-color:#9dcfc6}
+h2{font-size:18px;line-height:1.4;letter-spacing:-.2px}
+.name{gap:12px;min-width:0}
+.name>div{min-width:0}
+code,.identifier{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.identifier{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
+.mark{width:42px;height:42px;padding:9px;flex:none;border-radius:13px;color:#4760bb;background:#edf1ff;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.gpt .mark{color:#237568;background:#e4f5ef}
+.pill{background:#e6f6ef;color:#146459;font-size:12px;gap:6px;padding:4px 10px;border-radius:20px;white-space:nowrap;font-weight:600}
+.pill:before{content:"";width:6px;height:6px;border-radius:50%;background:#18956f}
+.choices{display:flex;gap:4px;padding:4px;background:#f1f4f5;border-radius:13px;margin-top:17px}
+.choices button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:550;color:#455963;font-size:14px;border-radius:10px;min-height:43px;transition:background .15s}
+.choices button[aria-pressed=true]{background:var(--teal);color:white;box-shadow:0 2px 5px #0e35382b}
+.choices button:enabled[aria-pressed=false]:hover{background:white;color:var(--teal)}
+.choices svg{width:16px;height:16px}
+#models[aria-busy=true] .choices{opacity:.72}
+aside{padding:18px 1px 23px}
+aside p{font-size:13px}
+aside p+p{margin-top:5px}
+section{padding:21px 1px 0;border-top:1px solid #d6e0e2}
+section h2{font-size:16px}
+section p{font-size:13px}
+ul{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:13px;padding:17px 0 0}
+li{font-size:13px;gap:9px;color:#3e525c}
+code{border-radius:6px;background:white;border:1px solid var(--edge);box-shadow:0 1px #dfe6e7;color:var(--teal);padding:2px 6px}
+#notice{color:#923219;background:#fff3e9;border:1px solid #f1d7c5;border-radius:11px;margin-top:16px;padding:10px 13px;font-size:14px}
+@media(max-width:610px){
+ main{padding:21px 15px 36px}
+ h1{margin-top:24px}
+ article{padding:16px 13px}
+ .name{gap:8px}
+ .mark{width:34px;height:34px;padding:7px;border-radius:10px}
+ .choices{gap:2px}
+ .choices button{flex-direction:column;gap:3px;min-height:54px;font-size:13px}
+ section .row{display:block}
+ section p{margin-top:4px}
+ ul{grid-template-columns:1fr 1fr;gap:10px 6px}
+}
+@media(max-width:420px){
+ .name .mark{display:none}
+ .row{gap:5px}
+ .pill{font-size:11px;padding:3px 7px}
+ h2{font-size:16px}
+ .identifier{font-size:11px}
+ .brand{font-size:15px;gap:5px}
+ .actions{font-size:12px;gap:5px}
+ .brand svg{width:26px}
+ ul{grid-template-columns:1fr}
+ li{gap:14px}
+ code{min-width:78px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#0b625d"/><path d="M6 12 16 16 26 7 17 25Z" fill="#fff"/><path d="M16 16 26 7 17 25Z" fill="#83dfbf"/></svg>
+    MiniSkydive
+  </div>
+  <div class="actions">
+    <span id="status" role="status">正在读取…</span>
+    <button id="refresh" aria-label="刷新设置" title="刷新设置"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M4 19v-6h6"/><path d="M20 11a8 8 0 0 0-15-3M4 13a8 8 0 0 0 15 3"/></svg></button>
+  </div>
+</header>
+<h1>推理强度</h1>
+<p>两个模型分别设置，点选即保存。要切换模型，请点击浮窗里的钥匙。</p>
+<div id="notice" role="alert" hidden></div>
+<div id="models" aria-label="模型设置"></div>
+<aside>
+  <p>初始使用「快速」：降低推理强度，不会开启服务商加速。复杂任务可尝试「高」或「最高」。</p>
+  <p>选择「默认」时，不传推理强度参数，由服务商决定。</p>
+</aside>
+<section>
+  <div class="row"><h2>浮窗快捷指令</h2><p>在浮窗中发送指令，仅影响当前模型。</p></div>
+  <ul>
+    <li><code>/fast</code>快速</li>
+    <li><code>/medium</code>中（仅 GPT）</li>
+    <li><code>/high</code>高</li>
+    <li><code>/max</code>最高</li>
+    <li><code>/default</code>默认</li>
+    <li><code>/think</code>查看当前档位</li>
+  </ul>
+</section>
+</main>
+<template id="card">
+  <article>
+    <div class="row">
+      <div class="name">
+        <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path/></svg>
+        <div><h2></h2><div class="identifier"></div></div>
+      </div>
+    </div>
+    <div class="choices" role="group"></div>
+  </article>
+</template>
+<script>
+const models = document.querySelector('#models');
+const refresh = document.querySelector('#refresh');
+const notice = document.querySelector('#notice');
+const statusText = document.querySelector('#status');
+const labels = {low:'快速', medium:'中', high:'高', xhigh:'最高', max:'最高', default:'默认'};
+const level = {low:1, medium:2, high:3, xhigh:4, max:4};
+let busy = false;
+
+function indicator(value) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox','0 0 16 16');
+  svg.setAttribute('aria-hidden','true');
+  if (value === 'default') {
+    svg.innerHTML = '<path d="M2 3v5h5M2 8a6 6 0 1 1 2 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>';
+  } else {
+    for (let i=0; i<4; i++) {
+      const bar = document.createElementNS(svg.namespaceURI, 'rect');
+      const attrs = {x:i*4, y:10-i*3, width:2.7, height:5+i*3, rx:1, fill:'currentColor', opacity:i<level[value]?1:0.25};
+      for (const [key,val] of Object.entries(attrs)) bar.setAttribute(key,val);
+      svg.append(bar);
+    }
+  }
+  return svg;
+}
+
+function render(data) {
+  const fragment = document.createDocumentFragment();
+  if (!Array.isArray(data.models) || !data.models.length) throw Error();
+  for (const model of data.models) {
+    if (!model.options.includes(model.effort)) throw Error();
+    const card = document.querySelector('#card').content.firstElementChild.cloneNode(true);
+    const gpt = model.id.startsWith('gpt');
+    card.classList.toggle('gpt', gpt);
+    card.querySelector('.mark path').setAttribute('d', gpt
+      ? 'M12 2 22 8v8l-10 6L2 16V8ZM2 8l10 6 10-6M12 14v8M7 5l10 6v8M7 11l10-6'
+      : 'M2 10q5-7 10 0t10 0M2 15q5-7 10 0t10 0M7 4q2-1 5 1t6 1');
+    card.querySelector('h2').textContent = model.name;
+    card.querySelector('.identifier').textContent = model.id;
+    if (data.active_model === model.id) {
+      card.classList.add('active');
+      const badge = document.createElement('span');
+      badge.className = 'pill';
+      badge.textContent = '正在使用';
+      card.querySelector('.row').append(badge);
+    }
+    const group = card.querySelector('.choices');
+    group.setAttribute('aria-label', model.name + '推理强度');
+    for (const value of model.options) {
+      if (!Object.hasOwn(labels, value)) throw Error();
+      const button = document.createElement('button');
+      button.title = value;
+      button.setAttribute('aria-pressed', value === model.effort);
+      button.append(indicator(value), labels[value]);
+      button.addEventListener('click', () => {
+        if (model.effort !== value) sync({model:model.id,effort:value});
+      });
+      group.append(button);
+    }
+    fragment.append(card);
+  }
+  models.replaceChildren(fragment);
+}
+
+async function request(change) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch('/v1/effort', {
+      cache:'no-store', signal:controller.signal,
+      method: change ? 'POST' : 'GET',
+      headers: change ? {'Content-Type':'application/json'} : {},
+      body: change ? JSON.stringify(change) : undefined
+    });
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (change && !data.models.some(m => m.id === change.model && m.effort === change.effort)) throw Error();
+    render(data);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sync(change) {
+  if (busy) return;
+  busy = true;
+  const buttons = () => Array.from(document.querySelectorAll('button'));
+  const focused = buttons().indexOf(document.activeElement);
+  models.setAttribute('aria-busy', 'true');
+  buttons().forEach(b => b.disabled = true);
+  notice.hidden = true;
+  statusText.textContent = change ? '正在保存…' : '正在读取…';
+  try {
+    await request(change);
+    statusText.textContent = change ? '已保存' : '已同步';
+  } catch {
+    let recovered = false;
+    if (change) {
+      statusText.textContent = '正在核对…';
+      try { await request(); recovered = true; } catch {}
+    }
+    if (!recovered) models.replaceChildren();
+    statusText.textContent = recovered ? '已重新读取' : '未连接';
+    notice.textContent = recovered ? '保存未确认，已重新读取下方设置。请核对后重试。'
+      : '无法读取设置。请确认 MiniSkydive 正在运行，然后点击右上角刷新。';
+    notice.hidden = false;
+  } finally {
+    busy = false;
+    models.setAttribute('aria-busy','false');
+    buttons().forEach(b => b.disabled = false);
+    if (focused >= 0 && document.activeElement === document.body) buttons()[focused]?.focus({preventScroll:true});
+  }
+}
+refresh.addEventListener('click', () => sync());
+window.addEventListener('focus', () => sync());
+window.addEventListener('pageshow', event => { if (event.persisted) sync(); });
+sync();
+</script>
+</body>
+</html>

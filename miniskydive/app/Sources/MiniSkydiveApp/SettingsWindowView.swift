@@ -2,6 +2,29 @@ import AppKit
 import MiniSkydiveKit
 import SwiftUI
 
+struct CompanyModelButtons: View {
+    @ObservedObject var vm: MiniSkydiveViewModel
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(CompanyProfile.allCases, id: \.rawValue) { profile in
+                let selected = vm.activeCompany == profile
+                Button { vm.chooseCompany(profile) } label: {
+                    Label(profile.title, systemImage: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(selected ? Color.white : Color.primary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .background(selected ? MSDesign.indigo : Color.primary.opacity(0.08),
+                                    in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .help(profile.rawValue + " · 切换并保存，使用本地语音识别")
+            }
+        }
+        .disabled(vm.isSavingConfig || vm.connection != .connected)
+    }
+}
+
 struct SettingsWindowView: View {
     @ObservedObject var vm: MiniSkydiveViewModel
 
@@ -61,6 +84,12 @@ struct SettingsWindowView: View {
 
     private var apiTab: some View {
         Form {
+            Section("公司模型 · 点击即生效") {
+                CompanyModelButtons(vm: vm)
+                Text("使用本机授权和本地语音识别，无需填写 API Key。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Vision Reasoning LLM & Realtime API") {
                 Picker("Protocol", selection: $vm.llmDialect) {
                     Text("HTTP VLM").tag("deepseek")
@@ -72,14 +101,16 @@ struct SettingsWindowView: View {
                     .font(.system(.body, design: .monospaced))
                 TextField(vm.llmDialect == "deepseek" ? "Vision Model" : "Realtime Model ID", text: $vm.llmModel)
                     .font(.system(.body, design: .monospaced))
-                HStack {
-                    SecureField(
-                        vm.hasSavedLLMToken ? "Saved (enter to replace)" : "API Key (sk-...)",
-                        text: $vm.llmTokenInput
-                    )
-                    .font(.system(.body, design: .monospaced))
-                    if vm.hasSavedLLMToken {
-                        Button("Clear") { vm.applyConfig(clearLLMToken: true) }
+                if !vm.usingCompanyEndpoint {
+                    HStack {
+                        SecureField(
+                            vm.hasSavedLLMToken ? "Saved (enter to replace)" : "API Key (sk-...)",
+                            text: $vm.llmTokenInput
+                        )
+                        .font(.system(.body, design: .monospaced))
+                        if vm.hasSavedLLMToken {
+                            Button("Clear") { vm.applyConfig(clearLLMToken: true) }
+                        }
                     }
                 }
             }
@@ -117,7 +148,7 @@ struct SettingsWindowView: View {
                 HStack {
                     if let banner = vm.configBanner {
                         Text(banner)
-                            .foregroundStyle(banner.hasPrefix("Saved") ? .green : .red)
+                            .foregroundStyle((banner.hasPrefix("Saved") || banner.hasPrefix("已切换")) ? .green : .red)
                     }
                     Spacer()
                     Button(vm.isSavingConfig ? "Applying…" : "Save & Apply") {
@@ -179,7 +210,10 @@ struct SettingsWindowView: View {
             }
 
             Section("Behavior") {
-                Toggle("Allow desktop control (Drive mode)", isOn: $vm.driveMode)
+                Toggle("桌面控制（Drive mode）", isOn: $vm.driveMode)
+                    .disabled(vm.setupCheck)
+                Text("先在 Permissions 中允许屏幕录制和辅助功能，再开启桌面控制。关闭时只演练；切换模式会停止任务并重连。点击浮窗麦克风开启语音。")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Show virtual AI cursor overlay", isOn: $vm.virtualCursorEnabled)
                 Toggle("Route short replies & transcripts to bottom captions", isOn: $vm.routeRepliesToCaptions)
                 Toggle("Let model see MiniSkydive's own windows", isOn: $vm.letModelSeeOwnWindow)
@@ -190,6 +224,8 @@ struct SettingsWindowView: View {
     private var permissionsTab: some View {
         Form {
             Section("macOS Privacy & Security") {
+                Text("先允许屏幕录制；需要点击、输入时再允许辅助功能并开启 General → 桌面控制。语音可从浮窗麦克风开启。")
+                    .font(.callout).foregroundStyle(.secondary)
                 permissionRow(
                     title: "Screen Recording",
                     detail: "Required for live vision context and proactive screen watch.",

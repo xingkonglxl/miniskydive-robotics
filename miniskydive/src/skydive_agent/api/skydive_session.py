@@ -20,7 +20,7 @@ import sys
 import time
 import uuid
 from io import BytesIO
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 from PIL import Image
@@ -37,7 +37,9 @@ from ..actions.executor import (
     normalize_device_target,
 )
 from ..actions.parser import match_instant_clear, match_instant_partial_prep
+from ..agent.prompts import system_prompt
 from ..agent.runtime import SkyDiveRuntime, _OVERLAY_VERBS
+from ..config import LLMConfig
 from ..context.history_store import HistoryStore
 from ..llm.realtime_bridge import RealtimeSessionBridge, resolve_realtime_provider
 from ..types import ActionCommand, ActionResult, EngineEvent, ScreenFrame
@@ -355,18 +357,18 @@ class _SkydiveWireExecutor:
         if verb == "open_app":
             app_name = str(cmd.args.get("text", "")).strip()
             print(f"[APP] open_app {app_name}", flush=True)
-            await self._session.emit("say", text=f"Opening {app_name}")
             if self._session.mode == "dry-run":
                 return ActionResult(command=cmd, ok=True, elapsed_ms=(time.perf_counter() - t0) * 1000.0, simulated=True)
+            await self._session.emit("say", text=f"Opening {app_name}")
             res = await self._local_executor().execute(cmd, frame)
             return res
 
         if verb == "open_url":
             url = str(cmd.args.get("text", "")).strip()
             print(f"[URL] open_url {url}", flush=True)
-            await self._session.emit("say", text=f"Opening {url[:60]}")
             if self._session.mode == "dry-run":
                 return ActionResult(command=cmd, ok=True, elapsed_ms=(time.perf_counter() - t0) * 1000.0, simulated=True)
+            await self._session.emit("say", text=f"Opening {url[:60]}")
             res = await self._local_executor().execute(cmd, frame)
             return res
 
@@ -543,9 +545,16 @@ class _SkydiveWireExecutor:
 class SkydiveAppSession:
     """One connected `Skydive-Agent.app` WebSocket session backed by `SkyDiveRuntime`."""
 
-    def __init__(self, ws: WebSocket, base_runtime: SkyDiveRuntime) -> None:
+    def __init__(
+        self,
+        ws: WebSocket,
+        base_runtime: SkyDiveRuntime,
+        *,
+        effort_command: Callable[[str, LLMConfig], str | None] | None = None,
+    ) -> None:
         self.ws = ws
         self.base_runtime = base_runtime
+        self._effort_command = effort_command
         self.session_id = "s_" + uuid.uuid4().hex[:16]
         self._t0 = time.monotonic()
         self._send_lock = asyncio.Lock()
@@ -626,6 +635,7 @@ class SkydiveAppSession:
             ),
             frame_provider=self._provide_latest_frame,
             fresh_frame_provider=self._capture_fresh_frame,
+            display_provider=lambda: self.display_id,
         )
         self.runtime.on_event(self._on_runtime_event)
 
@@ -950,6 +960,10 @@ class SkydiveAppSession:
                     await self.set_label("Working", detail="Action")
             elif ev.type == "task.completed":
                 status = str(ev.data.get("status", "completed"))
+                if status == "preview":
+                    hint = "演练：未操作桌面。请点钥匙打开「桌面控制」，并在系统设置中允许辅助功能。"
+                    self.append_task_note(hint)
+                    await self.emit("say", text=hint)
                 if status in ("early_acted", "early_noop"):
                     if self.runtime._state != "running" and self._asr_in_flight == 0:
                         await self.set_label("Listening" if self.live_on else "Idle")
@@ -1190,6 +1204,7 @@ class SkydiveAppSession:
                 for ev in self.runtime.vad.feed(pcm16k):
                     if ev.kind == "speech_start":
                         self._utterance_gen += 1
+                        self.runtime.reset_partial_actions()
                         self._last_partial_text = ""
                         self._early_acted_count = 0
                         self._early_attempt_count = 0
@@ -1233,8 +1248,17 @@ class SkydiveAppSession:
             req_mode = str(d.get("mode") or "drive")
             self.mode = req_mode if req_mode in self.modes else "drive"
             self.runtime.cfg.agent.dry_run = self.mode == "dry-run"
+            # The native app only shows an overlay while rehearsing. Other clients
+            # (including simulated desktops) can supply real after-action frames.
+            self.runtime.preview_only = self.mode == "dry-run" and str(d.get("client", "")).startswith("MiniSkydive.app/")
             if self.mode == "dry-run":
                 self.runtime.cfg.agent.allow_slow_bash = False
+                self.runtime.memory.system_prompt = system_prompt(False)
+                if self.runtime.preview_only:
+                    self.runtime.memory.system_prompt += (
+                        "This Mac is in preview mode. Emit the requested GUI action for preview, "
+                        "but do not claim it happened. The pointer overlay does not change the desktop.\n"
+                    )
             if displays and isinstance(displays[0], dict) and isinstance(displays[0].get("id"), int):
                 self.display_id = displays[0]["id"]
             target = d.get("target_app")
@@ -1297,6 +1321,11 @@ class SkydiveAppSession:
 
         if etype == "input.text.append":
             text = str(d.get("text") or "").strip()
+            if text.startswith("/") and self._effort_command is not None:
+                effort_reply = self._effort_command(text, self.runtime.cfg.llm)
+                if effort_reply is not None:
+                    await self.emit("say", text=effort_reply)
+                    return
             if text:
                 await self._start_task(text, source="text")
             return
