@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import io
 import json
 import math
 import secrets
@@ -15,6 +16,7 @@ from time import perf_counter
 from typing import Annotated, Literal
 
 import playwright
+from PIL import Image
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 import numeric_bench as numeric
@@ -23,7 +25,7 @@ import sim_bench as bench
 
 ALL_SCENES = {**numeric.SCENES, **numeric.DUAL_SCENES}
 DUAL_SIDES = ("left", "right")
-VIEWS = ("metric", "raw")
+VIEWS = ("metric", "compact", "raw")
 MAX_BATCHES = 15
 MAX_TRIAL_MS = 180_000
 DIRECTIONS = {
@@ -36,6 +38,7 @@ DIRECTIONS = {
     "raw": "单臂腕图斜视：+X 上、+Y 左、+Z 上；按两指与目标的相对位置判断，勿只看图面中心",
     "dual": "双臂世界 +X 右、+Y 远、+Z 上",
 }
+DIRECTIONS["compact"] = DIRECTIONS["metric"]
 
 
 class Observe(BaseModel, extra="forbid", strict=True):
@@ -374,7 +377,7 @@ class Simulator:
                     issue = f"第 {index} 步中止：{reason}。后续未执行。"
                     break
         before = perf_counter()
-        if self.view == "metric":
+        if self.view != "raw":
             data_url = page.evaluate("window.skydive.capture('metric')")
             prefix = "data:image/jpeg;base64,"
             if not isinstance(data_url, str) or not data_url.startswith(prefix):
@@ -382,6 +385,14 @@ class Simulator:
             image = base64.b64decode(data_url[len(prefix) :], validate=True)
             if not image:
                 raise RuntimeError("测量视图返回了空图像")
+            if self.view == "compact":
+                # Keep the complete calibrated projection and its aspect ratio.
+                buf = io.BytesIO()
+                with Image.open(io.BytesIO(image)) as frame:
+                    frame.resize((870, 510), Image.Resampling.LANCZOS).save(
+                        buf, format="JPEG", quality=64
+                    )
+                image = buf.getvalue()
         else:
             image = page.screenshot(type="jpeg", quality=bench.FRAME_QUALITY)
         capture_ms = round((perf_counter() - before) * 1000)

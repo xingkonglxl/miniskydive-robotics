@@ -187,7 +187,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
-def build_task_input(goal: str, control: str) -> str:
+def control_instructions(control: str) -> str:
     common = (
         "运行环境：当前是独立无头 Chrome 中的机器人仿真网页，截图只包含这个模拟器，"
         "通常左图为主视角、右图为腕部视角。仅使用画面下方当前控制台中的可见控件，"
@@ -218,8 +218,16 @@ def build_task_input(goal: str, control: str) -> str:
             "Enter/Backspace。不要拖拽；除“基座坐标”面板内的可见控件和“闭合”"
             "“张开”两个夹爪按钮外，不要点击其他控件，也不要切换模式。"
         ),
+        "target": (
+            "本轮请先在基座坐标卡点击“目标”，之后只用目标 XYZ 绝对位置（基座系，毫米）平移。"
+            "进入目标模式后输入框会自动选中三个当前值，回车移动后再次自动全选回填值。"
+            "每次按 X Y Z 顺序输入三个用空格分隔的绝对坐标，小数与负号均可；"
+            "输入及 press Enter 一次输出，每条指令独占一行。只有失焦时才需要点击输入框。"
+            "每轮只移动一次，移动后重新看图；闭合和张开夹爪分开执行。"
+            "仅操作基座坐标输入区和夹爪按钮，不使用拖拽和单轴微调。"
+        ),
     }
-    return f"{goal}\n\n{common}\n{instructions[control]}"
+    return f"{common}\n{instructions[control]}"
 
 
 class _LocalHTTPServer(ThreadingHTTPServer):
@@ -504,25 +512,27 @@ async def main(argv: list[str] | None = None) -> int:
     wire_counts = loop_bench.observe_sent_images(company_responses)
     bench.VIEWPORT.update(width=1280, height=828)
     if args.scene in DUAL_SCENES:
-        bench.GOAL = DUAL_SCENES[args.scene]
+        goal = DUAL_SCENES[args.scene]
         finish_rule = (
             "对比抬锅前后的锅体位置、锅底与阴影间隙、双爪开度和高度。"
             "确认水平悬空即保持夹紧并结束，不要放下或重抓。"
             if args.scene == "lift_pot"
             else "放置后松开双爪并退开，从终图确认积木稳定在目标位置后再结束。"
         )
-        bench.TASK_INPUT = (
-            f"{bench.GOAL} 只用仿真页可见的 XYZ 增量框、夹爪、同步与坐标系控件。"
+        instructions = (
+            "只用仿真页可见的 XYZ 增量框、夹爪、同步与坐标系控件。"
             "默认使用两臂共用的世界系：画面向右 +X，向远处 +Y，上升 +Z。"
             '平移一轮连发三行：click x y 选对应输入框，type "0 0 5" 输入增量毫米，press Enter。'
             "相邻独立动作可同轮执行；开启同步后，操作一侧会带动另一侧。"
             f"抓取前和抬起后均须看新图。{finish_rule}不读取源码、物体状态或调用其他应用。"
         )
     else:
-        bench.GOAL = SCENES[args.scene]
-        bench.TASK_INPUT = build_task_input(bench.GOAL, args.control)
+        goal = SCENES[args.scene]
+        instructions = control_instructions(
+            "target" if args.target_xyz else args.control
+        )
     if args.batch_xyz:
-        bench.TASK_INPUT += (
+        instructions += (
             "\n只用增量，输入框有蓝边且为空时直接 type 和 press Enter。标准俯视抓取，"
             "腕部画面向上为基座 +X，向左为 +Y。按最新图像估计位移，合并 XYZ。"
             "一轮可输出多条命令，每条独占一行；短距离无碰撞运动可以连做。"
@@ -530,22 +540,13 @@ async def main(argv: list[str] | None = None) -> int:
             "抓取前、提起后、释放前和最终须看图确认；若没抓到，根据实际偏差调整。"
         )
     if args.compact_ui and args.batch_xyz:
-        bench.TASK_INPUT += (
+        instructions += (
             " 这个界面启动和点击夹爪后自动聚焦增量框，看到蓝色边框直接输入。"
             "一次接近可同时水平对齐与下降到物体上方，注意周围遮挡；"
             "在目标上方再垂直下放，接触即停。保持易倒物体直立。"
         )
-    if args.target_xyz:
-        bench.TASK_INPUT = bench.TASK_INPUT.split("当前控制为 numeric")[0] + (
-            "本轮请先在基座坐标卡点击“目标”，之后只用目标 XYZ 绝对位置（基座系，毫米）平移。"
-            "进入目标模式后输入框会自动选中三个当前值，回车移动后再次自动全选回填值。"
-            "每次按 X Y Z 顺序输入三个用空格分隔的绝对坐标，小数与负号均可；"
-            "输入及 press Enter 一次输出，每条指令独占一行。只有失焦时才需要点击输入框。"
-            "每轮只移动一次，移动后重新看图；闭合和张开夹爪分开执行。"
-            "仅操作基座坐标输入区和夹爪按钮，不使用拖拽和单轴微调。"
-        )
     if args.group_xyz:
-        bench.TASK_INPUT += (
+        instructions += (
             "\n每轮平移请一次输出完整的点击输入框、输入 XYZ 增量、按回车三条指令，每条单独一行。"
             "输入框已聚焦且为空时可省略点击。每轮只移动一次，移动后重新看图；"
             "闭合和张开夹爪分开执行。"
@@ -581,7 +582,9 @@ async def main(argv: list[str] | None = None) -> int:
     bench_args.sim_prompt = args.sim_prompt
     bench_args.control = args.control
 
-    rc, result = await bench.run_case(bench_args, llm=cli)
+    rc, result = await bench.run_case(
+        bench_args, llm=cli, goal=goal, instructions=instructions
+    )
     timing = loop_bench.diagnostics_timing(out_dir / "diagnostics.log")
     setup = result.get("page_setup") or {}
     summary = {

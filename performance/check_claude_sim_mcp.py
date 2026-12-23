@@ -39,7 +39,7 @@ from numeric_bench import DUAL_SCENES, SCENES
 from sim_bench import BlockedAction
 
 CAPTURED = []
-VIEW_SIZE = {"metric": (1160, 680), "raw": (1280, 828)}
+VIEW_SIZE = {"metric": (1160, 680), "raw": (1280, 828), "compact": (870, 510)}
 BAD_STEPS = (
     [[True, 0, 0]],
     ["close"] * 3,
@@ -179,25 +179,25 @@ async def check_single_arm(client):
     print("PASS single batch validation, blocked motion, empty grasp and recovery")
 
 
-async def check_raw_view():
-    server = StdioServerParameters(**server_config(view="raw"))
+async def check_alternate_view(view):
+    server = StdioServerParameters(**server_config(view=view))
     async with stdio_client(server) as pipes, ClientSession(*pipes) as client:
         await client.initialize()
         initial = await capture(
-            client, "reset", scene="spatial03", expected_view="raw", record=False
+            client, "reset", scene="spatial03", expected_view=view, record=False
         )
         moved = await capture(
             client,
             "act",
             frame=initial["frame"],
             steps=[[3, 0, 0]],
-            expected_view="raw",
+            expected_view=view,
             record=False,
         )
         assert abs(moved["xyz_mm"][0] - initial["xyz_mm"][0] - 3) < 0.1
-        observed = await capture(client, "observe", expected_view="raw", record=False)
+        observed = await capture(client, "observe", expected_view=view, record=False)
         assert observed["xyz_mm"] == moved["xyz_mm"]
-    print("PASS raw single-arm view uses 1280x828 screenshots and raw directions")
+    print(f"PASS {view} single-arm screenshots, motion and directions")
 
 
 async def check_dual_arm(client):
@@ -350,7 +350,7 @@ async def check_dual_arm(client):
 def check_launcher_views():
     script = Path(__file__).resolve().with_name("launch_claude_sim.py")
 
-    def printed(scene, view):
+    def printed(scene, view, *options):
         result = subprocess.run(
             [
                 sys.executable,
@@ -365,6 +365,7 @@ def check_launcher_views():
                 "--view",
                 view,
                 "--print-command",
+                *options,
             ],
             check=True,
             capture_output=True,
@@ -372,19 +373,30 @@ def check_launcher_views():
         )
         payload = json.loads(result.stdout)
         argv = payload["claude_argv"]
-        assert argv[argv.index("--model") + 1] == REQUESTED_MODEL
         config = json.loads(argv[argv.index("--mcp-config") + 1])
         return payload, config["mcpServers"]["single_arm"]["args"]
 
     for scene, view, uses_grid in (
         ("spatial03", "metric", True),
+        ("spatial03", "compact", True),
         ("spatial03", "raw", False),
         ("lift_pot", "metric", False),
     ):
         payload, args = printed(scene, view)
+        argv = payload["claude_argv"]
+        assert argv[argv.index("--model") + 1] == REQUESTED_MODEL
+        assert "--settings" not in argv
         assert args[args.index("--view") + 1] == view
         assert "--limit-trial" in args
         assert ("一格50mm" in payload["prompt"]) == uses_grid
+
+    for flag in ("--fast", "--standard"):
+        payload, _ = printed("spatial03", "compact", "--model", "claude-opus-5-5", flag)
+        argv = payload["claude_argv"]
+        assert argv[argv.index("--model") + 1] == "claude-opus-5-5"
+        assert json.loads(argv[argv.index("--settings") + 1]) == {
+            "fastMode": flag == "--fast"
+        }
 
     with TemporaryDirectory(prefix="claude-session-meta-") as tmp:
         projects = Path(tmp) / "projects"
@@ -399,6 +411,12 @@ def check_launcher_views():
         }
         other = "claude-opus-5"
         records = [
+            {"type": "api-request", "querySource": "repl_main_thread", "params": {}},
+            {
+                "type": "api-request",
+                "querySource": "other",
+                "params": {"speed": "fast"},
+            },
             {"type": "user", "message": {"content": "private"}},
             dict(reply, message={"model": "<synthetic>"}, effort="high"),
             dict(reply, isSidechain=True, message={"model": "unrelated"}),
@@ -410,7 +428,8 @@ def check_launcher_views():
         assert summarize_session(log) == {
             "models": {REQUESTED_MODEL, other},
             "efforts": {"low"},
-            "speeds": {"standard"},
+            "speeds": {"standard", "未记录"},
+            "requests": {"未标 fast"},
         }
         output = io.StringIO()
         with redirect_stdout(output):
@@ -826,7 +845,8 @@ async def main():
     check_grasp_guard()
     check_pose_freshness()
     check_trial_limit()
-    await check_raw_view()
+    for view in ("raw", "compact"):
+        await check_alternate_view(view)
     CAPTURED.clear()
     with TemporaryDirectory(prefix="claude-sim-record-") as tmp:
         record_dir = Path(tmp) / "run"

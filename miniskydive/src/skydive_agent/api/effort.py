@@ -6,10 +6,42 @@ import os
 import tempfile
 from pathlib import Path
 
-from ..llm.company_responses import EFFORTS, MODELS, uses_bridge
+from ..llm.company_responses import EFFORTS, MODELS, SessionSpeed, uses_bridge
 
 NAMES = dict(zip(MODELS, ("公司 GPT", "公司 DeepSeek")))
 LABELS = {"low": "快速", "medium": "适中", "high": "高", "max": "最高", "xhigh": "最高", "default": "服务端默认"}
+ALIASES = {"/low": "low", "/fast": "low", "/medium": "medium", "/high": "high",
+           "/max": "max", "/xhigh": "xhigh", "/default": "default"}
+
+
+def model_command(text: str) -> list[str]:
+    parts = text.lower().split()
+    if parts and parts[0] in (*ALIASES, "/think", "/effort", "/speed", "/deep", "/ultrafast"):
+        return parts
+    return []
+
+
+def _speed_command(parts, model, speed: SessionSpeed | None):
+    if model != MODELS[0] or speed is None:
+        return "服务档只适用于本机的公司 GPT 会话。"
+    if parts == ["/speed", "fast"]:
+        speed.priority = True
+        return "本连接后续 GPT 请求将指定 priority，可能增加用量。完成后发 /speed 查桥接回执。"
+    if parts == ["/speed", "default"]:
+        speed.priority = False
+        return "本连接后续 GPT 请求将不指定服务档。"
+    current = "priority" if speed.priority else "不指定"
+    lines = [f"下次 GPT 服务档请求：{current}。"]
+    for key, label in (("action", "动作"), ("review", "复核")):
+        receipt = speed.receipts.get(key)
+        if not receipt:
+            lines.append(f"最近{label}：未确认。")
+            continue
+        lines.append(f"最近{label}：{receipt.get('response_model', '未知模型')} · "
+                     f"服务档 {receipt.get('response_service_tier', '未确认')} "
+                     f"（请求：{receipt.get('requested_service_tier', '不指定')}）。")
+    lines.append("发送 /speed fast 请求优先档，/speed default 恢复默认。")
+    return " ".join(lines)
 
 
 class EffortSettings:
@@ -52,21 +84,25 @@ class EffortSettings:
                 tmp.unlink(missing_ok=True)
         self.values = updated
 
-    def command(self, text, cfg, save):
-        parts = text.strip().lower().split()
+    def command(self, text, cfg, save, speed):
+        parts = model_command(text)
         if not parts:
             return None
-        aliases = {"/low": "low", "/fast": "low", "/medium": "medium", "/high": "high",
-                   "/max": "max", "/xhigh": "xhigh", "/default": "default"}
-        if parts[0] not in (*aliases, "/think", "/effort"):
-            return None
+        if parts[0] == "/deep":
+            return "MiniSkydive 不切换本机全局模型分流。发送 /speed 可查看 GPT 动作和复核回执。"
+        if parts[0] == "/ultrafast":
+            return "当前 MiniSkydive 模型不提供 Ultrafast。发送 /speed 可查看 GPT 服务档。"
         model = cfg.model
         if not uses_bridge(cfg) or model not in self.values:
             return "请先在钥匙面板选择公司 GPT 或公司 DeepSeek。"
-        tips = "/fast 快速 · " + ("/medium 适中 · " if model == MODELS[0] else "") + "/high 高 · /max 最高 · /default 默认"
-        choice = aliases.get(parts[0])
+        if parts[0] == "/speed":
+            return _speed_command(parts, model, speed)
+        tips = "/fast 低推理 · " + ("/medium 适中 · " if model == MODELS[0] else "") + "/high 高 · /max 最高 · /default 默认"
+        if model == MODELS[0]:
+            tips += " · /speed 服务档"
+        choice = ALIASES.get(parts[0])
         if choice is None and len(parts) == 2:
-            choice = aliases.get("/" + parts[1])
+            choice = ALIASES.get("/" + parts[1])
         elif len(parts) != 1:
             choice = None
         if choice in ("max", "xhigh"):
@@ -79,4 +115,7 @@ class EffortSettings:
             save(model, choice)
         except OSError:
             return "推理设置未能保存，原设置仍然有效。"
-        return f"{NAMES[model]} · 已设为{LABELS[choice]}（{choice}），下次模型请求生效。"
+        reply = f"{NAMES[model]} · 已设为{LABELS[choice]}（{choice}），下次模型请求生效。"
+        if choice == "low":
+            reply += "只调整推理强度，不改变服务档。"
+        return reply

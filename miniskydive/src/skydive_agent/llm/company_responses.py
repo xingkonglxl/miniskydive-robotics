@@ -2,7 +2,9 @@
 
 import json
 import os
+import re
 import stat
+from dataclasses import dataclass, field
 from pathlib import Path
 
 BASE = "http://127.0.0.1:47181/v1"
@@ -11,6 +13,27 @@ EFFORTS = {
     MODELS[0]: ("low", "medium", "high", "xhigh", "default"),
     MODELS[1]: ("low", "high", "max", "default"),
 }
+
+
+@dataclass
+class SessionSpeed:
+    """Client-local service preference and separate completed action/review receipts."""
+
+    priority: bool = False
+    receipts: dict[str, dict[str, str]] = field(default_factory=dict)
+
+
+def _receipt(result, requested_tier):
+    # Keep completed routing metadata only; never substitute the requested model.
+    reasoning = result.get("reasoning")
+    fields = {
+        "response_model": result.get("model"),
+        "response_service_tier": result.get("service_tier"),
+        "response_effort": reasoning.get("effort") if isinstance(reasoning, dict) else None,
+        "requested_service_tier": requested_tier,
+    }
+    return {k: v for k, v in fields.items()
+            if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,95}", v)}
 
 
 def uses_bridge(cfg):
@@ -145,7 +168,7 @@ def output_budget(cfg, *, reflect: bool = False) -> int:
     return max(base, floor)
 
 
-async def stream(client, cfg, messages, usage, *, reflect=False, prompt_cache_key=None):
+async def stream(client, cfg, messages, usage, *, speed: SessionSpeed, reflect=False, prompt_cache_key=None):
     model = cfg.model
     if not uses_bridge(cfg) or model not in MODELS:
         raise ValueError("请选择公司 GPT 或公司 DeepSeek")
@@ -160,6 +183,8 @@ async def stream(client, cfg, messages, usage, *, reflect=False, prompt_cache_ke
         "store": False,
         "max_output_tokens": output_budget(cfg, reflect=reflect),
     }
+    if model == MODELS[0] and speed.priority:
+        payload["service_tier"] = "priority"
     if model == MODELS[0] and prompt_cache_key:
         payload["prompt_cache_key"] = prompt_cache_key
     if model == MODELS[0] and effort in ("low", "medium"):
@@ -168,6 +193,8 @@ async def stream(client, cfg, messages, usage, *, reflect=False, prompt_cache_ke
         payload["reasoning"] = {"effort": effort}
     if reflect:
         payload["text"] = {"format": {"type": "json_object"}}
+    phase = "review" if reflect else "action"
+    speed.receipts.pop(phase, None)
     seen = False
     async with client.stream(
         "POST", BASE + "/responses", json=payload,
@@ -194,6 +221,9 @@ async def stream(client, cfg, messages, usage, *, reflect=False, prompt_cache_ke
                 result = event.get("response") or {}
                 raw = result.get("usage") or {}
                 usage.update(raw)
+                receipt = _receipt(result, payload.get("service_tier"))
+                usage.update(receipt)
+                speed.receipts[phase] = receipt
                 usage["prompt_tokens"] = raw.get("input_tokens", 0)
                 if isinstance(raw.get("input_tokens_details"), dict):
                     usage["prompt_tokens_details"] = raw["input_tokens_details"]

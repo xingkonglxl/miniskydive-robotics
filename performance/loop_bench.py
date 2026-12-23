@@ -164,9 +164,8 @@ async def main() -> int:
 
     wire_counts = observe_sent_images(company_responses)
     bench.VIEWPORT.update(width=1280, height=828)
-    bench.TASK_INPUT = (
-        bench.GOAL
-        + "。你操作的是机器人仿真网页，左图全景、右图腕部。仅用画面下方的控件。"
+    instructions = (
+        "你操作的是机器人仿真网页，左图全景、右图腕部。仅用画面下方的控件。"
         "若为点按模式点击平移步长预设值，再点轴的加减号，可重复点同一按钮；"
         "若为拖拽模式在左下沿彩色轴线拖动。两种模式都可点击闭合、张开。"
         "每次看最新截图给出下一步。不能直接拖动物体或使用脚本，不要切换控制模式。"
@@ -204,7 +203,7 @@ async def main() -> int:
             str(out_dir),
         ]
     )
-    rc, result = await bench.run_case(bargs)
+    rc, result = await bench.run_case(bargs, instructions=instructions)
     timing = diagnostics_timing(out_dir / "diagnostics.log")
     summary = {
         "label": args.label,

@@ -79,6 +79,8 @@ class UnifiedDualModeLLM:
         # Keep GPT actions and verification on one cache route. Do not send
         # a caller-supplied session name or share the key across child clients.
         self._prompt_cache_key = uuid.uuid4().hex
+        # for_session shares cfg with the parent, so keep this opt-in on the client.
+        self.company_speed = company_responses.SessionSpeed()
         _ensure_loopback_no_proxy()
         self._owns_client = http_client is None
         self._client = http_client or httpx.AsyncClient(
@@ -246,7 +248,8 @@ class UnifiedDualModeLLM:
             self.last_ttft_ms = None
             t0 = time.perf_counter()
             chunks = company_responses.stream(
-                self._client, self.cfg, messages, self.last_usage, prompt_cache_key=self._prompt_cache_key
+                self._client, self.cfg, messages, self.last_usage, prompt_cache_key=self._prompt_cache_key,
+                speed=self.company_speed,
             )
             guard = self.cfg.model == company_responses.MODELS[0] and self.cfg.company_effort == "low"
             pending = ""
@@ -339,7 +342,7 @@ class UnifiedDualModeLLM:
             chunks = [
                 text async for text in company_responses.stream(
                     self._client, self.cfg, messages, self.last_usage, reflect=True,
-                    prompt_cache_key=self._prompt_cache_key,
+                    prompt_cache_key=self._prompt_cache_key, speed=self.company_speed,
                 )
             ]
             return LLMCallResult(content="".join(chunks).strip(), usage=self.last_usage,

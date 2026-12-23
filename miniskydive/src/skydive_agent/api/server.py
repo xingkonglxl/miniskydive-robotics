@@ -34,7 +34,7 @@ from ..config import AppConfig, LLMConfig, sanitize_ascii_field
 from ..context.history_store import HistoryStore
 from ..llm.realtime_bridge import resolve_realtime_provider
 from .console_ui import CONSOLE_HTML
-from .effort import EffortSettings
+from .effort import EffortSettings, model_command
 from .skydive_session import SkydiveAppSession
 
 _SAFE_SID_RE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -422,6 +422,8 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
         text = body.get("text")
         if not isinstance(text, str) or not text.strip():
             return JSONResponse({"error": "missing non-empty text"}, status_code=400)
+        if model_command(text):
+            return JSONResponse({"error": "请在本机应用会话中发送模型命令。"}, status_code=400)
         wait = bool(body.get("wait", True))
         if isinstance(body.get("image_base64"), str) and body["image_base64"]:
             target.update_frame(
@@ -501,7 +503,9 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
                     kind = payload.get("type")
                     if kind == "text":
                         text = str(payload.get("text", "")).strip()
-                        if text:
+                        if model_command(text):
+                            await ws.send_json({"type": "error", "data": {"message": "请在本机应用会话中发送模型命令。"}})
+                        elif text:
                             await target.submit_text(text, source="ws_text", wait=False)
                     elif kind == "frame":
                         raw = payload.get("image_base64")
@@ -527,11 +531,11 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
             target.unsubscribe(q)
 
     async def skydive_session_ws(ws: WebSocket) -> None:
-        def effort_command(text: str, cfg: LLMConfig) -> str | None:
+        def effort_command(text: str, runtime: SkyDiveRuntime) -> str | None:
             if not _local_effort_request(ws):
-                reply = effort_settings.command(text, cfg, lambda *_: None)
-                return "只允许本机访问推理强度设置" if reply is not None else None
-            return effort_settings.command(text, cfg, _save_effort)
+                return "只允许本机访问模型设置" if model_command(text) else None
+            speed = getattr(runtime.llm, "company_speed", None)
+            return effort_settings.command(text, runtime.cfg.llm, _save_effort, speed)
 
         session = SkydiveAppSession(ws, rt, effort_command=effort_command)
         sessions.register_app_session(session)

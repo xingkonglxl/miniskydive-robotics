@@ -39,7 +39,6 @@ from ..actions.executor import (
 from ..actions.parser import match_instant_clear, match_instant_partial_prep
 from ..agent.prompts import system_prompt
 from ..agent.runtime import SkyDiveRuntime, _OVERLAY_VERBS
-from ..config import LLMConfig
 from ..context.history_store import HistoryStore
 from ..llm.realtime_bridge import RealtimeSessionBridge, resolve_realtime_provider
 from ..types import ActionCommand, ActionResult, EngineEvent, ScreenFrame
@@ -550,7 +549,7 @@ class SkydiveAppSession:
         ws: WebSocket,
         base_runtime: SkyDiveRuntime,
         *,
-        effort_command: Callable[[str, LLMConfig], str | None] | None = None,
+        effort_command: Callable[[str, SkyDiveRuntime], str | None] | None = None,
     ) -> None:
         self.ws = ws
         self.base_runtime = base_runtime
@@ -1322,7 +1321,7 @@ class SkydiveAppSession:
         if etype == "input.text.append":
             text = str(d.get("text") or "").strip()
             if text.startswith("/") and self._effort_command is not None:
-                effort_reply = self._effort_command(text, self.runtime.cfg.llm)
+                effort_reply = self._effort_command(text, self.runtime)
                 if effort_reply is not None:
                     await self.emit("say", text=effort_reply)
                     return

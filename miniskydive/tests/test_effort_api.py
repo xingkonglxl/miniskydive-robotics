@@ -290,6 +290,95 @@ def test_company_bridge_payloads_use_saved_effort(tmp_path, monkeypatch):
         assert client.get("/v1/effort").json()["models"][1]["effort"] == "default"
 
 
+def test_speed_is_session_local_and_reports_completed_route(tmp_path, monkeypatch):
+    _, rt = _runtime(tmp_path)
+    app = create_app(runtime=rt)
+    seen = []
+    missing_completion = False
+    monkeypatch.setattr(company_responses, "_authorization", lambda: "Bearer test-only")
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        if missing_completion:
+            return httpx.Response(200, text=(
+                'data: {"type":"response.output_text.delta","delta":"ok"}\n\n'
+                'data: [DONE]\n\n'
+            ))
+        completed = {"model": DEEPSEEK, "service_tier": "bad tier", "reasoning": {"effort": "low"}}
+        if seen[-1]["model"] == GPT and "text" not in seen[-1]:
+            completed = {"model": GPT, "reasoning": {"effort": "high"}, "service_tier": "default"}
+        return httpx.Response(200, text=(
+            'data: {"type":"response.created","response":{"service_tier":"priority"}}\n\n'
+            'data: {"type":"response.output_text.delta","delta":"ok"}\n\n'
+            'data: ' + json.dumps({"type": "response.completed", "response": completed}) + '\n\n'
+        ))
+
+    async def request_pair(llm):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            monkeypatch.setattr(llm, "_client", http)
+            messages = [{"role": "user", "content": "test"}]
+            assert [s async for s in llm.stream_fast_action(messages)] == ["ok"]
+            if missing_completion:
+                return
+            assert llm.last_usage["response_effort"] == llm.cfg.company_effort
+            return (await llm.reflect_low_thinking(messages)).usage
+
+    with TestClient(app) as client, client.websocket_connect("/v1/session") as ws:
+        ws.send_json({"type": "session.create", "data": {"mode": "dry-run", "live": False}})
+        assert ws.receive_json()["type"] == "session.created"
+        assert ws.receive_json()["type"] == "computer.label.updated"
+        session = next(iter(app.state.sessions._app_sessions.values()))
+
+        def ask(text):
+            ws.send_json({"type": "input.text.append", "data": {"text": text}})
+            event = ws.receive_json()
+            assert event["type"] == "say"
+            return event["data"]["text"]
+
+        assert "不改变服务档" in ask("/fast")
+        ask("/high")
+        saved = Path(rt.cfg.llm.company_preferences_file).read_bytes()
+        assert "priority" in ask("/speed fast")
+        assert "未确认" in ask("/speed")
+        assert "Ultrafast" in ask("/ultrafast")
+        assert "分流" in ask("/deep on")
+        assert "分流" in ask("/deep off")
+        assert session.runtime._tasks_processed == 0
+        usage = asyncio.run(request_pair(session.runtime.llm))
+        assert usage["requested_service_tier"] == "priority"
+        assert usage["response_model"] == DEEPSEEK and "response_service_tier" not in usage
+        assert all(p["service_tier"] == "priority" and p["reasoning"]["effort"] == "high" for p in seen)
+        status = ask("/speed")
+        assert "动作：gpt-6.3-astra · 服务档 default" in status
+        assert "复核：deepseek-v4-flash · 服务档 未确认" in status
+        seen.clear()
+        asyncio.run(request_pair(app.state.sessions.get("sibling").llm))
+        client.post("/v1/config", json={"llm": {"model": DEEPSEEK}})
+        assert "只适用" in ask("/speed fast")
+        other = asyncio.run(request_pair(session.runtime.llm))
+        assert other["response_model"] == DEEPSEEK and "response_service_tier" not in other
+        client.post("/v1/config", json={"llm": {"model": GPT}})
+        assert "不指定" in ask("/speed default")
+        asyncio.run(request_pair(session.runtime.llm))
+        missing_completion = True
+        asyncio.run(request_pair(session.runtime.llm))
+        status = ask("/speed")
+        assert "动作：未确认" in status and "复核：deepseek-v4-flash" in status
+        assert all("service_tier" not in p for p in seen)
+        assert Path(rt.cfg.llm.company_preferences_file).read_bytes() == saved
+
+
+def test_non_app_inputs_cannot_execute_model_commands(tmp_path):
+    _, rt = _runtime(tmp_path)
+    with TestClient(create_app(runtime=rt)) as client:
+        _assert_chinese_error(client.post("/v1/input/text", json={"text": "/deep on"}))
+        with client.websocket_connect("/v1/stream") as ws:
+            assert ws.receive_json()["type"] == "hello"
+            ws.send_json({"type": "text", "text": "/ultrafast"})
+            assert ws.receive_json()["type"] == "error"
+        assert rt._tasks_processed == 0
+
+
 def test_image_limit_keeps_last_burst_and_does_not_discard_memory():
     def images(*ids):
         return {"role":"user", "content":[

@@ -84,7 +84,8 @@ Playwright 使用本机安装的 Chrome（`channel="chrome"`），无需另外�
 `--control numeric`，且不能叠加单臂精简布局、批量或坐标提示选项。
 
 - `--scene`：选择上述 10 个场景之一。
-- `--sim-prompt`：使用简短的仿真专用系统提示，减少桌面场景指令干扰。
+- `--sim-prompt`：把内置操作说明放入仿真系统提示，避免每轮在目标里重复整段说明。
+  任务本身保持用户输入，复盘时分别查看 `case.json` 中的 `model_input` 和 `sim_instructions`。
 - `--compact-ui`：单臂数值模式使用更大相机和精简控件，进入 `?control=numeric#sim`
   后切换至 `#focus`；点击夹爪后数值框自动重新聚焦。
 - `--batch-xyz`：提示模型把同一阶段可安全连续执行的相邻增量合并到一轮；仍须在

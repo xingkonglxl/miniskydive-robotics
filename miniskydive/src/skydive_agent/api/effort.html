@@ -103,13 +103,20 @@ code{border-radius:6px;background:white;border:1px solid var(--edge);box-shadow:
 <section>
   <div class="row"><h2>浮窗快捷指令</h2><p>在浮窗中发送指令，仅影响当前模型。</p></div>
   <ul>
-    <li><code>/fast</code>快速</li>
+    <li><code>/fast</code>低推理</li>
     <li><code>/medium</code>中（仅 GPT）</li>
     <li><code>/high</code>高</li>
     <li><code>/max</code>最高</li>
     <li><code>/default</code>默认</li>
     <li><code>/think</code>查看当前档位</li>
+    <li><code>/speed fast</code>请求优先档</li>
+    <li><code>/speed default</code>恢复默认</li>
+    <li><code>/speed</code>查看动作与复核回执</li>
   </ul>
+  <aside>
+    <p>服务档仅影响当前连接的 GPT。优先档可能增加用量，重新连接后恢复默认。</p>
+    <p>任务结束后发送 <code>/speed</code>。回执显示 priority 才确认该次请求使用了优先档。</p>
+  </aside>
 </section>
 </main>
 <template id="card">

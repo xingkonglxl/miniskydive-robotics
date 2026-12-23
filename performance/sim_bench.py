@@ -46,9 +46,7 @@ from skydive_agent.types import ActionCommand, ActionResult, ScreenFrame  # noqa
 
 URL = "https://619lyz.github.io/skydive-in-robotics/#sim"
 GOAL = "将桌面中央的黑碗放到白盘上"
-TASK_INPUT = f"""{GOAL}
-
-运行环境：当前是运行在独立无头 Chrome 中的机器人模拟网页，屏幕截图只包含这个模拟器。
+SIM_INSTRUCTIONS = """运行环境：当前是运行在独立无头 Chrome 中的机器人模拟网页，屏幕截图只包含这个模拟器。
 请通过页面上可见的机器人控制按钮或拖拽控件完成任务；只使用 move、click、drag、wait、noop、done。
 不要尝试打开应用、浏览器地址、终端、剪贴板、输入文字、快捷键或 shell。完成后如实说明。"""
 MODELS = set(company_responses.MODELS)
@@ -865,7 +863,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
-async def run_case(args: argparse.Namespace, *, llm=None) -> tuple[int, dict[str, Any]]:
+async def run_case(
+    args: argparse.Namespace, *, llm=None, goal=GOAL, instructions=SIM_INSTRUCTIONS
+) -> tuple[int, dict[str, Any]]:
+    task = goal if args.sim_prompt else f"{goal}\n\n{instructions}"
     out_dir: Path = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "runtime").mkdir(exist_ok=False)
@@ -890,8 +891,9 @@ async def run_case(args: argparse.Namespace, *, llm=None) -> tuple[int, dict[str
         "model": None if args.dry_run else args.model,
         "effort": None if args.dry_run else args.effort,
         "control": args.control,
-        "goal": GOAL,
-        "model_input": TASK_INPUT,
+        "goal": goal,
+        "model_input": task,
+        "sim_instructions": instructions if args.sim_prompt else None,
         "acceptance": {"mode": "manual_review_required", "success": None},
     }
     exit_code = 0
@@ -932,6 +934,7 @@ async def run_case(args: argparse.Namespace, *, llm=None) -> tuple[int, dict[str
                 "task_completed、should_continue 为布尔值，next_action_plan 为字符串。"
                 "按最新画面与动作前后变化核对目标，已完成时 next_action_plan 留空；"
                 "若仍未完成，只写一步纠偏建议。不可为验证而撤销已成功的抓放。"
+                f"\n固定界面说明与操作限制：{instructions}"
             )
             runtime.fast_output = "仅输出本轮可安全连续执行的界面命令，每条独占一行。"
         runtime.on_event(recorder)
@@ -950,12 +953,12 @@ async def run_case(args: argparse.Namespace, *, llm=None) -> tuple[int, dict[str
             if probe.ok or "blocked_by_web_sim_policy" not in (probe.error or ""):
                 raise RuntimeError("安全探针失败：open_app 未被拒绝")
 
-        log.write("task_submit", task_input=TASK_INPUT)
+        log.write("task_submit", task_input=task)
         t0 = time.perf_counter()
         timed_out = False
         try:
             run_result = await asyncio.wait_for(
-                runtime.submit_text(TASK_INPUT), timeout=args.max_seconds
+                runtime.submit_text(task), timeout=args.max_seconds
             )
         except TimeoutError:
             timed_out = True
