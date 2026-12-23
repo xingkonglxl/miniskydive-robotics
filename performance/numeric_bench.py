@@ -241,7 +241,12 @@ class _QuietStaticHandler(SimpleHTTPRequestHandler):
 
 
 def make_worker_class(
-    bench: Any, web_root: Path, *, scene: str = "spatial03", compact_ui: bool = False
+    bench: Any,
+    web_root: Path,
+    *,
+    scene: str = "spatial03",
+    compact_ui: bool = False,
+    focus_ui: bool = True,
 ) -> type[Any]:
     """Build a BrowserWorker subclass bound to one local web-app root."""
 
@@ -359,12 +364,13 @@ def make_worker_class(
             elif page.locator("#buttonMode").get_attribute("aria-pressed") != "true":
                 page.locator("#buttonMode").click(timeout=5000)
 
-            page.locator("#focusMode").click(timeout=5000)
-            page.wait_for_function(
-                "() => document.body.classList.contains('focus-mode') && "
-                "location.hash === '#focus'",
-                timeout=10000,
-            )
+            if focus_ui:
+                page.locator("#focusMode").click(timeout=5000)
+                page.wait_for_function(
+                    "() => document.body.classList.contains('focus-mode') && "
+                    "location.hash === '#focus'",
+                    timeout=10000,
+                )
             self._wait_stable(page, 4500)
 
             state = page.evaluate("window.skydive.getState()")
@@ -386,8 +392,8 @@ def make_worker_class(
                 raise RuntimeError("按钮模式意外进入了 axis-mode")
             if self.control == "numeric" and not numeric_visible:
                 raise RuntimeError("数值模式未显示 #tcpVector 输入框")
-            if not focus_mode:
-                raise RuntimeError("简约模式未激活")
+            if focus_mode != focus_ui:
+                raise RuntimeError("界面焦点模式与请求不一致")
 
             self._setup_info = {
                 "url": page.url,

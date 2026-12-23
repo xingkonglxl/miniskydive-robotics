@@ -22,13 +22,16 @@ from claude_sim_mcp import (
     ALL_SCENES,
     DIRECTIONS,
     MAX_BATCHES,
+    MAX_RECALLS,
     MAX_TRIAL_MS,
     Act,
     Observe,
+    Recall,
     Reset,
     Simulator,
     server_config,
 )
+from frame_archive import FrameArchive
 from launch_claude_sim import (
     REQUESTED_MODEL,
     session_log_path,
@@ -39,6 +42,7 @@ from numeric_bench import DUAL_SCENES, SCENES
 from sim_bench import BlockedAction
 
 CAPTURED = []
+RECALLED = []
 VIEW_SIZE = {"metric": (1160, 680), "raw": (1280, 828), "compact": (870, 510)}
 BAD_STEPS = (
     [[True, 0, 0]],
@@ -54,26 +58,35 @@ async def capture(
 ):
     res = await client.call_tool(name, args)
     assert bool(res.is_error) == stopped, res.content[0].text
-    text, image = res.content
+    text, *images = res.content
     info = json.loads(text.text)
     assert bool(info["error"]) == stopped
     assert info["capture_ms"] <= info["tool_ms"]
     expected_view = expected_view or ("raw" if "arms" in info else "metric")
     assert info["view"] == expected_view
     assert info["directions"] == DIRECTIONS["dual" if "arms" in info else expected_view]
-    assert image.mime_type == "image/jpeg"
-    raw_image = base64.b64decode(image.data, validate=True)
-    with Image.open(io.BytesIO(raw_image)) as frame:
-        assert frame.format == "JPEG"
-        assert frame.size == VIEW_SIZE[expected_view]
-        frame.verify()
+    image_order = info.get("image_order", [info["frame"]])
+    assert image_order[-1] == info["frame"] and len(images) == len(image_order)
+    captured = {item["receipt"]["frame"]: item["image"] for item in CAPTURED}
+    decoded = []
+    for image, frame_id in zip(images, image_order):
+        assert image.mime_type == "image/jpeg"
+        raw_image = base64.b64decode(image.data, validate=True)
+        with Image.open(io.BytesIO(raw_image)) as frame:
+            assert frame.format == "JPEG"
+            assert frame.size == VIEW_SIZE[expected_view]
+            frame.verify()
+        if frame_id in captured:
+            assert raw_image == captured[frame_id]
+        decoded.append(raw_image)
     if record:
         CAPTURED.append(
             {
                 "tool": name,
                 "arguments": args,
                 "receipt": info,
-                "image": raw_image,
+                "image": decoded[-1],
+                "received_images": len(decoded),
             }
         )
     return info
@@ -87,6 +100,188 @@ async def rejected(client, frame, steps, **extra):
 async def reject_bad_batches(client, frame, **extra):
     for bad in BAD_STEPS:
         await rejected(client, frame, [[3, 0, 0], *bad], **extra)
+
+
+def must_reject_value_error(operation):
+    try:
+        operation()
+    except ValueError:
+        return
+    raise AssertionError("invalid archive operation was accepted")
+
+
+def check_frame_archive():
+    for limits, ids in (
+        ({"max_frames": 3}, ("f1", "f2", "f3", "f4")),
+        ({"max_frames": 4, "max_bytes": 6}, ("a", "b", "c", "d")),
+    ):
+        archive = FrameArchive(**limits)
+        records = [
+            archive.add(frame, bytes([index, index]), tool="act")
+            for index, frame in enumerate(ids, 1)
+        ]
+        assert [record.sequence for record in records] == [1, 2, 3, 4]
+        assert archive.resolve([ids[2], ids[1]]) == [
+            records[1],
+            records[2],
+        ]
+        assert archive.current == records[3] and len(archive) == 3
+        must_reject_value_error(lambda: archive.resolve([ids[0]]))
+
+    archive = FrameArchive(max_frames=2)
+    archive.add("f1", b"aa", tool="reset")
+    second = archive.add("f2", b"bb", tool="act")
+    current = archive.add("f3", b"cc", tool="act")
+    assert archive.resolve(["f2"]) == [second]
+    assert len(archive) == 2 and archive.current == current
+    must_reject_value_error(lambda: archive.resolve(["f1"]))
+    must_reject_value_error(lambda: archive.add(current.frame, b"x", tool="act"))
+    must_reject_value_error(lambda: archive.resolve([]))
+    must_reject_value_error(lambda: archive.resolve([current.frame, current.frame]))
+    must_reject_value_error(lambda: archive.resolve([current.frame]))
+    must_reject_value_error(lambda: archive.resolve(["missing"]))
+    must_reject_value_error(lambda: archive.resolve(["f2", "f1", current.frame]))
+    budget = FrameArchive(max_frames=2, max_bytes=5)
+    must_reject_value_error(lambda: budget.add("large", b"123456", tool="act"))
+    archive.reset()
+    assert len(archive) == 0 and archive.current is None
+    must_reject_value_error(lambda: archive.resolve(["f2"]))
+    for bad in ({"max_frames": 1}, {"max_bytes": 0}):
+        try:
+            FrameArchive(**bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"invalid archive limit accepted: {bad}")
+    print("PASS frame archive count/byte bounds, ordering and reset isolation")
+
+
+def check_recall_limit():
+    sim = Simulator(Path("."))
+    sim.worker = SimpleNamespace()
+    sim.scene = "spatial03"
+    sim.archive.add("earlier", b"jpeg", tool="reset")
+    sim.archive.add("current", b"jpeg", tool="act")
+    for count in range(1, MAX_RECALLS + 1):
+        response = sim.call(
+            "recall", Recall(frames=["earlier"], reason="failure_review")
+        )
+        assert not response["isError"] and len(response["content"]) == 3
+        assert json.loads(response["content"][0]["text"])["recalls"] == count
+        assert sim.archive.current.frame == "current" and sim.batches == 0
+    rejected_recall = sim.call("recall", Recall(frames=["earlier"], reason="occlusion"))
+    assert rejected_recall["isError"] and len(rejected_recall["content"]) == 1
+    print(f"PASS recall is read-only and capped at {MAX_RECALLS} calls")
+
+
+def check_auto_review():
+    class Worker:
+        def __init__(self):
+            self.calls = 0
+
+        def close(self):
+            pass
+
+        def _call(self, operation):
+            self.calls += 1
+            return f"after-{self.calls}".encode(), 2, "动作失败"
+
+    def make_sim(*, auto_review=True, records=(), recalls=0):
+        sim = Simulator(Path("."), limit_trial=True, auto_review=auto_review)
+        sim.worker = Worker()
+        sim.scene = "spatial03"
+        sim.last = {None: ([0.0, 0.0, 100.0], 80.0)}
+        sim.first_frame = time.perf_counter()
+        for frame, image in records:
+            sim.archive.add(frame, image, tool="reset")
+        sim.recalls = recalls
+        return sim
+
+    def call(sim, frame):
+        response = sim.call("act", Act(frame=frame, steps=[[1, 0, 0]]))
+        if response["isError"] and len(response["content"]) == 1:
+            return response, {}, []
+        info = json.loads(response["content"][0]["text"])
+        images = [
+            base64.b64decode(block["data"], validate=True)
+            for block in response["content"][1:]
+        ]
+        return response, info, images
+
+    sim = make_sim(records=(("before", b"before-image"),))
+    response, info, images = call(sim, "before")
+    assert response["isError"] and info["batches"] == 1 and sim.batches == 1
+    assert info["image_order"] == ["before", info["frame"]]
+    assert info["auto_review"] == {
+        "reason": "failure_review",
+        "recalled": [
+            {"frame": "before", "sequence": 1, "tool": "reset", "error": None}
+        ],
+        "current": {
+            "frame": info["frame"],
+            "sequence": 2,
+            "tool": "act",
+            "error": "动作失败",
+        },
+        "image_order": ["before", info["frame"]],
+        "recalls": 1,
+    }
+    assert images == [b"before-image", b"after-1"]
+    assert sim.recalls == 1
+
+    first_frame = info["frame"]
+    response, info, images = call(sim, first_frame)
+    assert response["isError"] and sim.batches == 2 and sim.recalls == 2
+    assert info["image_order"] == [first_frame, info["frame"]]
+    assert images == [b"after-1", b"after-2"]
+
+    sim = make_sim(auto_review=False, records=(("before", b"before-image"),))
+    response, info, images = call(sim, "before")
+    assert response["isError"] and len(images) == 1 and images == [b"after-1"]
+    assert "auto_review" not in info and "image_order" not in info
+    assert sim.recalls == 0 and sim.batches == 1
+
+    sim = make_sim(records=())
+    response, _, images = call(sim, "unarchived")
+    assert response["isError"] and not images and sim.recalls == 0
+
+    sim = make_sim(
+        records=(("before", b"before-image"),),
+        recalls=MAX_RECALLS,
+    )
+    _, info, images = call(sim, "before")
+    assert len(images) == 1 and "auto_review" not in info
+    assert sim.recalls == MAX_RECALLS and sim.batches == 1
+    print("PASS auto-review ordering, cap, disable switch and batch accounting")
+
+
+async def recall_frames(client, frames, *, current, reason, expected):
+    res = await client.call_tool("recall", {"frames": frames, "reason": reason})
+    assert not res.is_error, res.content[0].text
+    info = json.loads(res.content[0].text)
+    assert (
+        info["frame"] == current["frame"] and info["frame_seq"] == current["frame_seq"]
+    )
+    assert info["reason"] == reason
+    assert info["image_order"] == expected
+    assert len(res.content) == len(expected) + 1
+    captured = {item["receipt"]["frame"]: item["image"] for item in CAPTURED}
+    for content, frame in zip(res.content[1:], expected):
+        assert content.type == "image" and content.mime_type == "image/jpeg"
+        raw = base64.b64decode(content.data, validate=True)
+        assert raw == captured[frame]
+    RECALLED.append(
+        {
+            "arguments": {"frames": frames, "reason": reason},
+            "receipt": info,
+        }
+    )
+    return info
+
+
+async def recall_rejected(client, frames, *, reason):
+    res = await client.call_tool("recall", {"frames": frames, "reason": reason})
+    assert res.is_error and len(res.content) == 1, res.content
 
 
 def arm_pose(info, side):
@@ -103,6 +298,7 @@ def assert_displacement(before, after, side, target, tolerance=0.5):
 
 
 async def check_single_arm(client):
+    stale_after_reset = None
     for scene, goal in SCENES.items():
         initial = await capture(client, "reset", scene=scene)
         assert initial["scene"] == scene and initial["goal"] == goal
@@ -114,10 +310,12 @@ async def check_single_arm(client):
         returned = await capture(
             client, "act", frame=moved["frame"], steps=[[-3, 0, 0]]
         )
+        stale_after_reset = returned["frame"]
         assert math.dist(initial["xyz_mm"], returned["xyz_mm"]) < 0.1
         print("PASS single", scene, "reset, frame freshness and reversible movement")
 
     initial = await capture(client, "reset", scene="spatial03")
+    await recall_rejected(client, [stale_after_reset], reason="failure_review")
     await rejected(client, initial["frame"], [[3, 0, 0]], arm="left")
     await reject_bad_batches(client, initial["frame"])
     await rejected(client, initial["frame"], [[3, 0, 0]], arm="middle")
@@ -133,6 +331,9 @@ async def check_single_arm(client):
         stopped=True,
     )
     assert blocked["gripper_mm"] == 80 and blocked["xyz_mm"] == now["xyz_mm"]
+    assert blocked["image_order"] == [now["frame"], blocked["frame"]]
+    assert blocked["auto_review"]["image_order"] == blocked["image_order"]
+    assert blocked["auto_review"]["recalls"] == 1
     empty = await capture(
         client,
         "act",
@@ -141,8 +342,32 @@ async def check_single_arm(client):
         stopped=True,
     )
     assert empty["xyz_mm"] == now["xyz_mm"] and empty["gripper_mm"] < 0.5
+    assert empty["image_order"] == [blocked["frame"], empty["frame"]]
+    assert empty["auto_review"]["recalls"] == 2
+    failed_recall = await recall_frames(
+        client,
+        [blocked["frame"], now["frame"]],
+        current=empty,
+        reason="failure_review",
+        expected=[now["frame"], blocked["frame"], empty["frame"]],
+    )
+    assert failed_recall["recalls"] == 3
+    assert [item["tool"] for item in failed_recall["recalled"]] == ["observe", "act"]
+    assert failed_recall["recalled"][1]["error"]
+    assert "空抓" in failed_recall["current"]["error"]
+    for stale in (blocked, now, initial):
+        await rejected(client, stale["frame"], ["open"])
+    for bad_frames in (
+        [],
+        [now["frame"], now["frame"]],
+        [empty["frame"]],
+        ["0000000000000000"],
+        [initial["frame"], now["frame"], blocked["frame"]],
+    ):
+        await recall_rejected(client, bad_frames, reason="occlusion")
+    await recall_rejected(client, [initial["frame"]], reason="invalid")
     opened = await capture(client, "act", frame=empty["frame"], steps=["open"])
-    assert opened["gripper_mm"] == 80
+    assert opened["gripper_mm"] == 80 and "auto_review" not in opened
 
     def check_markers(info, top_y):
         with Image.open(io.BytesIO(CAPTURED[-1]["image"])) as image:
@@ -177,6 +402,9 @@ async def check_single_arm(client):
     check_markers(moved, 340)
     print("PASS metric TCP projection, height and grid spacing")
     print("PASS single batch validation, blocked motion, empty grasp and recovery")
+    print(
+        "PASS MCP recall ordering, byte identity, stale-frame rejection and reset isolation"
+    )
 
 
 async def check_alternate_view(view):
@@ -229,6 +457,18 @@ async def check_dual_arm(client):
         )
         assert_displacement(left, right, "right", [0, 3, 0])
         assert_displacement(left, right, "left", [0, 0, 0], tolerance=0.1)
+        if scene == "lift_pot":
+            recall = await recall_frames(
+                client,
+                [left["frame"], initial["frame"]],
+                current=right,
+                reason="multiple_objects",
+                expected=[initial["frame"], left["frame"], right["frame"]],
+            )
+            assert recall["view"] == "raw"
+            assert [item["tool"] for item in recall["recalled"]] == ["reset", "act"]
+            for stale in (initial, left):
+                await rejected(client, stale["frame"], [[0, 0, 5]], arm="both")
 
         both = await capture(
             client,
@@ -269,6 +509,8 @@ async def check_dual_arm(client):
         start_xyz, start_gap = arm_pose(initial, side)
         end_xyz, end_gap = arm_pose(blocked, side)
         assert end_xyz == start_xyz and end_gap == start_gap
+    assert blocked["image_order"] == [initial["frame"], blocked["frame"]]
+    assert blocked["auto_review"]["recalls"] == 1
 
     # Recover in the same synchronous mode while the rejection alert would
     # otherwise still be visible; the visible world button clears it first.
@@ -291,10 +533,12 @@ async def check_dual_arm(client):
     assert arm_pose(empty, "left")[1] < 0.5
     assert arm_pose(empty, "right")[1] == 80
     assert arm_pose(empty, "left")[0] == arm_pose(blocked, "left")[0]
+    assert empty["image_order"] == [opened_both["frame"], empty["frame"]]
+    assert empty["auto_review"]["recalls"] == 2
     opened = await capture(
         client, "act", frame=empty["frame"], steps=["open"], arm="left"
     )
-    assert arm_pose(opened, "left")[1] == 80
+    assert arm_pose(opened, "left")[1] == 80 and "auto_review" not in opened
     print("PASS dual batch validation, atomic rejection, empty grasp and recovery")
 
     # Verify the visible synchronous controls actually close on both pot handles
@@ -343,6 +587,7 @@ async def check_dual_arm(client):
     print("PASS dual synchronous pot grasp, lift and release")
 
     restored = await capture(client, "reset", scene="spatial03")
+    await recall_rejected(client, [released["frame"]], reason="failure_review")
     assert restored["view"] == "metric"
     print("PASS dual-to-single switch restores the requested metric view")
 
@@ -389,14 +634,17 @@ def check_launcher_views():
         assert args[args.index("--view") + 1] == view
         assert "--limit-trial" in args
         assert ("一格50mm" in payload["prompt"]) == uses_grid
+        assert "mcp__single_arm__recall" in argv
+        assert "recall" in payload["prompt"] and "reason" in payload["prompt"]
 
-    for flag in ("--fast", "--standard"):
-        payload, _ = printed("spatial03", "compact", "--model", "claude-opus-5-5", flag)
-        argv = payload["claude_argv"]
-        assert argv[argv.index("--model") + 1] == "claude-opus-5-5"
-        assert json.loads(argv[argv.index("--settings") + 1]) == {
-            "fastMode": flag == "--fast"
-        }
+    for model in ("claude-opus-5-5", "claude-sonnet-5-6"):
+        for flag in ("--fast", "--standard"):
+            payload, _ = printed("spatial03", "compact", "--model", model, flag)
+            argv = payload["claude_argv"]
+            assert argv[argv.index("--model") + 1] == model
+            assert json.loads(argv[argv.index("--settings") + 1]) == {
+                "fastMode": flag == "--fast"
+            }
 
     with TemporaryDirectory(prefix="claude-session-meta-") as tmp:
         projects = Path(tmp) / "projects"
@@ -420,6 +668,14 @@ def check_launcher_views():
             {"type": "user", "message": {"content": "private"}},
             dict(reply, message={"model": "<synthetic>"}, effort="high"),
             dict(reply, isSidechain=True, message={"model": "unrelated"}),
+            dict(
+                reply,
+                isApiErrorMessage=True,
+                message={
+                    "model": "claude-sonnet-5-6",
+                    "usage": {"speed": "fast"},
+                },
+            ),
             reply,
             reply,
             dict(reply, message={"model": other}),
@@ -493,7 +749,7 @@ def check_cli_recording():
         process.stdin.write(json.dumps(tools_list) + "\n")
         process.stdin.flush()
         listed = json.loads(process.stdout.readline())
-        assert listed["id"] == 2 and len(listed["result"]["tools"]) == 3
+        assert listed["id"] == 2 and len(listed["result"]["tools"]) == 4
         deadline = time.monotonic() + 2
         while not ready_file.exists() and time.monotonic() < deadline:
             time.sleep(0.01)
@@ -756,8 +1012,7 @@ def check_trial_limit():
         sim.scene = "spatial03"
         sim.last = {None: ([0.0, 0.0, 100.0], 80.0)}
         sim.first_frame = perf_counter()
-        sim.frame = "start"
-        sim.run = lambda page, steps, arm: (b"jpeg", 0, None)
+        sim.archive.add("start", b"jpeg", tool="reset")
         return sim
 
     def response_info(response):
@@ -765,10 +1020,10 @@ def check_trial_limit():
 
     sim = make_simulator()
     for batch in range(1, MAX_BATCHES + 1):
-        info = response_info(sim.call("act", Act(frame=sim.frame, steps=[[1, 0, 0]])))
+        frame = sim.archive.current.frame
+        info = response_info(sim.call("act", Act(frame=frame, steps=[[1, 0, 0]])))
         assert info["batches"] == batch and not info["error"]
-        sim.frame = info["frame"]
-    rejected = sim.call("act", Act(frame=sim.frame, steps=[[1, 0, 0]]))
+    rejected = sim.call("act", Act(frame=sim.archive.current.frame, steps=[[1, 0, 0]]))
     assert rejected["isError"]
     assert sim.batches == MAX_BATCHES
     assert "15 批" in rejected["content"][0]["text"]
@@ -776,10 +1031,11 @@ def check_trial_limit():
     assert sim.batches == MAX_BATCHES
 
     def reset(scene):
+        sim.archive.reset()
         sim.scene = scene
         sim.dual = False
         sim.last = {None: ([0.0, 0.0, 100.0], 80.0)}
-        sim.frame = None
+        sim.archive.add("start", b"jpeg", tool="reset")
         sim.worker = Worker()
 
     sim.reset = reset
@@ -791,7 +1047,7 @@ def check_trial_limit():
 
     sim = make_simulator()
     sim.first_frame -= MAX_TRIAL_MS / 1000 + 0.01
-    rejected = sim.call("act", Act(frame=sim.frame, steps=[[1, 0, 0]]))
+    rejected = sim.call("act", Act(frame=sim.archive.current.frame, steps=[[1, 0, 0]]))
     assert rejected["isError"] and "elapsed_ms" in rejected["content"][0]["text"]
     assert sim.batches == 0
     print("PASS trial limits: 15 batches, timeout, observe and reset")
@@ -799,16 +1055,19 @@ def check_trial_limit():
 
 def check_recording(directory):
     assert directory.is_dir()
+    assert RECALLED
     actions_path = directory / "actions.jsonl"
     entries = [
         json.loads(line)
         for line in actions_path.read_text(encoding="utf-8").splitlines()
     ]
     assert entries and len(entries) == len(CAPTURED)
-    assert {path.name for path in directory.iterdir()} == {
+    expected_files = {
         "actions.jsonl",
+        "recalls.jsonl",
         *(entry["image"] for entry in entries),
     }
+    assert {path.name for path in directory.iterdir()} == expected_files
     for sequence, (entry, captured) in enumerate(zip(entries, CAPTURED), 1):
         assert entry["sequence"] == sequence
         assert entry["tool"] == captured["tool"]
@@ -819,14 +1078,36 @@ def check_recording(directory):
         assert entry["image"].startswith(f"{sequence:06d}-{entry['tool']}")
         assert entry["image"].endswith(".jpg")
         assert (directory / entry["image"]).read_bytes() == captured["image"]
+        assert captured["received_images"] == len(
+            entry["receipt"].get("image_order", [entry["receipt"]["frame"]])
+        )
+    recalls = [
+        json.loads(line)
+        for line in (directory / "recalls.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert len(recalls) == len(RECALLED)
+    for sequence, (entry, captured) in enumerate(zip(recalls, RECALLED), 1):
+        assert entry["sequence"] == sequence
+        assert entry["arguments"] == captured["arguments"]
+        assert entry["receipt"] == captured["receipt"]
+        assert datetime.fromisoformat(entry["recorded_at"]).tzinfo is not None
     assert any(entry["is_error"] for entry in entries)
-    print("PASS recording contains only accepted actions, receipts and exact JPEGs")
+    auto_reviews = [entry for entry in entries if "auto_review" in entry["receipt"]]
+    assert auto_reviews
+    assert all(
+        entry["receipt"]["auto_review"]["image_order"]
+        == entry["receipt"]["image_order"]
+        for entry in auto_reviews
+    )
+    print("PASS recording contains accepted actions, recalls, receipts and exact JPEGs")
 
 
 async def check(client):
     await client.initialize()
     tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-    assert set(tools) == {"reset", "observe", "act"}
+    assert set(tools) == {"reset", "observe", "act", "recall"}
     scene_schema = tools["reset"].input_schema["properties"]["scene"]
     assert set(scene_schema["enum"]) == set(ALL_SCENES)
     assert set(tools["act"].input_schema["properties"]["arm"]["anyOf"][0]["enum"]) == {
@@ -835,6 +1116,7 @@ async def check(client):
         "both",
     }
     assert "Follow the frame's directions" in tools["act"].description
+    assert "Does not move the robot" in tools["recall"].description
     await check_single_arm(client)
     await check_dual_arm(client)
 
@@ -842,12 +1124,16 @@ async def check(client):
 async def main():
     check_cli_recording()
     check_launcher_views()
+    check_frame_archive()
+    check_recall_limit()
+    check_auto_review()
     check_grasp_guard()
     check_pose_freshness()
     check_trial_limit()
     for view in ("raw", "compact"):
         await check_alternate_view(view)
     CAPTURED.clear()
+    RECALLED.clear()
     with TemporaryDirectory(prefix="claude-sim-record-") as tmp:
         record_dir = Path(tmp) / "run"
         server = StdioServerParameters(**server_config(record_dir))

@@ -31,7 +31,7 @@ Playwright 使用本机安装的 Chrome（`channel="chrome"`），无需另外�
 
 预期返回码为 0，终端 JSON 中 `dry_smoke.passed` 为 `true`。
 
-## 三个入口
+## 三个 GUI 基准入口
 
 `sim_bench.py` 运行单个 GPT/DeepSeek 场景。它优先读取
 `performance/web-cache/` 与 `performance/robot-page.html` 的离线页面快照；
@@ -100,6 +100,41 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 误报成 Fast。需要由原生 Claude Code 自主看图调度工具时，使用
 [Claude Code MCP](claude_sim_mcp.md)，它能访问同一组 7 个单臂和 3 个双臂场景。
 
+## 受控 Responses 闭环
+
+`performance/responses_loop_bench.py` 通过本地 ValenBridge 请求 GPT-6.3 Astra。
+模型通过函数调用发出动作，脚本在进程内调用 [MCP 仿真工具](claude_sim_mcp.md#调用约定)
+`reset`、`observe`、`act`、`recall`。工具仍操作浏览器里的可见控件，但模型不需要
+选择屏幕坐标。这里测的是工具调用闭环，不能代替 MiniSkydive 的 GUI 基准。
+
+```bash
+.venv/bin/python -B performance/responses_loop_bench.py \
+  --scene spatial03 --history adaptive --effort low \
+  --out-dir /tmp/skydive-responses
+```
+
+`--scene` 支持以上 10 个场景。单臂图像默认 `--view compact`，双臂固定为 `raw`。
+每轮从指定场景的 `reset` 开始，不能中途重置重试。首帧起限 15 批动作或 180 秒。
+单臂可用 `--ui-mode focus` 隐藏完整工作台（默认 `full`）；界面控件等待上限由
+`--ui-timeout`（1–30000 毫秒，默认 5000）控制。
+模型、推理强度与服务档以响应回执为准；`--tier` 只适用于 GPT-6.3 Astra。
+实际模型与请求不一致、末答为空或最终复核截图失败都会以非零状态退出。
+每次运行都要指定尚不存在的输出目录。
+
+三种 `--history` 策略都保留文字回执，只改变发送的图片和可用的回看功能：
+
+| 策略 | 常规请求中的图片 | 额外回看 |
+| --- | --- | --- |
+| `adaptive`（默认） | 当前图 | 模型可调用 `recall`；带新图的动作错误可自动补帧 |
+| `latest` | 当前图 | 禁用 `recall` 和自动补帧 |
+| `full` | 全部历史图及当前图 | 禁用 `recall` 和自动补帧 |
+
+在 `adaptive` 下，模型可因遮挡（`occlusion`）、多物体难辨（`multiple_objects`）
+或失败复盘（`failure_review`）请求 1–2 张旧图。若 `act` 报错且返回新图，工具会
+直接在新图前附上动作前一帧（`auto_review`），无需再发一次请求来调取旧图。
+主动回看和自动补帧每轮合计最多 6 次，均不另计动作批次。原生 Claude Code 自行
+管理图片历史，MCP 无法保证它也按上述策略压缩请求。
+
 ## 稳定等待
 
 单臂页面的接触抖动会频繁刷新修订号，双臂页面的修订号则只统计接受的命令与场景变更。
@@ -123,10 +158,44 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 - `metrics.actions` 与 `action_log.jsonl`：记录真实提交给网页执行器的动作；
   被策略拒绝的点击、输入和拖拽会留下 `ok: false` 及原因。
 
+受控 Responses 基准在 `summary.json` 汇总耗时，在 `stats.jsonl` 记录每个请求与工具调用：
+
+- `wall_ms` 从进入闭环到循环结束，包含首个模型请求、浏览器启动及重置、各批动作、
+  本地处理和末答（如有）。`first_frame_to_last_frame_ms` 仅覆盖重置首帧到末次新图，
+  不含首图之前和末图之后的耗时。
+- `wall_ms` 之外分两段：延后复核和关闭浏览器。复核时从末次观测起补足 2 秒
+  （`lift_pot` 为 4 秒），再截图。`verification.elapsed_ms` 包括实际补等（`wait_ms`）
+  和截图及写入（`capture_ms`）。`close_ms` 仅计关闭浏览器。`end_wall_ms` 从闭环
+  开始计至关闭结束，已包含上述两段。
+- `stages_ms.model_api_total` 包含末答请求。每次请求的 `first_output_ms` 是从发请求
+  到首段非空文本或工具参数的等待，区别于首个流事件、推理片段和参数完成时间。
+  首段之后的时间仍属于 API 耗时。缺少首段事件时，不能把等待当作零。
+- `tool_wall_ms` 是一次工具调用的实际耗时，`stable_ms` 和 `capture_ms` 是其中的
+  机械臂稳定等待和截图耗时。按工具或按阶段拆分时，不要把子项再加到总计上。
+
 ## 结果与验收
 
-每轮输出目录包含 `case.json`、`action_log.jsonl`、`action_frames/`、
+GUI 基准的输出目录包含 `case.json`、`action_log.jsonl`、`action_frames/`、
 `model_frames/`、`initial.jpg`、`final.jpg`、`diagnostics.log`，循环对比还会写
 `loop_summary.json`。成功与否以终图和动作日志人工验收为准，模型自报
 `done` 不等于完成。测量在网页仿真中进行，不等价于真实 macOS 桌面输入或实体
 机械臂延迟。
+
+受控 Responses 基准使用独立的输出格式。除计时文件外，`evidence/actions.jsonl`
+记录带图动作和对应 JPEG，成功调用 `recall` 时才生成 `evidence/recalls.jsonl`。
+自动补帧记在相应的 `act` 回执中。用 `stats.jsonl` 的 `tool.auto_review` 和
+`auto_review_order` 对照下一条 `model_request` 的 `wire_frames`，确认实际发送的帧与顺序。
+有末答时写入 `final_answer.txt`。延后复核保存 `verified.jpg` 和 `final_state.json`。
+对照复核图、动作记录与关键帧
+人工判定，不能仅凭 `finish` 或模型自报判通过。抬锅需保持夹紧，放置类任务要松爪退离。
+
+## 离线回归
+
+在仓库根目录检查受控 Responses 的图片历史策略，无需外部模型：
+
+```bash
+.venv/bin/python -B performance/check_responses_loop.py
+```
+
+MCP 工具与真实 Chrome 的完整回归仍见
+[Claude Code MCP 文档](claude_sim_mcp.md#离线验证)。

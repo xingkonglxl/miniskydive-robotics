@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 import numeric_bench as numeric
 import sim_bench as bench
+from frame_archive import FrameArchive
 
 
 ALL_SCENES = {**numeric.SCENES, **numeric.DUAL_SCENES}
@@ -28,6 +29,7 @@ DUAL_SIDES = ("left", "right")
 VIEWS = ("metric", "compact", "raw")
 MAX_BATCHES = 15
 MAX_TRIAL_MS = 180_000
+MAX_RECALLS = 6
 DIRECTIONS = {
     "metric": (
         "左：腕高正交俯视，右+ΔX、上+ΔY，每格50mm；网格刻度是相对红十字的位移，"
@@ -39,6 +41,40 @@ DIRECTIONS = {
     "dual": "双臂世界 +X 右、+Y 远、+Z 上",
 }
 DIRECTIONS["compact"] = DIRECTIONS["metric"]
+
+
+def task(scene, view="metric", *, recall=True):
+    guide = (
+        "看俯视网格与夹爪两指相对目标的位置；一格50mm，网格刻度已是相对红十字的位移，"
+        "左/下为负、右/上为正，别再取反或重复减当前坐标。"
+        "抓取前确认两指跨在目标两侧；已跨住可直接下降闭合，不必把红十字移到物体中心。"
+        "夹住后按物体中心到目标中心估算位移，并用侧视图估计高度；"
+        "靠近后从全景核对是否偏移。"
+        if view in ("metric", "compact") and scene not in numeric.DUAL_SCENES
+        else "根据工具的方向提示、最新相机图像和读数判断位移。"
+    )
+    review = (
+        "仅在遮挡、多物体难辨、失败需溯源时用 recall，指定1–2个早期frame及reason。"
+        f"旧图按时间排序，末图为当前图。旧图仅供对照，不要连续回看，最多{MAX_RECALLS}次。"
+        if recall
+        else ""
+    )
+    return (
+        f'只用 single_arm。先 reset(scene="{scene}")。目标：{ALL_SCENES[scene].rstrip("。")}。'
+        "默认只依据当前最新截图、此前动作的文字回执、工具方向提示和返回读数自行决定动作，"
+        "不用其他工具或物体坐标。"
+        f"{guide}"
+        "看清后合并XYZ接近，按物体可见高度估计夹持Z，水平已对齐时勿横移。"
+        "抓取必须显式close；读数为80mm左右表示尚未夹住，不能直接试提。"
+        "相邻安全动作可合并，如闭合与试提、张开与退开。夹取前、试提后、释放前、最后均看图核对。空抓时复查水平和高度。"
+        "仅要求抬起时确认稳定后保持夹紧。若回执提示未到位，按新图核对实际位置，勿假设本批已完整执行；"
+        "如两指已在目标两侧，可直接原地闭合；否则先抬起再对准，避免在低位横移推挤。"
+        "若回执提示读数已变化而拒绝动作，按返回的新图继续下一批，勿仅因此停止。"
+        f"{review}"
+        "每批直接调用act，用最新frame，steps中可放1–3个增量或开合字符串，勿解释过程。"
+        f"最多 {MAX_BATCHES} 批或 elapsed_ms 达 {MAX_TRIAL_MS} 即停止，勿 reset 重试。"
+        "最后只简报成败、批数、最后 elapsed_ms。"
+    )
 
 
 class Observe(BaseModel, extra="forbid", strict=True):
@@ -55,7 +91,7 @@ Delta = Annotated[list[float], Field(min_length=3, max_length=3)]
 
 
 class Act(Observe):
-    """Use the latest frame once. Each step is [ΔX,ΔY,ΔZ] in millimetres (length 0.01–300) or 'open'/'close'. Follow the frame's directions. Single-arm scenes omit arm. Dual-arm scenes require arm='left', 'right' or 'both'; 'both' applies the same world delta or grip command synchronously to both arms. Inspect the returned image after gripping/lifting, before release and after retreat. Never run in parallel."""
+    """Use the current frame once. Each step is [ΔX,ΔY,ΔZ] in millimetres (length 0.01–300) or 'open'/'close'. Follow the frame's directions. Single-arm scenes omit arm. Dual-arm scenes require arm='left', 'right' or 'both'; 'both' applies the same world delta or grip command synchronously to both arms. Never use a recalled frame id here. Inspect the returned image after gripping/lifting, before release and after retreat. Never run in parallel."""
 
     frame: str
     steps: list[Delta | Literal["open", "close"]] = Field(min_length=1, max_length=3)
@@ -72,18 +108,25 @@ class Act(Observe):
         return steps
 
 
-TOOLS = {"reset": Reset, "observe": Observe, "act": Act}
+class Recall(BaseModel, extra="forbid", strict=True):
+    """Read-only lookup of 1–2 earlier frames from the current reset. Use only when the current frame is occluded, multiple objects or candidates are hard to distinguish, or an action failed and needs diagnosis. Returns selected frames in chronological order followed by the unchanged current frame. Does not move the robot, replace the current frame, or count as an action batch."""
+
+    frames: list[str] = Field(min_length=1, max_length=2)
+    reason: Literal["occlusion", "multiple_objects", "failure_review"]
+
+
+TOOLS = {"reset": Reset, "observe": Observe, "act": Act, "recall": Recall}
 VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 
 
-def result(text, image=None, error=False):
+def result(text, images=(), *, error=False):
     content = [{"type": "text", "text": text}]
-    if image:
+    for payload in images:
         content.append(
             {
                 "type": "image",
                 "mimeType": "image/jpeg",
-                "data": base64.b64encode(image).decode("ascii"),
+                "data": base64.b64encode(payload).decode("ascii"),
             }
         )
     return {"content": content, "isError": error}
@@ -96,6 +139,7 @@ class Recorder:
         self.path = path
         self.path.mkdir(parents=True, exist_ok=False, mode=0o700)
         self.sequence = 0
+        self.recall_sequence = 0
 
     def write(self, tool, request, receipt, image):
         self.sequence += 1
@@ -105,39 +149,60 @@ class Recorder:
         image_name = label + ".jpg"
         with (self.path / image_name).open("xb") as stream:
             stream.write(image)
+        self._append(
+            "actions.jsonl",
+            self.sequence,
+            tool=tool,
+            arguments=request.model_dump(exclude_none=True, mode="json"),
+            is_error=bool(receipt["error"]),
+            receipt=receipt,
+            image=image_name,
+        )
+
+    def write_recall(self, request, receipt):
+        self.recall_sequence += 1
+        self._append(
+            "recalls.jsonl",
+            self.recall_sequence,
+            arguments=request.model_dump(exclude_none=True, mode="json"),
+            receipt=receipt,
+        )
+
+    def _append(self, filename, sequence, **fields):
         entry = {
-            "sequence": self.sequence,
+            "sequence": sequence,
             "recorded_at": datetime.now(timezone.utc).isoformat(
                 timespec="milliseconds"
             ),
-            "tool": tool,
-            "arguments": request.model_dump(exclude_none=True, mode="json"),
-            "is_error": bool(receipt["error"]),
-            "receipt": receipt,
-            "image": image_name,
+            **fields,
         }
-        mode = "x" if self.sequence == 1 else "a"
-        with (self.path / "actions.jsonl").open(mode, encoding="utf-8") as stream:
+        with (self.path / filename).open(
+            "x" if sequence == 1 else "a", encoding="utf-8"
+        ) as stream:
             print(json.dumps(entry, ensure_ascii=False), file=stream)
 
 
-def readings(page, dual=False):
+def readings(page, dual=False, timeout_ms=1500):
     """Read only the visible position and gripper outputs of the active UI."""
     if dual:
         result = {}
         for side in DUAL_SIDES:
             panel = page.locator(f".panel.{side}:visible")
-            values = panel.locator(".position output").inner_text(timeout=1500).split()
+            values = (
+                panel.locator(".position output").inner_text(timeout=timeout_ms).split()
+            )
             if len(values) != 6 or values[::2] != ["X", "Y", "Z"]:
                 raise RuntimeError(f"Missing {side} TCP display")
-            raw_gap = panel.locator(".grip output:visible").inner_text(timeout=1500)
+            raw_gap = panel.locator(".grip output:visible").inner_text(
+                timeout=timeout_ms
+            )
             result[side] = (
                 [float(value) for value in values[1::2]],
                 float(raw_gap),
             )
         return result
     xyz = page.locator("#tcpAxes .tcp-current strong:visible").all_inner_texts()
-    gap = page.locator("#padWidth:visible").inner_text(timeout=1500).split()[0]
+    gap = page.locator("#padWidth:visible").inner_text(timeout=timeout_ms).split()[0]
     if len(xyz) != 3:
         raise RuntimeError("Missing TCP display")
     return {None: ([float(value) for value in xyz], float(gap))}
@@ -151,20 +216,36 @@ def revision(page):
 class Simulator:
     """One browser per serial stdio session; the client never chooses the URL."""
 
-    def __init__(self, root, recorder=None, view="metric", limit_trial=False):
+    def __init__(
+        self,
+        root,
+        recorder=None,
+        view="metric",
+        limit_trial=False,
+        ui_timeout_ms=1500,
+        auto_review=True,
+        focus_ui=True,
+    ):
         if view not in VIEWS:
             raise ValueError(f"unknown view: {view}")
+        if not 1 <= ui_timeout_ms <= 30_000:
+            raise ValueError("ui_timeout_ms must be between 1 and 30000")
         self.root = root
         self.recorder = recorder
         self.requested_view = view
         self.limit_trial = limit_trial
+        self.ui_timeout_ms = ui_timeout_ms
+        self.auto_review = auto_review
+        self.focus_ui = focus_ui
         self.batches = 0
         self.worker = None
         self.scene = None
         self.dual = False
         self.last = None
-        self.frame = None
         self.first_frame = None
+        self.recalls = 0
+        self.stable_ms = 0.0
+        self.archive = FrameArchive()
         self.lifted_grasp = set()
         self.grasp_lost = set()
 
@@ -173,15 +254,27 @@ class Simulator:
         return "raw" if self.dual else self.requested_view
 
     def close(self):
-        if self.worker:
-            self.worker.close()
+        try:
+            if self.worker:
+                self.worker.close()
+        finally:
             self.worker = None
+            self.last = None
+            self.stable_ms = 0.0
+            self.archive.reset()
+            self.lifted_grasp.clear()
+            self.grasp_lost.clear()
 
     def reset(self, scene):
         self.close()
+        self.recalls = 0
         dual = scene in numeric.DUAL_SCENES
         worker = numeric.make_worker_class(
-            bench, numeric.DEFAULT_WEB_ROOT, scene=scene, compact_ui=not dual
+            bench,
+            numeric.DEFAULT_WEB_ROOT,
+            scene=scene,
+            compact_ui=not dual and self.focus_ui,
+            focus_ui=self.focus_ui,
         )
         self.worker = worker(
             self.root, "numeric", bench.DiagnosticLog(self.root / "sim.log")
@@ -189,13 +282,9 @@ class Simulator:
         self.worker.start()
         self.scene = scene
         self.dual = dual
-        self.last = None
-        self.frame = None
-        self.lifted_grasp.clear()
-        self.grasp_lost.clear()
 
     def current_readings(self, page):
-        return readings(page, self.dual)
+        return readings(page, self.dual, self.ui_timeout_ms)
 
     def ensure_dual_mode(self, page, arm):
         world_button = page.locator("#world")
@@ -206,11 +295,11 @@ class Simulator:
             world_button.get_attribute("aria-pressed") != "true"
             or page.locator("#message").is_visible()
         ):
-            world_button.click(timeout=1500)
+            world_button.click(timeout=self.ui_timeout_ms)
         desired = "true" if arm == "both" else "false"
         sync = page.locator("#sync")
         if sync.get_attribute("aria-pressed") != desired:
-            sync.click(timeout=1500)
+            sync.click(timeout=self.ui_timeout_ms)
         if sync.get_attribute("aria-pressed") != desired:
             return "无法切换到双臂同步状态"
         if world_button.get_attribute("aria-pressed") != "true":
@@ -233,16 +322,20 @@ class Simulator:
     def side_label(self, side):
         return {"left": "左臂", "right": "右臂"}.get(side, "")
 
-    @staticmethod
-    def visible_message(page, fallback):
+    def visible_message(self, page, fallback):
         message = page.locator("#message")
-        return message.inner_text() if message.is_visible() else fallback
+        return (
+            message.inner_text(timeout=self.ui_timeout_ms)
+            if message.is_visible()
+            else fallback
+        )
 
-    @staticmethod
-    def submit_xyz(page, selector, step):
+    def submit_xyz(self, page, selector, step):
         field = page.locator(selector)
-        field.fill(" ".join(f"{value:.2f}" for value in step), timeout=1500)
-        field.press("Enter", timeout=1500)
+        field.fill(
+            " ".join(f"{value:.2f}" for value in step), timeout=self.ui_timeout_ms
+        )
+        field.press("Enter", timeout=self.ui_timeout_ms)
 
     def submit_single(self, page, step):
         if isinstance(step, list):
@@ -253,7 +346,7 @@ class Simulator:
                 return page.locator("#tcpHint").inner_text()
             return None
         selector = "#padOpen" if step == "open" else "#padClose"
-        page.locator(selector).click(timeout=1500)
+        page.locator(selector).click(timeout=self.ui_timeout_ms)
         if page.locator("#toast").is_visible():
             return page.locator("#toast").inner_text()
         return None
@@ -267,17 +360,22 @@ class Simulator:
                 return None
             fallback = "数值输入未执行"
         else:
-            page.locator(f'[data-motion="{side}-{step}"]').click(timeout=1500)
+            page.locator(f'[data-motion="{side}-{step}"]').click(
+                timeout=self.ui_timeout_ms
+            )
             if self.wait_for_commit(page, before_revision):
                 return None
             fallback = "夹爪控制未执行"
         return self.visible_message(page, fallback)
 
     def wait_stable(self, page):
+        started = perf_counter()
         try:
             self.worker._wait_stable(page)
         except bench.BlockedAction as exc:
             return str(exc)
+        finally:
+            self.stable_ms += (perf_counter() - started) * 1000
         return None
 
     @staticmethod
@@ -422,16 +520,58 @@ class Simulator:
                 return True
         return False
 
+    def observation_info(self, current, started):
+        return {
+            "scene": self.scene,
+            "goal": ALL_SCENES[self.scene],
+            "view": self.view,
+            "directions": DIRECTIONS["dual" if self.dual else self.view],
+            "frame": current.frame,
+            "frame_seq": current.sequence,
+            "tool_ms": round((perf_counter() - started) * 1000),
+        }
+
+    def review_info(self, recalled, current, reason):
+        return {
+            "reason": reason,
+            "recalled": [record.summary() for record in recalled],
+            "current": current.summary(),
+            "image_order": [record.frame for record in recalled] + [current.frame],
+            "recalls": self.recalls,
+        }
+
     def call(self, name, request):
         start = perf_counter()
+        self.stable_ms = 0.0
         steps = []
         if isinstance(request, Reset):
             self.reset(request.scene)
         if not self.worker:
             return result("请先 reset(scene)。", error=True)
+        if isinstance(request, Recall):
+            if self.recalls >= MAX_RECALLS:
+                return result(
+                    f"本轮 recall 已达上限（{MAX_RECALLS} 次），未改变当前帧。",
+                    error=True,
+                )
+            try:
+                recalled = self.archive.resolve(request.frames)
+            except ValueError as exc:
+                return result(f"无法召回：{exc}。当前帧未改变。", error=True)
+            current = self.archive.current
+            self.recalls += 1
+            info = self.observation_info(current, start)
+            info.update(self.review_info(recalled, current, request.reason))
+            if self.recorder:
+                self.recorder.write_recall(request, info)
+            return result(
+                json.dumps(info, ensure_ascii=False),
+                images=[record.image for record in recalled] + [current.image],
+            )
         if isinstance(request, Act):
-            if request.frame != self.frame:
-                return result("过期帧，未执行。请先 observe。", error=True)
+            current = self.archive.current
+            if current is None or request.frame != current.frame:
+                return result("过期帧，未执行。请先 reset 或 observe。", error=True)
             if self.dual and request.arm is None:
                 return result(
                     "双臂场景必须指定 arm（left、right 或 both）。", error=True
@@ -447,26 +587,31 @@ class Simulator:
                     )
             self.batches += 1
             steps = request.steps
+        previous = current if isinstance(request, Act) else None
         arm = request.arm if isinstance(request, Act) else None
         image, capture_ms, issue = self.worker._call(
             lambda page: self.run(page, steps, arm)
         )
-        self.frame = secrets.token_hex(4)
+        current = self.archive.add(secrets.token_hex(8), image, tool=name, issue=issue)
         now = perf_counter()
         if isinstance(request, Reset):
             self.first_frame = now
             self.batches = 0
-        info = {
-            "scene": self.scene,
-            "goal": ALL_SCENES[self.scene],
-            "view": self.view,
-            "directions": DIRECTIONS["dual" if self.dual else self.view],
-            "frame": self.frame,
-            "tool_ms": round((now - start) * 1000),
-            "capture_ms": capture_ms,
-            "elapsed_ms": round((now - self.first_frame) * 1000),
-            "error": issue,
-        }
+        info = self.observation_info(current, start)
+        info.update(
+            {
+                "capture_ms": capture_ms,
+                "elapsed_ms": round((now - self.first_frame) * 1000),
+                "error": issue,
+            }
+        )
+        images = [image]
+        if issue and self.auto_review and previous and self.recalls < MAX_RECALLS:
+            self.recalls += 1
+            review = self.review_info([previous], current, "failure_review")
+            info["image_order"] = review["image_order"]
+            info["auto_review"] = review
+            images = [previous.image, image]
         if self.limit_trial:
             info["batches"] = self.batches
         if self.dual:
@@ -483,7 +628,9 @@ class Simulator:
             info["gripper_mm"] = gap
         if self.recorder:
             self.recorder.write(name, request, info, image)
-        return result(json.dumps(info, ensure_ascii=False), image, bool(issue))
+        return result(
+            json.dumps(info, ensure_ascii=False), images=images, error=bool(issue)
+        )
 
 
 def dispatch(sim, method, params):
@@ -517,7 +664,7 @@ def dispatch(sim, method, params):
         request = model.model_validate(params.get("arguments", {}))
     except ValidationError:
         return result(
-            "参数不符合工具定义，未执行。请核对场景、帧、控制臂或增量范围。",
+            "参数不符合工具定义，未执行。请核对场景、帧、控制臂、召回理由或增量范围。",
             error=True,
         )
     try:

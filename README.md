@@ -69,16 +69,18 @@ MiniSkydive 每轮把点击输入框、输入 XYZ、按回车放在同一段回�
 
 ## 用 Claude Code / MCP 操作仿真
 
-[Claude Code MCP 使用与验证文档](performance/claude_sim_mcp.md) 说明了如何在原生
-Claude Code 会话里通过本地 stdio MCP 观察相机、执行数值增量与夹爪动作，并在同一
-会话中访问全部 7 个单臂和 3 个双臂场景。文档包含配置生成、单臂与双臂调用示例、
-原生交互启动器、帧检查与安全边界、回执字段及离线验证命令。运行环境与依赖见
-[基准说明](performance/BENCHMARK.md#环境)。单臂测量图包含腕高正交俯视、ΔX–Z
-侧视和原主视角。交互选场景时默认轻量图（`compact`），指定场景时默认高清图
-（`metric`），可用 `--view raw` 切回腕部斜视图；启动器结束
-时会从本机会话元数据只读汇总实际模型、思考强度与速度档，明确标出回退模型或 Fast
-未生效的情况。交互启动器还默认按每次重置限制 15 批动作或 180 秒，避免无限纠偏；
-MCP 配置的单独使用不受该限制。
+[Claude Code MCP 使用与验证文档](performance/claude_sim_mcp.md) 介绍如何用本地
+stdio MCP 的四个工具操作全部 10 个场景：用 `reset` 选场景，`act` 执行数值增量与
+夹爪动作，`observe` 刷新画面，`recall` 对照本轮较早的 1–2 张图。原生 Claude Code
+启动器交互选场景时单臂默认 `compact`，指定场景时默认 `metric`，双臂始终为 `raw`。
+启动器每次重置限 15 批动作或 180 秒，结束时汇总模型与速度档回执。
+
+[受控 Responses 基准](performance/BENCHMARK.md#受控-responses-闭环) 用同一套仿真工具
+比较三种图片历史策略，默认单臂 `compact`、双臂 `raw`。默认 `adaptive` 通常只发送
+当前图；模型可在遮挡、多物体难辨或失败复盘时调用 `recall`，带图的动作错误还可
+自动附带动作前一帧。`latest` 只发最新图，`full` 重发全部图片，两者都禁用
+`recall` 和自动补帧。原生 Claude Code
+如何处理历史图片由客户端决定，MCP 不保证相同的压缩策略。
 
 ## 目录
 

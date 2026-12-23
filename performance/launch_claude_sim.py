@@ -13,43 +13,16 @@ from urllib.parse import urlsplit
 
 from claude_sim_mcp import (
     ALL_SCENES,
-    MAX_BATCHES,
-    MAX_TRIAL_MS,
     TOOLS,
     VIEWS,
     server_config,
+    task,
 )
 from numeric_bench import DUAL_SCENES
 
 REQUESTED_MODEL = "claude-opus-5-6"
-MODELS = (REQUESTED_MODEL, "claude-opus-5-5")
+MODELS = (REQUESTED_MODEL, "claude-sonnet-5-6", "claude-opus-5-5")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-
-
-def task(scene, view="metric"):
-    guide = (
-        "看俯视网格与夹爪两指相对目标的位置；一格50mm，网格刻度已是相对红十字的位移，"
-        "左/下为负、右/上为正，别再取反或重复减当前坐标。"
-        "抓取前确认两指跨在目标两侧；已跨住可直接下降闭合，不必把红十字移到物体中心。"
-        "夹住后按物体中心到目标中心估算位移，并用侧视图估计高度；"
-        "靠近后从全景核对是否偏移。"
-        if view in ("metric", "compact") and scene not in DUAL_SCENES
-        else "根据工具的方向提示、最新相机图像和读数判断位移。"
-    )
-    return (
-        f'只用 single_arm。先 reset(scene="{scene}")。目标：{ALL_SCENES[scene].rstrip("。")}。'
-        "只依据最新截图、工具方向提示和返回读数自行决定动作，不用其他工具或物体坐标。"
-        f"{guide}"
-        "看清后合并XYZ接近，按物体可见高度估计夹持Z，水平已对齐时勿横移。"
-        "抓取必须显式close；读数为80mm左右表示尚未夹住，不能直接试提。"
-        "相邻安全动作可合并，如闭合与试提、张开与退开。夹取前、试提后、释放前、最后均看图核对。空抓时复查水平和高度。"
-        "一次大幅升降若回执提示未到位，只看新图核对实际位置，勿假设本批已完整执行；"
-        "如两指已在目标两侧，可直接原地闭合；否则先抬起再对准，避免在低位横移推挤。"
-        "若回执提示读数已变化而拒绝动作，按返回的新图继续下一批，勿仅因此停止。"
-        "每批直接调用act，用最新frame，steps中可放1–3个增量或开合字符串，勿解释过程。"
-        f"最多 {MAX_BATCHES} 批或 elapsed_ms 达 {MAX_TRIAL_MS} 即停止，勿 reset 重试。"
-        "最后只简报成败、批数、最后 elapsed_ms。"
-    )
 
 
 def resolve_executable(command, label):
@@ -154,7 +127,11 @@ def summarize_session(path):
             if item.get("type") != "assistant":
                 continue
             msg = item.get("message")
-            if not isinstance(msg, dict) or msg.get("model") == "<synthetic>":
+            if (
+                not isinstance(msg, dict)
+                or msg.get("model") == "<synthetic>"
+                or item.get("isApiErrorMessage")
+            ):
                 continue
             usage = msg.get("usage")
             fields = {
@@ -284,7 +261,7 @@ def main():
         {
             None: "继承 Claude Code 速度设置。",
             False: "已请求标准速度。",
-            True: "已请求 Fast；即使面板开启，指定 Opus 5.6 也可能走标准档。",
+            True: "已请求 Fast；模型、网关与组织策略仍可能回退到标准档，请以回执为准。",
         }[args.fast],
         flush=True,
     )
