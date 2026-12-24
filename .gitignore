@@ -12,7 +12,7 @@ venv/
 !**/.env.example
 
 # Local model weights, build products and packaging artifacts
-miniskydive/models/
+miniskydive/models
 miniskydive/app/.build/
 miniskydive/app/build/
 miniskydive/android/.gradle/
@@ -47,5 +47,10 @@ asr-test/results.json
 model-test.json
 *.mp4
 *.mov
+bridge.json
+bridge-token
+performance/matrix/
+performance/retry/
+performance/macmap/
 *.webm
 *.aiff

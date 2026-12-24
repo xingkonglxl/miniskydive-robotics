@@ -10,11 +10,11 @@ from skydive_agent.actions.executor import DryRunExecutor
 from skydive_agent.agent.runtime import SkyDiveRuntime
 from skydive_agent.config import AgentConfig, AppConfig, VADConfig
 from skydive_agent.context.history_store import HistoryStore
-from skydive_agent.llm import company_responses
+from skydive_agent.llm import responses_bridge
 from skydive_agent.llm.client import LLMCallResult
 from skydive_agent.types import ActionResult
 
-BRIDGE = company_responses.BASE
+BRIDGE = responses_bridge.BASE
 OPEN_LARK = "打开飞书"
 
 
@@ -100,8 +100,8 @@ def _runtime(tmp_path, *, llm, executor, dry_run=False):
     cfg.context.runs_dir = str(tmp_path / "runs")
     cfg.context.persistent_desktop_memory = False
     cfg.llm.base_url = BRIDGE
-    cfg.llm.model = company_responses.MODELS[0]
-    cfg.llm.company_effort = "low"
+    cfg.llm.model = responses_bridge.GPT
+    cfg.llm.bridge_effort = "low"
     return SkyDiveRuntime(
         cfg,
         llm=llm,

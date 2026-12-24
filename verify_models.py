@@ -14,7 +14,7 @@ from skydive_agent.actions.parser import parse_action_line
 from skydive_agent.agent.reflector import parse_reflection_json
 from skydive_agent.config import load_config
 from skydive_agent.llm.client import UnifiedDualModeLLM
-from skydive_agent.llm.company_responses import MODELS, uses_bridge
+from skydive_agent.llm.responses_bridge import MODELS, require_bridge
 from skydive_agent.types import ScreenFrame
 
 APP = Path(__file__).resolve().parent / "miniskydive"
@@ -22,8 +22,7 @@ APP = Path(__file__).resolve().parent / "miniskydive"
 
 def bridge_config():
     cfg = load_config(APP / "config.toml").llm
-    if not uses_bridge(cfg):
-        raise RuntimeError("模型测试仅支持本机桥接服务")
+    cfg.base_url = require_bridge()
     return cfg
 
 

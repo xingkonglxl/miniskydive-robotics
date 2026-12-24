@@ -18,7 +18,7 @@ from verify_models import APP
 
 sys.path.insert(0, str(APP.parent / "asr-test"))
 from skydive_agent.api.skydive_session import MEDIA_HEADER, resample_pcm16
-from skydive_agent.llm.company_responses import BASE, MODELS
+from skydive_agent.llm.responses_bridge import BASE, GPT, MODELS, require_bridge
 from transcribe import synthetic_pcm
 
 PERF = APP.parent / "performance"
@@ -226,8 +226,10 @@ async def main():
             or cfg.agent.allow_slow_bash
         ):
             raise RuntimeError("测试要求演练模式，禁用自动截屏和命令行")
+        cfg.llm.base_url = require_bridge()
+        cfg.llm.model = GPT
         cfg.context.runs_dir = output
-        cfg.llm.company_preferences_file = str(Path(output) / "effort.json")
+        cfg.llm.bridge_preferences_file = str(Path(output) / "effort.json")
         sock.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config(create_app(cfg), log_level="error"))
         job = asyncio.create_task(server.serve(sockets=[sock]))

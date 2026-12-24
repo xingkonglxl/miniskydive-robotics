@@ -4,7 +4,7 @@ Can OpenAI Skydive complete simulated robot manipulation tasks using only camera
 
 只看相机画面、只用屏幕控件，OpenAI Skydive 能完成机械臂仿真任务吗？
 
-**[Project home · 项目首页](https://619lyz.github.io/skydive-in-robotics/)** · [Single arm · 单臂仿真](https://619lyz.github.io/skydive-in-robotics/#sim) · [Dual arms · 双臂仿真](https://619lyz.github.io/skydive-in-robotics/dual/) · **[Changelog · 更新日志](CHANGELOG.md)**
+**[Project home · 项目首页](../README.md#立即体验)** · [Single arm · 单臂仿真](docs/guide.zh-CN.md#单臂仿真) · [Dual arms · 双臂仿真](docs/dual.md) · **[Changelog · 更新日志](CHANGELOG.md)**
 
 ## Skydive in action · 仿真演示
 
@@ -16,32 +16,32 @@ Both recordings show the main camera, wrist camera and controls at 3× speed. �
 
 ## Try it · 开始实验
 
-Use a computer for the simulator. Phones show a desktop recommendation and a link to star the project on GitHub. 手机仅显示电脑端使用提示和 GitHub Star 入口。
+Open the [standalone launcher](../README.md#立即体验) on a computer. 请在电脑上打开[独立仿真台](../README.md#立即体验)，手机只能浏览入口。
 
 Both simulators run MuJoCo locally in WebAssembly. Three.js renders the camera views. You can operate the arms yourself or start Skydive separately. 浏览器在本地运行 MuJoCo 仿真，Three.js 渲染相机画面。可以自己操作，也可以单独启动 Skydive 来测试。
 
-### [Dual arms · 双臂仿真](https://619lyz.github.io/skydive-in-robotics/dual/)
+### [Dual arms · 双臂仿真](docs/dual.md)
 
 Open `web/dual/index.html` locally for all three exercises: pot lifting, block stacking, and [two-color sorting](docs/dual-scenes.zh-CN.md). Use the main view to watch both arms and each wrist view to check its gripper. Enable **双臂同步** to move both arms together. Press Esc to unlink them.
 
 打开本地 `web/dual/index.html`，可练习双臂抬锅、积木堆叠和[双色分拣](docs/dual-scenes.zh-CN.md)三项任务。用主视角观察双臂配合，用左右腕相机分别对准夹爪。默认独立控制，开启「双臂同步」后可同时移动或开合，按 Esc 取消同步。[操作示例与 JavaScript 接口 · Dual-arm guide](docs/dual.md)
 
-[![Two Panda arms holding a pot by its handles · 双臂夹住两侧锅柄抬锅](docs/dual-preview.png)](https://619lyz.github.io/skydive-in-robotics/dual/)
+[![Two Panda arms holding a pot by its handles · 双臂夹住两侧锅柄抬锅](docs/dual-preview.png)](docs/dual.md)
 
-### [Single arm · 单臂仿真](https://619lyz.github.io/skydive-in-robotics/#sim)
+### [Single arm · 单臂仿真](docs/guide.zh-CN.md#单臂仿真)
 
 Open `web/index.html` locally and select **单臂仿真** or press Esc. The upper-left menu includes all seven tasks: two bowl tasks, block placement, can storage, ring placement, letter-block stacking, and drink serving. The end-effector controls start open and the joint controls start collapsed.
 
 打开本地 `web/index.html`，选择「单臂仿真」或按 Esc。左上角菜单包含七项任务：桌面取碗、叠碗分离、积木归位、饮料收纳、圆环套柱、字母叠塔和饮料出篮。默认展开六维末端增量，收起关节角控制。[操作与接口指南](docs/guide.zh-CN.md) · [逆运动学与观测边界](docs/kinematics.zh-CN.md)
 
-[![Franka Panda with main and wrist cameras and end-effector controls · 主视角、腕部相机与独立操控区](docs/preview.png)](https://619lyz.github.io/skydive-in-robotics/#sim)
+[![Franka Panda with main and wrist cameras and end-effector controls · 主视角、腕部相机与独立操控区](docs/preview.png)](docs/guide.zh-CN.md#单臂仿真)
 
 | Mode · 模式 | Controls · 操作 | Feedback · 反馈 |
 | --- | --- | --- |
-| Drag · 拖拽控制 | Drag XYZ arrows or rotation rings. Use **精细** for smaller motions. 拖动箭头平移，拖动圆环旋转，选「精细」微调。 | Main and wrist cameras. 主视角与腕部相机。 |
+| Drag · 拖拽控制 | Drag XYZ arrows or rotation rings. Use **精细** for smaller motions. 拖动箭头平移，拖动圆环旋转，选「精细」微调。 | Cameras and live XYZ in the base frame. 主视角、腕部相机与基座系实时坐标。 |
 | Buttons · 按钮控制 | Adjust seven joints or six end-effector increments. Click a step size or type a custom value. Hold to repeat or press multiple buttons at once on a touchscreen. 用眼睛图标切换面板。点选步长或直接输入数值，支持长按和多点同时按压。 | Cameras, joint angles, tool pose and gripper width. 两路画面、关节角、末端位姿和夹爪开度。 |
 
-### [Single-arm focus mode · 单臂简约模式](https://619lyz.github.io/skydive-in-robotics/#focus)
+### [Single-arm focus mode · 单臂简约模式](../README.md#本地启动与直达入口)
 
 For Skydive tests, select **进入简约模式** in the simulator prompt. To pick a task and controls first, dismiss the prompt and click **简约模式** in the toolbar when ready. Only the two camera views and active controls remain. Drag the main view to rotate the camera or double-click it to restore the default view. Include the task goal in your prompt. Press Esc or use the small icon next to the gripper controls to return without resetting the simulation.
 
@@ -57,11 +57,11 @@ Grasping depends on contact and friction. The operator judges success from the i
 
 抓取由接触和摩擦决定，任务结果由观察者根据画面判断。做纯视觉测试时，应只给被测端屏幕与输入权限。源码和开发者工具可以查看场景信息。
 
-## [Feedback · 问题反馈](https://github.com/619lyz/skydive-in-robotics/issues?tab=readme-ov-file)
+## [Upstream feedback · 上游反馈](https://github.com/619lyz/skydive-in-robotics/issues?tab=readme-ov-file)
 
 [Open a GitHub issue · 提交问题](https://github.com/619lyz/skydive-in-robotics/issues/new?tab=readme-ov-file) with the scene, controls, steps and what happened. Issues are public. Leave out personal information.
 
-在电脑开屏页点击「问题反馈」，登录 GitHub 后即可提交。建议写清任务场景、操控方式、操作步骤和实际结果。内容公开可见，请勿上传个人信息。
+在 `web/index.html` 的欢迎页点击「上游反馈」，登录 GitHub 后即可提交。建议写清任务场景、操控方式、操作步骤和实际结果。内容公开可见，请勿上传个人信息。
 
 ## Scope · 实验范围
 
@@ -85,9 +85,9 @@ Download the repository, extract it and open [`web/index.html`](web/index.html) 
 <details>
 <summary>Developer commands · 开发与测试</summary>
 
-Run from the repository root. The browser console exposes `window.skydive`. The Python bridge controls the single-arm page in a local browser session.
+Run from the `skydive-in-robotics/` directory. The browser console exposes `window.skydive`. The Python bridge controls the single-arm page in a local browser session.
 
-在仓库根目录执行命令。浏览器控制台可使用 `window.skydive`。Python 接口仅控制本地服务打开的单臂页面。
+在 `skydive-in-robotics/` 目录下执行命令。浏览器控制台可使用 `window.skydive`。Python 接口仅控制本地服务打开的单臂页面。
 
 ```sh
 # Node.js 24
@@ -112,14 +112,8 @@ Open [localhost](http://127.0.0.1:8765/) and keep it in the foreground. In a sec
 python3 tests/smoke_test.py --all
 ```
 
-For maintainers, GitHub Pages serves the root of the `gh-pages` branch. Publish the committed `web/` directory from `main` with the commands below.
-
-维护者在 `main` 上提交改动后，用以下命令同步源码和网页。GitHub Pages 只发布 `gh-pages` 分支里的网页文件。
-
-```sh
-git push origin main
-git subtree push --prefix=web origin gh-pages
-```
+See the [standalone site build and deployment guide · 独立站点构建与部署](../README.md#独立站点部署).
+The site includes a launcher, the license and the complete `web/` directory.
 
 </details>
 

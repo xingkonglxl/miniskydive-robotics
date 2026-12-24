@@ -30,7 +30,7 @@ Third-party notices are in licenses/.
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f4f6fa" />
     <link rel="icon" href="assets/star.svg" type="image/svg+xml" />
-    <title>Skydive in Robotics · 单臂与双臂</title>
+    <title>MiniSkydive · 单臂与双臂</title>
     <link rel="stylesheet" href="src/style.css?v=3" />
     <link rel="stylesheet" href="src/welcome.css?v=6" />
     <link rel="stylesheet" href="src/focus.css?v=4" />
@@ -59,7 +59,7 @@ Third-party notices are in licenses/.
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M3 5q4-2 9 0 4-2 9 0v14q-4-2-9 0-5-2-9 0ZM12 5v14" />
               </svg>
-              操作指南
+              原版指南
             </a>
             <a
               id="feedbackLink"
@@ -67,21 +67,21 @@ Third-party notices are in licenses/.
               target="_blank"
               rel="noopener noreferrer"
               title="在 GitHub 上公开提交问题，需要登录"
-              aria-label="问题反馈 · 在 GitHub 上公开提交问题，需要登录"
+              aria-label="上游反馈 · 在 GitHub 上公开提交问题，需要登录"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path
                   d="M20 14a3 3 0 0 1-3 3H9l-5 4v-4a3 3 0 0 1-2-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3ZM7 8h8M7 12h5"
                 />
               </svg>
-              问题反馈
+              上游反馈
             </a>
             <a
               href="https://github.com/619lyz/skydive-in-robotics?tab=readme-ov-file"
               target="_blank"
               rel="noopener noreferrer"
             >
-              查看源码
+              上游源码
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13" /></svg>
             </a>
           </div>
@@ -93,7 +93,7 @@ Third-party notices are in licenses/.
               Skydive <span>in Robotics</span>
             </h2>
             <p class="welcome-question">
-              只看相机画面、只用屏幕控件，<br />OpenAI Skydive 能完成机械臂仿真任务吗？
+              平移、旋转、开合夹爪，<br />从单臂抓取到双臂协作，一共 10 个任务。
             </p>
           </div>
           <div class="welcome-art" aria-hidden="true">
@@ -156,7 +156,7 @@ Third-party notices are in licenses/.
               href="https://github.com/619lyz/skydive-in-robotics/blob/main/CHANGELOG.md?tab=readme-ov-file"
               target="_blank"
               rel="noopener noreferrer"
-              >更新日志</a
+              >上游日志</a
             >
           </div>
           <div class="welcome-specs" lang="en">
@@ -168,17 +168,9 @@ Third-party notices are in licenses/.
     </dialog>
     <template id="simulator">
       <header class="topbar">
-        <a
-          class="brand"
-          href="https://github.com/619lyz/skydive-in-robotics?tab=readme-ov-file"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Please star · 在新标签页打开 GitHub 仓库"
-          title="喜欢这个项目？欢迎在 GitHub 上点个 Star"
-        >
-          <img src="assets/github.svg" width="24" height="24" alt="GitHub" />
-          <span>Please star</span>
-          <img class="brand-star" src="assets/star.svg" width="17" height="17" alt="" />
+        <a class="brand" href="#" aria-label="返回仿真模式选择">
+          <img src="assets/star.svg" width="24" height="24" alt="" />
+          <span>MiniSkydive</span>
         </a>
         <aside id="focusTip" aria-labelledby="focusTipTitle" hidden>
           <i data-icon="focus"></i>

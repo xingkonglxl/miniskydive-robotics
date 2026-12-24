@@ -1,4 +1,5 @@
 """Post-action low-thinking JSON reflector sharing 100% of the append-only 32K KV-cache prefix."""
+
 from __future__ import annotations
 
 import json
@@ -50,11 +51,28 @@ class ProactiveStateCleanup:
 
 def parse_proactive_cleanup_json(raw: str) -> ProactiveStateCleanup:
     obj = _extract_json_dict(raw)
-    as_list = lambda v: [str(x).strip() for x in v if str(x).strip()] if isinstance(v, list) else ([v.strip()] if isinstance(v, str) and v.strip() else [])
+
+    def as_list(value):
+        if isinstance(value, list):
+            return [str(x).strip() for x in value if str(x).strip()]
+        return [value.strip()] if isinstance(value, str) and value.strip() else []
+
     resolved = as_list(obj.get("resolved_items") or obj.get("completed_items"))
-    remaining = as_list(obj.get("remaining_active_watches") or obj.get("remaining_tasks") or obj.get("active_watches"))
-    keep = bool(obj["should_keep_watching"]) if "should_keep_watching" in obj else (True if remaining else not bool(obj.get("task_completed", True)))
-    return ProactiveStateCleanup(resolved_items=resolved, remaining_active_watches=remaining, should_keep_watching=keep)
+    remaining = as_list(
+        obj.get("remaining_active_watches")
+        or obj.get("remaining_tasks")
+        or obj.get("active_watches")
+    )
+    keep = (
+        bool(obj["should_keep_watching"])
+        if "should_keep_watching" in obj
+        else bool(remaining) or not bool(obj.get("task_completed", True))
+    )
+    return ProactiveStateCleanup(
+        resolved_items=resolved,
+        remaining_active_watches=remaining,
+        should_keep_watching=keep,
+    )
 
 
 @dataclass
@@ -86,10 +104,13 @@ class PostActionReflector:
         session_index: str = "",
         frame_warning: str = "",
     ) -> ReflectionReport:
-        executed = "\n".join(
-            f"- [{format_ts(r.finished_at)}] {r.command.raw} -> {'ok' if r.ok else 'error: ' + (r.error or 'unknown')}"
-            for r in action_results
-        ) or "- (no commands executed)"
+        executed = (
+            "\n".join(
+                f"- [{format_ts(r.finished_at)}] {r.command.raw} -> {'ok' if r.ok else 'error: ' + (r.error or 'unknown')}"
+                for r in action_results
+            )
+            or "- (no commands executed)"
+        )
 
         frame_note = (
             f"Post-action screenshot seq={post_action_frame.seq} ({post_action_frame.width}x{post_action_frame.height} px; "
@@ -184,7 +205,7 @@ class PostActionReflector:
             f"[BASH TOOL RESULT]\n"
             f"{bash_result.format_text()}\n"
             "Use the command result above to decide whether the goal is now complete, invoke another `run_bash ...` / `recall_history ...`, "
-            "or provide the next concrete action plan (including `say \"...\"` if the user needs the result shown on screen). "
+            'or provide the next concrete action plan (including `say "..."` if the user needs the result shown on screen). '
             "Return strict JSON with exact keys: task_completed, should_continue, next_action_plan."
         )
         return await self._run_reflect_turn(
@@ -204,7 +225,10 @@ class PostActionReflector:
         step: int = 1,
     ) -> ProactiveStateCleanup:
         """Low-think System 2 cleanup after a proactive alert: drop only resolved items, keep outer watches."""
-        watch_block = "\n".join(f"- {w}" for w in current_watches) or "(infer active monitoring/nested tasks from conversation)"
+        watch_block = (
+            "\n".join(f"- {w}" for w in current_watches)
+            or "(infer active monitoring/nested tasks from conversation)"
+        )
         prompt = (
             f"[MODE: LOW_THINK_STATE_CLEANUP]\nTimestamp: {format_ts()}\n"
             f"Proactive alert just delivered:\n{spoken_summary}\nPreviously tracked watches:\n{watch_block}\n"
@@ -217,17 +241,30 @@ class PostActionReflector:
         try:
             res: LLMCallResult = await self.llm.reflect_low_thinking(memory.messages())
         except BaseException:
-            fallback = {"resolved_items": [], "remaining_active_watches": list(current_watches), "should_keep_watching": bool(current_watches)}
-            memory.append_assistant(json.dumps(fallback, ensure_ascii=False), tag=f"state_cleanup_step_{step}_interrupted")
+            fallback = {
+                "resolved_items": [],
+                "remaining_active_watches": list(current_watches),
+                "should_keep_watching": bool(current_watches),
+            }
+            memory.append_assistant(
+                json.dumps(fallback, ensure_ascii=False),
+                tag=f"state_cleanup_step_{step}_interrupted",
+            )
             raise
         memory.record_usage(res.usage)
         try:
             cleanup = parse_proactive_cleanup_json(res.content)
         except Exception:
-            cleanup = ProactiveStateCleanup([], list(current_watches), bool(current_watches))
+            cleanup = ProactiveStateCleanup(
+                [], list(current_watches), bool(current_watches)
+            )
         cleanup.elapsed_ms = res.elapsed_ms
         reply = res.content.strip() or json.dumps(
-            {"resolved_items": cleanup.resolved_items, "remaining_active_watches": cleanup.remaining_active_watches, "should_keep_watching": cleanup.should_keep_watching},
+            {
+                "resolved_items": cleanup.resolved_items,
+                "remaining_active_watches": cleanup.remaining_active_watches,
+                "should_keep_watching": cleanup.should_keep_watching,
+            },
             ensure_ascii=False,
         )
         memory.append_assistant(reply, tag=f"state_cleanup_step_{step}_reply")

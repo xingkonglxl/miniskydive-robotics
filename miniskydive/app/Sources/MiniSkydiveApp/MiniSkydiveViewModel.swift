@@ -7,13 +7,6 @@ import Foundation
 import MiniSkydiveKit
 import SwiftUI
 
-enum CompanyProfile: String, CaseIterable {
-    case gpt = "gpt-6.3-astra"
-    case deepSeek = "deepseek-v4-flash"
-    static let endpoint = "http://127.0.0.1:47181/v1"
-    var title: String { self == .gpt ? "公司 GPT" : "公司 DeepSeek" }
-}
-
 /// Central `@MainActor` state store driving the Floating Bar, Menu Bar, Settings, History,
 /// OverlayController, BrainLauncher, and SkydiveSessionClient.
 @MainActor
@@ -87,8 +80,15 @@ final class MiniSkydiveViewModel: ObservableObject {
     @Published var asrTokenInput: String = ""
     @Published var hasSavedASRToken: Bool = false
 
-    @Published private(set) var activeCompany: CompanyProfile?
-    var usingCompanyEndpoint: Bool { llmBaseURL == CompanyProfile.endpoint && llmDialect == "deepseek" }
+    private let localBridge = LocalBridge.load()
+    var bridge: LocalBridge? { BrainLauncher.isLocalURL(parsedWSURL) ? localBridge : nil }
+    @Published private(set) var activeBridgeModel: LocalBridge.Model?
+    var usingBridge: Bool { bridge?.owns(llmBaseURL) == true }
+    private var selectedBridgeModel: LocalBridge.Model? {
+        guard let bridge, llmDialect == "deepseek",
+              llmBaseURL == bridge.endpoint || llmBaseURL == bridge.endpoint + "/" else { return nil }
+        return bridge.models.first { $0.id == llmModel }
+    }
     var setupCheck: Bool { session.setupCheck }
     private var driveAllowed: Bool {
         driveMode && !setupCheck && (deviceTarget == "android" || (hasScreenPermission && hasAccessibilityPermission))
@@ -191,11 +191,18 @@ final class MiniSkydiveViewModel: ObservableObject {
         if let savedDialect = defaults.string(forKey: "ms.saved.llmDialect"), !savedDialect.isEmpty {
             env["SKYDIVE_DS_DIALECT"] = savedDialect
         }
-        if let savedURL = defaults.string(forKey: "ms.saved.llmBaseURL"), !savedURL.isEmpty {
-            env["SKYDIVE_API_BASE_URL"] = savedURL
-        }
-        if let savedModel = defaults.string(forKey: "ms.saved.llmModel"), !savedModel.isEmpty {
-            env["SKYDIVE_MODEL"] = savedModel
+        if let profile = defaults.string(forKey: "ms.saved.bridgeProfile") {
+            if let bridge, let model = bridge.models.first(where: { $0.title == profile }) {
+                env["SKYDIVE_API_BASE_URL"] = bridge.endpoint
+                env["SKYDIVE_MODEL"] = model.id
+            }
+        } else {
+            env["SKYDIVE_MODEL"] = defaults.string(forKey: "ms.saved.llmModel")
+            env["SKYDIVE_API_BASE_URL"] = defaults.string(forKey: "ms.saved.llmBaseURL")
+            if let url = env["SKYDIVE_API_BASE_URL"], !url.isEmpty, bridge?.owns(url) != true,
+               let token = KeychainStore.load(account: llmKeyAccount) {
+                env["SKYDIVE_API_TOKEN"] = Self.sanitizeASCIIIdentifier(token)
+            }
         }
         if let savedASRMode = defaults.string(forKey: "ms.saved.asrMode"), !savedASRMode.isEmpty {
             env["SKYDIVE_ASR_MODE"] = savedASRMode
@@ -205,13 +212,6 @@ final class MiniSkydiveViewModel: ObservableObject {
         }
         if let savedASRModel = defaults.string(forKey: "ms.saved.asrModel"), !savedASRModel.isEmpty {
             env["SKYDIVE_ASR_MODEL"] = savedASRModel
-        }
-        if env["SKYDIVE_API_BASE_URL"] != CompanyProfile.endpoint, env["SKYDIVE_API_BASE_URL"] != nil,
-           let llmTok = KeychainStore.load(account: llmKeyAccount) {
-            let cleanTok = Self.sanitizeASCIIIdentifier(llmTok)
-            if !cleanTok.isEmpty {
-                env["SKYDIVE_API_TOKEN"] = cleanTok
-            }
         }
         if env["SKYDIVE_ASR_MODE"] == "http", let asrTok = KeychainStore.load(account: asrKeyAccount) {
             let cleanAsrTok = Self.sanitizeASCIIIdentifier(asrTok)
@@ -247,17 +247,21 @@ final class MiniSkydiveViewModel: ObservableObject {
     func syncConfigFromBackend() async {
         Task { await syncDeviceFromBackend(scanADB: false) }
         guard let cfg = await SkydiveSessionClient.fetchRuntimeConfig(wsURL: parsedWSURL), !isSavingConfig else { return }
+        applyRuntimeConfig(cfg)
+        session.screenCapture.updateCaptureQuality(maxEdge: cfg.captureMaxEdge, jpegQuality: cfg.captureJpegQuality)
+    }
+
+    private func applyRuntimeConfig(_ cfg: BackendRuntimeConfig) {
         llmDialect = cfg.llmDialect
         llmBaseURL = cfg.llmBaseURL
         llmModel = cfg.llmModel
-        activeCompany = usingCompanyEndpoint ? CompanyProfile(rawValue: cfg.llmModel) : nil
-        hasSavedLLMToken = !usingCompanyEndpoint && cfg.llmHasToken
+        activeBridgeModel = selectedBridgeModel
+        hasSavedLLMToken = !usingBridge && cfg.llmHasToken
         virtualCursorEnabled = cfg.virtualCursor
         asrMode = cfg.asrMode
         asrEndpoint = cfg.asrEndpoint
         asrModel = cfg.asrModel
         hasSavedASRToken = cfg.asrHasToken
-        session.screenCapture.updateCaptureQuality(maxEdge: cfg.captureMaxEdge, jpegQuality: cfg.captureJpegQuality)
     }
 
     private var backendHTTPBase: URL {
@@ -316,11 +320,11 @@ final class MiniSkydiveViewModel: ObservableObject {
         return String(String.UnicodeScalarView(scalars))
     }
 
-    func chooseCompany(_ profile: CompanyProfile) {
-        guard !isSavingConfig else { return }
+    func chooseBridgeModel(_ model: LocalBridge.Model) {
+        guard let bridge, !isSavingConfig else { return }
         llmDialect = "deepseek"
-        llmBaseURL = CompanyProfile.endpoint
-        llmModel = profile.rawValue
+        llmBaseURL = bridge.endpoint
+        llmModel = model.id
         llmTokenInput = ""
         asrMode = "local"
         asrTokenInput = ""
@@ -331,9 +335,13 @@ final class MiniSkydiveViewModel: ObservableObject {
         guard !isSavingConfig else { return }
         llmBaseURL = Self.sanitizeASCIIIdentifier(llmBaseURL)
         llmModel = Self.sanitizeASCIIIdentifier(llmModel)
+        if usingBridge && selectedBridgeModel == nil {
+            configBanner = "请通过桥接按钮选择模型。"
+            return
+        }
         asrEndpoint = Self.sanitizeASCIIIdentifier(asrEndpoint)
         asrModel = Self.sanitizeASCIIIdentifier(asrModel)
-        let newLLMTok = usingCompanyEndpoint ? "" : Self.sanitizeASCIIIdentifier(llmTokenInput)
+        let newLLMTok = usingBridge ? "" : Self.sanitizeASCIIIdentifier(llmTokenInput)
         let newASRTok = asrMode == "local" ? "" : Self.sanitizeASCIIIdentifier(asrTokenInput)
 
         if clearLLMToken {
@@ -362,7 +370,7 @@ final class MiniSkydiveViewModel: ObservableObject {
         let effectiveLLMTok: String? = clearLLMToken ? nil : (newLLMTok.isEmpty ? nil : newLLMTok)
         let effectiveASRTok: String? = clearASRToken ? nil : (newASRTok.isEmpty ? nil : newASRTok)
 
-        Task {
+        Task { [llmBaseURL, llmDialect, llmModel] in
             let result = await SkydiveSessionClient.postRuntimeConfig(
                 wsURL: parsedWSURL,
                 llmDialect: llmDialect,
@@ -380,23 +388,15 @@ final class MiniSkydiveViewModel: ObservableObject {
             self.isSavingConfig = false
             switch result {
             case .success(let updated):
-                self.llmDialect = updated.llmDialect
-                self.llmBaseURL = updated.llmBaseURL
-                self.llmModel = updated.llmModel
-                self.virtualCursorEnabled = updated.virtualCursor
-                self.asrMode = updated.asrMode
-                self.asrEndpoint = updated.asrEndpoint
-                self.asrModel = updated.asrModel
-                self.activeCompany = self.usingCompanyEndpoint ? CompanyProfile(rawValue: updated.llmModel) : nil
-                self.hasSavedLLMToken = !self.usingCompanyEndpoint && updated.llmHasToken
-                self.hasSavedASRToken = updated.asrHasToken
+                self.applyRuntimeConfig(updated)
+                self.defaults.set(self.activeBridgeModel?.title, forKey: "ms.saved.bridgeProfile")
                 self.defaults.set(updated.llmDialect, forKey: "ms.saved.llmDialect")
                 self.defaults.set(updated.llmBaseURL, forKey: "ms.saved.llmBaseURL")
                 self.defaults.set(updated.llmModel, forKey: "ms.saved.llmModel")
                 self.defaults.set(updated.asrMode, forKey: "ms.saved.asrMode")
                 self.defaults.set(updated.asrEndpoint, forKey: "ms.saved.asrEndpoint")
                 self.defaults.set(updated.asrModel, forKey: "ms.saved.asrModel")
-                self.configBanner = self.activeCompany.map { "已切换到" + $0.title } ?? "Saved & applied"
+                self.configBanner = self.activeBridgeModel.map { "已切换到" + $0.title } ?? "Saved & applied"
             case .failure(let err):
                 self.configBanner = "保存失败：\(err.localizedDescription)"
                 await self.syncConfigFromBackend()

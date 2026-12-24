@@ -2,7 +2,6 @@ import asyncio
 import copy
 import io
 import json
-import time
 
 from PIL import Image, ImageDraw
 

@@ -388,7 +388,7 @@ class SharedKVCacheMemory32K:
     def messages(self, *, image_limit: int | None = None) -> list[dict[str, Any]]:
         """Format the conversation, optionally skipping encoding of off-wire images.
 
-        Match company_responses.convert: keep the latest visual turn intact
+        Match responses_bridge.convert: keep the latest visual turn intact
         (even a long motion sequence), then fill the budget from recent frames.
         This view leaves the underlying history available for later recall.
         """

@@ -2,14 +2,16 @@ import AppKit
 import MiniSkydiveKit
 import SwiftUI
 
-struct CompanyModelButtons: View {
+struct BridgeModelButtons: View {
     @ObservedObject var vm: MiniSkydiveViewModel
+    let bridge: LocalBridge
+
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(CompanyProfile.allCases, id: \.rawValue) { profile in
-                let selected = vm.activeCompany == profile
-                Button { vm.chooseCompany(profile) } label: {
-                    Label(profile.title, systemImage: selected ? "checkmark.circle.fill" : "circle")
+            ForEach(bridge.models) { model in
+                let selected = vm.activeBridgeModel?.id == model.id
+                Button { vm.chooseBridgeModel(model) } label: {
+                    Label(model.title, systemImage: selected ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(selected ? Color.white : Color.primary)
                         .frame(maxWidth: .infinity)
@@ -18,7 +20,7 @@ struct CompanyModelButtons: View {
                                     in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
-                .help(profile.rawValue + " · 切换并保存，使用本地语音识别")
+                .help(model.id + " · 切换并保存，使用本地语音识别")
             }
         }
         .disabled(vm.isSavingConfig || vm.connection != .connected)
@@ -84,10 +86,12 @@ struct SettingsWindowView: View {
 
     private var apiTab: some View {
         Form {
-            Section("公司模型 · 点击即生效") {
-                CompanyModelButtons(vm: vm)
-                Text("使用本机授权和本地语音识别，无需填写 API Key。")
-                    .font(.caption).foregroundStyle(.secondary)
+            if let bridge = vm.bridge {
+                Section("本地桥接 · 点击即生效") {
+                    BridgeModelButtons(vm: vm, bridge: bridge)
+                    Text("使用本机授权和本地语音识别，无需填写 API Key。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
 
             Section("Vision Reasoning LLM & Realtime API") {
@@ -101,7 +105,7 @@ struct SettingsWindowView: View {
                     .font(.system(.body, design: .monospaced))
                 TextField(vm.llmDialect == "deepseek" ? "Vision Model" : "Realtime Model ID", text: $vm.llmModel)
                     .font(.system(.body, design: .monospaced))
-                if !vm.usingCompanyEndpoint {
+                if !vm.usingBridge {
                     HStack {
                         SecureField(
                             vm.hasSavedLLMToken ? "Saved (enter to replace)" : "API Key (sk-...)",

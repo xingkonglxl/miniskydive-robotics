@@ -1,6 +1,6 @@
 # Dual-arm guide · 双臂仿真指南
 
-[Lift the pot · 双臂抬锅](https://619lyz.github.io/skydive-in-robotics/dual/) · [Stack two blocks · 积木堆叠](https://619lyz.github.io/skydive-in-robotics/dual/?task=stack_blocks_two)
+[Standalone simulator · 下载独立站点](../../README.md#立即体验) · [Local URLs · 本地入口](../../README.md#本地启动与直达入口)
 
 Choose **双臂仿真** on the home page. For offline use, keep the `web/` directory intact and open [`web/dual/index.html`](../web/dual/index.html). Two Franka Panda arms share a MuJoCo scene. The main view shows both arms, and each wrist camera shows one grasp.
 

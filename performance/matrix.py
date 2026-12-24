@@ -11,9 +11,9 @@ SRC = HERE.parent / "miniskydive" / "src"
 
 def lane(args):
     sys.path.insert(0, str(SRC))
-    from skydive_agent.llm.company_responses import MODELS
+    from skydive_agent.llm.responses_bridge import DEEPSEEK, GPT
 
-    short = "gpt" if args.lane == 0 else "ds"
+    short, model = ("gpt", GPT) if args.lane == 0 else ("ds", DEEPSEEK)
     folder = "macmap" if args.mac_buttons else "retry" if args.mode else "matrix"
     failures = 0
     for effort, mode in [
@@ -39,7 +39,7 @@ def lane(args):
             "--control",
             mode,
             "--model",
-            MODELS[args.lane],
+            model,
             "--effort",
             effort,
             "--out-dir",

@@ -158,11 +158,12 @@ function indicator(value) {
 
 function render(data) {
   const fragment = document.createDocumentFragment();
-  if (!Array.isArray(data.models) || !data.models.length) throw Error();
+  if (!Array.isArray(data.models)) throw Error();
+  if (!data.models.length) fragment.append('尚未配置本地模型桥接。');
   for (const model of data.models) {
     if (!model.options.includes(model.effort)) throw Error();
     const card = document.querySelector('#card').content.firstElementChild.cloneNode(true);
-    const gpt = model.id.startsWith('gpt');
+    const gpt = model.name === 'GPT';
     card.classList.toggle('gpt', gpt);
     card.querySelector('.mark path').setAttribute('d', gpt
       ? 'M12 2 22 8v8l-10 6L2 16V8ZM2 8l10 6 10-6M12 14v8M7 5l10 6v8M7 11l10-6'

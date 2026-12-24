@@ -20,14 +20,18 @@ inputs = {"default": "默认系统提示 · 截图", "text": "纯文字 · 11＋
 def load_results(path: Path) -> list[dict]:
     payload = path.read_bytes()
     if hashlib.sha256(payload).hexdigest() != RESULTS_SHA256:
-        raise RuntimeError("Results changed: review the new measurements before rebuilding.")
+        raise RuntimeError(
+            "Results changed: review the new measurements before rebuilding."
+        )
     return json.loads(payload)
 
 
 def load_frame(runs_dir: Path) -> bytes:
     payload = (runs_dir / "xyz-group/initial.jpg").read_bytes()
     if hashlib.sha256(payload).hexdigest() != FRAME_SHA256:
-        raise RuntimeError("Input frame changed: review the new measurements before rebuilding.")
+        raise RuntimeError(
+            "Input frame changed: review the new measurements before rebuilding."
+        )
     return payload
 
 
@@ -138,13 +142,13 @@ tr td:before{font-weight:400;color:var(--dim)}article{padding:15px}
 <p>这里的快捷指令映射到 <code>low</code>，调节模型推理强度。它不能开通服务商的加速通道，也不能据此确认某次请求使用了加速服务。</p></article>
 <article><h3>Claude Code 的 Fast 模式</h3>
 <p>需要模型、服务通道和账户权限支持。本批回执从初始化到结束都显示 <code>fast_mode_state: off</code>，且 <code>usage.speed: standard</code>。没有一组能确认为 Fast 实测。</p></article></div>
-<p>按测试当日官方文档，Opus 5.6 的 Fast 模式限特定服务渠道（如符合条件的 Google Cloud 环境）；Sonnet 5.6 未列为支持型号。公司模型目录中能看到型号，不能据此判定拥有 Fast 或图像调用权限。</p>
+<p>按测试当日官方文档，Opus 5.6 的 Fast 模式限特定服务渠道（如符合条件的 Google Cloud 环境）；Sonnet 5.6 未列为支持型号。所选模型目录中能看到型号，不能据此判定拥有 Fast 或图像调用权限。</p>
 <p class="sub">官方说明（点击才联网）：<a href="https://code.claude.com/docs/en/fast-mode#opus-5-6-and-fast-mode" rel="noreferrer" target="_blank">Claude Code Fast 模式</a>　·　<a href="https://platform.claude.com/docs/en/build-with-claude/fast-mode" rel="noreferrer" target="_blank">Claude API Fast 模式</a></p>
 </section>
 <section><div class="eyebrow">04　/　恢复后如何比较</div>
 <h2>先确认通道，再做黑碗入盘实测</h2>
-<p>公司网关提示“客户端存在异常”，要求使用标准 Claude Code 客户端或联系管理员。已使用官方 CLI，但仅凭这条提示无法判断具体触发了哪项策略。</p>
-<div class="notice"><b>交给公司管理员排查：</b> 请确认官方 Claude Code 的非交互带图请求是否受支持、可用的正式视觉接口，以及两个型号各自的 Fast 权限。</div>
+<p>模型网关提示“客户端存在异常”，要求使用标准 Claude Code 客户端或联系管理员。已使用官方 CLI，但仅凭这条提示无法判断具体触发了哪项策略。</p>
+<div class="notice"><b>交给管理员排查：</b> 请确认官方 Claude Code 的非交互带图请求是否受支持、可用的正式视觉接口，以及两个型号各自的 Fast 权限。</div>
 <ol>
 <li><b>先复核回执。</b> 经管理员确认恢复后，用同一初图重新读取 X；同时核实返回模型、思考档位配置和速度字段。若仅有标准速度，将其单列。</li>
 <li><b>再运行隔离基准。</b> 当前桌面应用尚未加入 Claude 模型菜单。已准备 <code>claude_cli_bench.py</code> 与 <code>numeric_bench.py</code> 的独立通道，经官方 CLI 发送截图并沿用 MiniSkydive 运行时；恢复权限后才能得到真实成绩。</li>
@@ -165,7 +169,9 @@ tr td:before{font-weight:400;color:var(--dim)}article{padding:15px}
 </main></body></html>"""
 
 
-def build(runs_dir: Path, output_path: Path, results_path: Path = DEFAULT_RESULTS) -> int:
+def build(
+    runs_dir: Path, output_path: Path, results_path: Path = DEFAULT_RESULTS
+) -> int:
     rows = load_results(results_path)
     frame = load_frame(runs_dir)
     page = (

@@ -1,25 +1,32 @@
 # MiniSkydive Robotics Lab
 
-这是 MiniSkydive 与机械臂增量控制仿真器的个人研究仓库，保存两者的上游基线、
-本地功能改动、配置和可复现测试工具。仓库按私有备份用途整理，不包含密钥、
-登录令牌、模型权重、原始运行截图或个人会话日志。
+本项目将 MiniSkydive 桌面助手与浏览器机械臂仿真器放在一起，提供可复现的屏幕操作实验。
+仿真在浏览器本地运行，不需要登录、模型密钥或安装桌面助手。
 
 ## 立即体验
 
-> **[下载增强版离线仿真器 ZIP](https://github.com/xingkonglxl/miniskydive-robotics/releases/download/sim-v1/MiniSkydive-Simulator.zip)**
->
-> 下载并解压后，双击根目录 `index.html` 打开启动页。离线包无需安装依赖或启动
-> 本地服务，包含 7 个单臂和 3 个双臂场景、基座系 XYZ 数值/目标控制、双臂同步、
-> 两路/三路相机以及全部本地模型与材质资源。也可以在启动页选择单臂数值专注版、
-> 单臂完整版或双臂入口。
+**[下载仿真站 ZIP](https://github.com/xingkonglxl/miniskydive-robotics/archive/refs/heads/gh-pages.zip)** · [查看独立站点分支](https://github.com/xingkonglxl/miniskydive-robotics/tree/gh-pages)
 
-上游原版在线入口：
+在电脑上解压整个 ZIP，双击根目录的 `index.html`。从首页进入单臂数值专注版、
+拖拽控制台、点按控制或双臂协同。7 个单臂和 3 个双臂任务的物理引擎、模型和材质均已打包，
+断网也能运行。浏览器需支持 WebGL 和 WebAssembly。
 
-- [单臂仿真（上游原版）](https://619lyz.github.io/skydive-in-robotics/#sim)
-- [双臂仿真（上游原版）](https://619lyz.github.io/skydive-in-robotics/dual/)
+## 独立站点部署
 
-本私有仓库未开启 GitHub Pages；上面两个在线地址由上游项目托管，不包含本仓库的
-增强功能。增强版请下载上面的离线包，或按下文在本地启动。
+`gh-pages` 分支保存本站静态文件。当前尚未启用托管，仓库有访问权限的用户可直接下载。
+启用 GitHub Pages 时，在 **Settings → Pages → Deploy from a branch** 选择
+`gh-pages` 和 `/ (root)`，保存后等待部署完成。默认地址为
+`https://xingkonglxl.github.io/miniskydive-robotics/`。
+
+在仓库根目录构建和验证同一份离线包（构建仅需 Python 3，验证另需 Playwright 和 Chrome）：
+
+```sh
+python3 skydive-in-robotics/packaging/package_sim.py
+python3 skydive-in-robotics/packaging/check_package.py MiniSkydive-Simulator.zip
+```
+
+更新站点时，将解压后 `MiniSkydive-Simulator/` 中的 `index.html`、`LICENSE.txt`
+和整个 `web/` 替换到 `gh-pages` 工作树根目录，核对变更后提交。保持入口与资源的相对位置。
 
 ## 本地启动与直达入口
 
@@ -102,8 +109,9 @@ pytest -q -k 'not test_compiled_windows_exe_pe64_headers_and_zero_secrets'
 ```
 
 启动桌面版或后端前，先在本机配置模型端点，或在应用设置里填写自己的 OpenAI
-兼容视觉模型。`config.toml` 中的模型名和回环桥地址属于本机联调配置；仓库不提供
-对应凭据。Silero VAD 模型权重不随仓库分发；需要运行 VAD 测试时另装
+兼容视觉模型。默认配置是占位值；可复制 `miniskydive/.env.example` 为同目录
+`.env.local`，设置 `SKYDIVE_API_BASE_URL`、`SKYDIVE_MODEL` 和 `SKYDIVE_API_TOKEN`。
+Silero VAD 模型权重不随仓库分发；需要运行 VAD 测试时另装
 `silero-vad`（或提供模型路径），例如 `python -m pip install --no-deps silero-vad`。
 Windows 安装包构建测试依赖未入库的 `dist/` 产物，默认排除。
 
@@ -123,7 +131,7 @@ cd performance
 ### 本机桥接与联调
 
 浮窗中，`/fast` 是低推理强度的快捷键，`/think` 查询当前设置。服务档单独控制：
-公司 GPT 会话用 `/speed fast` 请求 `priority`（可能增加用量），`/speed default`
+桥接的 GPT 会话用 `/speed fast` 请求 `priority`（可能增加用量），`/speed default`
 恢复不指定档位，重连后也会恢复。发 `/speed` 可分别查看最近动作和复核的桥接
 回执；若显示 `default` 或未确认，不能当作优先档。分流时两阶段的模型名可以不同，
 桥接名本身也不能证明底层构建版本。浮窗不会通过 `/deep` 改动全局路由。
@@ -136,9 +144,28 @@ cd integrations/valen
 npm test
 ```
 
-运行桥接前设置固定的回环端口和本机令牌文件，例如
-`VALEN_BRIDGE_PORT=47181` 与 `VALEN_BRIDGE_TOKEN_FILE=/path/to/token`，再执行
-`npm start`。`verify_models.py` 会向该桥接发送合成图片；`verify_installed.py`
+桥接是可选功能。macOS 应用、Python 和 Node 启动时读取同一份
+`~/.config/miniskydive/bridge.json`（可用 `SKYDIVE_BRIDGE_CONFIG` 指定绝对路径）。
+未配置时可使用标准 API，快捷切换按钮不显示。示例（用实际端口和模型 ID 替换）：
+
+```json
+{
+  "port": 41001,
+  "upstream_port": 41002,
+  "gpt": "vision-a",
+  "deepseek": "vision-b",
+  "token_file": "/absolute/path/to/bridge-token"
+}
+```
+
+`port` 为桥接监听端口，`upstream_port` 对应已运行的本地 `POST /responses` 适配器。
+令牌单独保存在仓库外，仅文件所有者可读写（32–4096 个可见 ASCII 字符，权限 600）。
+若 DeepSeek 实际回执使用不同的 ID，可加 `deepseek_receipt` 指定唯一允许的别名。
+在 `integrations/valen` 下执行 `npm start`，重启应用后选择 GPT 或 DeepSeek。
+命令行后端需在 `.env.local` 中设置 `SKYDIVE_API_BASE_URL=http://127.0.0.1:41001/v1`
+及对应 `SKYDIVE_MODEL`；基准直接使用桥接配置。
+
+`verify_models.py` 会向该桥接发送合成图片；`verify_installed.py`
 还要求 MiniSkydive 已登记安装路径并具备本机 SenseVoice、Silero VAD 和 macOS
 `say`/`afconvert`。这些脚本不会自动下载模型或写入真实凭据。
 

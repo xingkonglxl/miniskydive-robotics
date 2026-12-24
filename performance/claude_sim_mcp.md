@@ -52,7 +52,7 @@ claude --model claude-opus-5-6 --effort low --mcp-config .venv/single-arm.json
   [官方说明](https://code.claude.com/docs/en/fast-mode#opus-5-6-and-fast-mode)指出，
   在 Anthropic API 上指定 Opus 5.6 时，即使面板开启，也可能按标准档执行。
   组织策略、网关的可用性判断和限流也会影响结果。低推理强度并不代表启用了 Fast。
-- 若 shell 的本地代理已停止、但系统网络能连接已配置的公司网关，可加 `--direct-gateway`。
+- 若 shell 的本地代理已停止、但系统网络能连接已配置的模型网关，可加 `--direct-gateway`。
   只在子进程的代理例外列表中追加 `ANTHROPIC_BASE_URL` 对应的 HTTPS 主机，保留原有例外。
 
 首次使用专用工作目录时，Claude

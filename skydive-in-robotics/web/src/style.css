@@ -126,9 +126,6 @@ svg {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
-.brand-star {
-  margin-left: -3px;
-}
 nav {
   margin-left: auto;
   gap: 12px;
@@ -1278,9 +1275,6 @@ button[data-motion].held {
   .brand {
     font-size: 13px;
     gap: 6px;
-  }
-  .brand-star {
-    display: none;
   }
   .control-column:not(.joint-hidden):not(.ee-hidden) {
     grid-template-columns: 1fr;

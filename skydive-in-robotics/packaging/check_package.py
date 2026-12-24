@@ -30,13 +30,10 @@ def test(page, home):
         page.set_viewport_size({"width": width, "height": 828})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
-    for name in ("welcome", "numeric", "axis", "dual"):
+    for name in ("button", "numeric", "axis", "dual"):
         page.goto(home)
         page.locator("#" + name).click()
         page.wait_for_url("**/web/**")
-        if name == "welcome":
-            page.wait_for_selector("#welcome[open]")
-            page.click("#enterSim")
         page.wait_for_function("window.skydive?.getState?.()?.sceneId")
         scene_ids = page.evaluate("skydive.listScenes().map(s=>s.id)")
         print(name, scene_ids, flush=True)
@@ -71,8 +68,11 @@ def test(page, home):
             continue
         if page.is_visible("#dismissFocusTip"):
             page.click("#dismissFocusTip")
-        if name == "welcome":
-            assert page.is_visible("#buttonMode")
+        if name == "button":
+            assert page.locator("#buttonMode").get_attribute("aria-pressed") == "true"
+            page.click(".brand")
+            page.wait_for_function("document.getElementById('welcome').open")
+            assert page.is_visible("#welcome[open]")
             continue
         assert page.evaluate("document.body.matches('.axis-mode:not(.numeric-mode)')")
         assert page.is_visible("#gizmo") and page.is_visible("#tcpVector")

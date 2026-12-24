@@ -8,14 +8,13 @@ host = "127.0.0.1"
 port = 8790
 
 [llm]
-base_url = "http://127.0.0.1:47181/v1"
-model = "gpt-6.3-astra"
+base_url = "http://127.0.0.1:8000/v1"
+model = "your-vision-model"
 dialect = "deepseek"
 api_key_env = "SKYDIVE_API_TOKEN"
 timeout_s = 60.0
 action_max_tokens = 768
-company_effort = "low"
-company_preferences_file = "~/Library/Application Support/Skydive-Agent/effort.json"
+bridge_effort = "low"
 reflect_max_tokens = 6144
 reflect_reasoning_effort = "low"
 
@@ -33,7 +32,7 @@ keep_initial_frame = false
 compact_evicted_summary = true
 prefill_on_rollover = true
 image_token_estimate = 900
-runs_dir = "~/Library/Application Support/Skydive-Agent/runs"
+runs_dir = "runs"
 persistent_desktop_memory = false
 restore_recent_memory = false
 

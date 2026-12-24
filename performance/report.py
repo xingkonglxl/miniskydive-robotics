@@ -10,7 +10,7 @@ from statistics import median
 from PIL import Image
 
 
-from report_utils import read_json, script_json
+from report_utils import model_family, read_json, require, script_json
 
 ROOT = Path(__file__).resolve().parent
 
@@ -26,7 +26,7 @@ def picture(path, width=840):
 def datum(root, folder, passed, note):
     p = root / folder
     d = read_json(p / "case.json")
-    assert d["mode"] == "company_model" and d["page_setup"]["scene"]["sceneId"] == "spatial03"
+    require(d["page_setup"]["scene"]["sceneId"] == "spatial03", folder)
     fast = d["fast_calls"]
     ref = d["reflection_calls"]
     tt = [v["ttft_ms"] for v in fast if v["ttft_ms"]]
@@ -64,9 +64,14 @@ def datum(root, folder, passed, note):
             f"{a['index']:02d}  {title}",
             a["after_state"],
         )
-    shot("final.jpg", "终图 · " + ("已放稳" if passed else "未完成"), d["final_state"], 1180)
+    shot(
+        "final.jpg",
+        "终图 · " + ("已放稳" if passed else "未完成"),
+        d["final_state"],
+        1180,
+    )
     return dict(
-        name=("GPT" if d["model"].startswith("gpt") else "DeepSeek"),
+        name=model_family(d),
         level={"high": "高", "low": "快速"}[d["effort"]],
         control="点按" if d["control"] == "button" else "拖拽",
         src=folder,
@@ -150,7 +155,15 @@ CASES = [
 def build(root, output):
     data = [datum(root, *c) for c in CASES]
     levels = read_json(root / "levels.json")
-    assert len(levels) == 9 and all(v["hit"] and v["json"] for v in levels)
+    require(
+        len(levels) == 9 and all(v["hit"] and v["json"] for v in levels),
+        "effort results",
+    )
+    for record in levels:
+        if record["model"] not in ("GPT", "DeepSeek"):
+            record["model"] = model_family(
+                {"mode": "company_model", "model": record["model"]}
+            )
     template = (ROOT / "report-template.html").read_text(encoding="utf-8")
     replacements = {
         "HERO": data[0]["shots"][-1]["url"],
@@ -162,9 +175,12 @@ def build(root, output):
     }
     for key, val in replacements.items():
         marker = "__" + key + "__"
-        assert marker in template, f"Template marker missing: {marker}"
+        require(marker in template, f"Template marker missing: {marker}")
         template = template.replace(marker, val)
-    assert not any("__" + key + "__" in template for key in replacements)
+    require(
+        not any("__" + key + "__" in template for key in replacements),
+        "template markers",
+    )
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(template, encoding="utf-8")
     review = [{k: v for k, v in row.items() if k != "shots"} for row in data]

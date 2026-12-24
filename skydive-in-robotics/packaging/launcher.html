@@ -40,30 +40,31 @@ svg{display:block;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.8;s
 .card span{flex:1}
 .card small{color:#516685;display:block;font-size:15px}
 footer{padding:0 4px}
-footer a{text-decoration:underline;text-underline-offset:3px}
+footer a{white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:810px){
   .options{gap:13px}.card{padding:19px;gap:12px}.card svg:first-child{width:43px;height:43px;padding:7px}
   .card b{font-size:19px}
 }
 @media(max-width:690px){
   main{padding:20px 16px 32px}.options{grid-template-columns:auto;margin-top:14px}
-  header{margin-bottom:17px}.hero img{width:49%;height:160px;top:4px;right:-3%}.hero:after{top:7%;right:3%;width:39%}
+  header{margin-bottom:17px}.hero img{width:49%;height:160px;top:25px;right:-3%}.hero:after{top:44px;right:3%;width:39%}
+  .eyebrow{font-size:13px;letter-spacing:.03em}
   h1{font-size:clamp(30px,7vw,40px);max-width:52%}h1 span{display:block}
-  .hero p{font-size:16px;max-width:100%;margin-top:34px}
-  .primary{margin-top:20px;justify-content:space-between;width:100%}
+  .hero p{font-size:16px;max-width:100%;margin-top:56px}
+  .primary{gap:8px;padding-inline:14px;margin-top:20px;font-size:15px;white-space:nowrap;justify-content:space-between;width:100%}
 }
 </style>
 <main>
   <header>
     <b><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21h16M7 21l1-5 7-6-4-5M5 6l3-3 3 2M4 6l1 4 4 1"/><circle cx="15" cy="10" r="2.7"/><circle cx="10" cy="16" r="2.2"/></svg>MiniSkydive</b>
-    <a id="welcome" href="./web/index.html">原版欢迎页 ↗</a>
+    <a id="button" href="./web/index.html#sim">点按控制 ↗</a>
   </header>
   <section class="hero">
     <img src="./web/assets/panda-star.webp" alt="">
-    <div class="eyebrow">离线仿真</div>
+    <div class="eyebrow">7 个单臂任务 · 3 个双臂任务</div>
     <h1>机械臂<span>仿真台</span></h1>
     <p>对照主视角和腕部画面，输入 XYZ 后按回车移动夹爪。可随时切换增量或目标坐标。</p>
-    <a class="primary" id="numeric" href="./web/index.html?control=numeric#focus">进入单臂 · 数值专注版
+    <a class="primary" id="numeric" href="./web/index.html?control=numeric#focus">单臂数值专注版
       <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
     </a>
   </section>
@@ -75,10 +76,10 @@ footer a{text-decoration:underline;text-underline-offset:3px}
     </a>
     <a class="card" id="dual" href="./web/dual/index.html">
       <svg width="54" height="54" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27h8m10 0h8M7 27v-8l-3-8 6-5 3 3-1 4m13 14v-8l3-8-6-5-3 3 1 4"/><rect x="12" y="16" width="8" height="8" rx="1.5"/><circle cx="4" cy="11" r="2"/><circle cx="28" cy="11" r="2"/></svg>
-      <span><b>双臂 · 协同操作</b><small>对照左右腕部相机，同步抬锅或分步堆叠积木。</small></span>
+      <span><b>双臂 · 协同操作</b><small>对照左右腕部相机，体验抬锅、堆叠与分拣。</small></span>
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
     </a>
   </section>
-  <footer><span>请在电脑浏览器中打开，保留同目录的 web 文件夹。</span><span>基于 619lyz / Skydive in Robotics　<a href="./LICENSE.txt">MIT 许可</a></span></footer>
+  <footer><span>请用电脑浏览器操作 · 物理仿真在浏览器本地运行。</span><span>基于 <a href="https://github.com/619lyz/skydive-in-robotics" target="_blank" rel="noopener noreferrer">619lyz / Skydive in Robotics</a>　<a href="./LICENSE.txt">MIT 许可</a></span></footer>
 </main>
 </html>

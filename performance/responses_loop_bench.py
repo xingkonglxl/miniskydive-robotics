@@ -39,7 +39,7 @@ from claude_sim_mcp import (
 )
 from numeric_bench import DUAL_SCENES
 from skydive_agent.config import LLMConfig
-from skydive_agent.llm import company_responses as bridge
+from skydive_agent.llm import responses_bridge as bridge
 
 
 POLICIES = ("adaptive", "latest", "full")
@@ -214,7 +214,7 @@ def model_request(client, args, history, tools, record):
             "stream": True,
             "store": False,
             "max_output_tokens": bridge.output_budget(
-                LLMConfig(model=args.model, company_effort=args.effort)
+                LLMConfig(model=args.model, bridge_effort=args.effort)
             ),
         }
         if args.effort != "default":
@@ -254,8 +254,8 @@ def model_request(client, args, history, tools, record):
         )
         actual = record["actual_model"]
         if actual != args.model and (args.model, actual) != (
-            "deepseek-v4-flash",
-            "deepseek-flash",
+            bridge.DEEPSEEK,
+            bridge.DEEPSEEK_RECEIPT,
         ):
             record["model_mismatch"] = True
             raise TrialError("actual model differs from requested model")
@@ -355,7 +355,7 @@ def parse_args(argv=None):
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--scene", choices=ALL_SCENES, default="spatial03")
     parser.add_argument("--view", choices=VIEWS, default="compact")
-    parser.add_argument("--model", choices=bridge.MODELS, default=bridge.MODELS[0])
+    parser.add_argument("--model", choices=bridge.MODELS, default=bridge.GPT)
     parser.add_argument("--effort", default="low")
     parser.add_argument("--tier", choices=("priority", "default", "auto"))
     parser.add_argument(
@@ -377,7 +377,7 @@ def parse_args(argv=None):
     args = parser.parse_args(argv)
     if args.effort not in bridge.EFFORTS[args.model]:
         parser.error(f"{args.model} 不支持推理强度 {args.effort}")
-    if args.tier and args.model != bridge.MODELS[0]:
+    if args.tier and args.model != bridge.GPT:
         parser.error(f"{args.model} 不支持 --tier")
     if not 1 <= args.ui_timeout <= 30_000:
         parser.error("--ui-timeout 必须在 1–30000 毫秒之间")
@@ -631,7 +631,9 @@ class Trial:
 
 
 def main(argv=None):
-    return Trial(parse_args(argv)).finish_and_summarize()
+    args = parse_args(argv)
+    bridge.require_bridge()
+    return Trial(args).finish_and_summarize()
 
 
 if __name__ == "__main__":

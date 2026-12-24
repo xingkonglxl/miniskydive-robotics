@@ -10,30 +10,47 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
 import sys
 from pathlib import Path
 from statistics import median
+from unittest.mock import patch
 
-HERE = Path(__file__).resolve().parent
+from report_utils import count_input_images
 
 
-def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser()
+def case_parser(*, numeric=False):
+    p = argparse.ArgumentParser(description="MiniSkydive simulator benchmark")
     p.add_argument("--code-root", type=Path, required=True)
     p.add_argument("--label", required=True)
-    p.add_argument(
-        "--model",
-        choices=("gpt-6.3-astra", "deepseek-v4-flash"),
-        default="gpt-6.3-astra",
-    )
+    p.add_argument("--model", help="Configured bridge model ID (defaults to GPT)")
     p.add_argument("--effort", default="low")
-    p.add_argument("--control", choices=("axis", "button"), required=True)
+    controls = ("axis", "button", "numeric") if numeric else ("axis", "button")
+    p.add_argument("--control", choices=controls, required=True)
     p.add_argument("--max-steps", type=int, default=28)
     p.add_argument("--max-seconds", type=float, default=180.0)
-    p.add_argument("--mac-buttons", action="store_true")
     p.add_argument("--out-dir", type=Path, required=True)
-    return p.parse_args()
+    p.set_defaults(claude=False, dry_run=False, sim_prompt=False, mac_buttons=False)
+    return p
+
+
+def prepare_case(parser, args):
+    """Import only the requested source tree, then check module cache hits too."""
+    args.code_root = args.code_root.expanduser().resolve()
+    args.out_dir = args.out_dir.expanduser().resolve()
+    with patch.object(sys, "path", [str(args.code_root), *sys.path]):
+        from skydive_agent.agent import runtime
+        from skydive_agent.llm import client, responses_bridge
+        import sim_bench as bench
+
+    args.imports = {}
+    for module in (runtime, client, responses_bridge):
+        path = Path(module.__file__).resolve()
+        if not path.is_relative_to(args.code_root):
+            raise RuntimeError(f"wrong import: {path} not under {args.code_root}")
+        args.imports[path.stem] = str(path)
+    if args.model is None:
+        args.model = responses_bridge.GPT
+    bench.validate_args(parser, args)
 
 
 def iso_epoch(value: str) -> float:
@@ -42,25 +59,47 @@ def iso_epoch(value: str) -> float:
     return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
 
 
-def observe_sent_images(company_responses):
-    """Count image parts on each converted request without changing its contents."""
+async def run_measured(bench, args, **options):
+    """Count converted images only during this isolated benchmark run."""
     counts = []
-    convert = company_responses.convert
+    bridge = bench.responses_bridge
+    convert = bridge.convert
 
     def observe_images(*args, **kwargs):
         items = convert(*args, **kwargs)
-        counts.append(
-            sum(
-                part.get("type") == "input_image"
-                for item in items
-                if isinstance(item.get("content"), list)
-                for part in item["content"]
-            )
-        )
+        counts.append(count_input_images(items))
         return items
 
-    company_responses.convert = observe_images
-    return counts
+    with patch.object(bridge, "convert", observe_images):
+        rc, result = await bench.run_case(
+            args, viewport={"width": 1280, "height": 828}, **options
+        )
+    return {
+        "label": args.label,
+        "code_root": str(args.code_root),
+        "imports": args.imports,
+        "model": args.model,
+        "effort": args.effort,
+        "control": args.control,
+        "mac_buttons": args.mac_buttons,
+        "exit_code": rc,
+        "duration_s": result.get("duration_s"),
+        "status": (result.get("runtime_result") or {}).get("status"),
+        "metrics": result.get("metrics") or {},
+        "final_state": result.get("final_state") or {},
+        "model_reported_done": result.get("model_reported_done"),
+        "timing": diagnostics_timing(args.out_dir / "diagnostics.log"),
+        "sent_images_per_call": counts,
+    }, result.get("page_setup") or {}
+
+
+def save_summary(out_dir, summary):
+    (out_dir / "loop_summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False),
+        encoding="utf-8",
+    )
+    print(json.dumps(summary, ensure_ascii=False), flush=True)
+    return summary["exit_code"]
 
 
 def diagnostics_timing(path: Path) -> dict:
@@ -138,32 +177,18 @@ def diagnostics_timing(path: Path) -> dict:
     }
 
 
-async def main() -> int:
-    args = parse_args()
-    code_root = args.code_root.expanduser().resolve()
-    out_dir = args.out_dir.expanduser().resolve()
-    os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
-    sys.path.insert(0, str(code_root))
-    import skydive_agent.agent.runtime as runtime_mod
-    import skydive_agent.llm.client as client_mod
+def parse_args(argv=None) -> argparse.Namespace:
+    parser = case_parser()
+    parser.add_argument("--mac-buttons", action="store_true")
+    args = parser.parse_args(argv)
+    prepare_case(parser, args)
+    return args
 
-    if not Path(runtime_mod.__file__).resolve().is_relative_to(code_root):
-        raise RuntimeError(
-            f"wrong runtime import: {runtime_mod.__file__} not under {code_root}"
-        )
 
-    sys.path.insert(0, str(HERE))
+async def main(argv=None) -> int:
+    args = parse_args(argv)
     import sim_bench as bench
-    from skydive_agent.llm import company_responses
 
-    if not Path(company_responses.__file__).resolve().is_relative_to(code_root):
-        raise RuntimeError(
-            "wrong company_responses import: "
-            f"{company_responses.__file__} not under {code_root}"
-        )
-
-    wire_counts = observe_sent_images(company_responses)
-    bench.VIEWPORT.update(width=1280, height=828)
     instructions = (
         "你操作的是机器人仿真网页，左图全景、右图腕部。仅用画面下方的控件。"
         "若为点按模式点击平移步长预设值，再点轴的加减号，可重复点同一按钮；"
@@ -171,6 +196,7 @@ async def main() -> int:
         "每次看最新截图给出下一步。不能直接拖动物体或使用脚本，不要切换控制模式。"
         "松爪确认碗已稳定在白盘上才算完成。"
     )
+    executor = bench.RestrictedWebExecutor
     if args.mac_buttons:
 
         class MacButtons(bench.RestrictedWebExecutor):
@@ -185,52 +211,12 @@ async def main() -> int:
                     )
                 return await super().execute(cmd, frame)
 
-        bench.RestrictedWebExecutor = MacButtons
+        executor = MacButtons
 
-    bargs = bench.parse_args(
-        [
-            "--model",
-            args.model,
-            "--effort",
-            args.effort,
-            "--control",
-            args.control,
-            "--max-steps",
-            str(args.max_steps),
-            "--max-seconds",
-            str(args.max_seconds),
-            "--out-dir",
-            str(out_dir),
-        ]
+    summary, _ = await run_measured(
+        bench, args, instructions=instructions, executor_factory=executor
     )
-    rc, result = await bench.run_case(bargs, instructions=instructions)
-    timing = diagnostics_timing(out_dir / "diagnostics.log")
-    summary = {
-        "label": args.label,
-        "code_root": str(code_root),
-        "imports": {
-            "runtime": str(Path(runtime_mod.__file__).resolve()),
-            "client": str(Path(client_mod.__file__).resolve()),
-            "company_responses": str(Path(company_responses.__file__).resolve()),
-        },
-        "model": args.model,
-        "effort": args.effort,
-        "control": args.control,
-        "mac_buttons": args.mac_buttons,
-        "exit_code": rc,
-        "duration_s": result.get("duration_s"),
-        "status": (result.get("runtime_result") or {}).get("status"),
-        "metrics": result.get("metrics") or {},
-        "final_state": result.get("final_state") or {},
-        "model_reported_done": result.get("model_reported_done"),
-        "timing": timing,
-        "sent_images_per_call": wire_counts,
-    }
-    (out_dir / "loop_summary.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    print(json.dumps(summary, ensure_ascii=False), flush=True)
-    return rc
+    return save_summary(args.out_dir, summary)
 
 
 if __name__ == "__main__":

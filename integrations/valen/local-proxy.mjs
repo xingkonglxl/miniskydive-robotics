@@ -1,7 +1,6 @@
 import http from 'node:http'
 import { createHash, timingSafeEqual } from 'node:crypto'
 
-const ALLOWED_MODELS = ['deepseek-v4-flash', 'gpt-6.3-astra']
 const UPSTREAM_PATH = '/responses'
 const MAX_REQUEST_BYTES = 32 * 1024 * 1024
 
@@ -77,7 +76,7 @@ function authorized(request, expectedDigest) {
   return timingSafeEqual(digest(header.slice(7)), expectedDigest)
 }
 
-function validateRequest(request, rawBody) {
+function validateRequest(request, rawBody, models) {
   const contentType = String(request.headers['content-type'] || '').toLowerCase()
   if (contentType.split(';', 1)[0].trim() !== 'application/json') {
     return { status: 415, error: 'Content-Type must be application/json.' }
@@ -91,10 +90,10 @@ function validateRequest(request, rawBody) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     return { status: 400, error: 'Request body must be a JSON object.' }
   }
-  if (!ALLOWED_MODELS.includes(payload.model)) {
+  if (!models.includes(payload.model)) {
     return {
       status: 400,
-      error: `Model must be one of: ${ALLOWED_MODELS.join(', ')}.`,
+      error: `Model must be one of: ${models.join(', ')}.`,
       code: 'unsupported_model',
     }
   }
@@ -103,12 +102,13 @@ function validateRequest(request, rawBody) {
 
 /**
  * Start the MiniSkydive loopback bridge. Client Authorization is dropped,
- * and the existing 127.0.0.1:3181 adapter supplies its own local credential.
+ * and the loopback adapter supplies its own local credential.
  */
 export async function startLocalProxy({
   port = 0,
   expectedToken,
-  upstreamPort = 3181,
+  upstreamPort,
+  models,
 }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid local proxy port.')
   if (typeof expectedToken !== 'string' || !/^[!-~]{32,4096}$/.test(expectedToken)) {
@@ -116,6 +116,11 @@ export async function startLocalProxy({
   }
   if (!Number.isInteger(upstreamPort) || upstreamPort < 1 || upstreamPort > 65535) {
     throw new Error('Invalid upstream port.')
+  }
+  if (port === upstreamPort) throw new Error('Bridge cannot forward to itself.')
+  if (!Array.isArray(models) || models.length !== 2 || models[0] === models[1] ||
+      models.some(id => typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(id))) {
+    throw new Error('Expected distinct GPT and DeepSeek model IDs.')
   }
   const upstream = `http://127.0.0.1:${upstreamPort}${UPSTREAM_PATH}`
   const expectedDigest = digest(expectedToken)
@@ -127,7 +132,7 @@ export async function startLocalProxy({
         service: 'open-skydive-local-proxy',
         endpoint: '/v1/responses',
         upstream,
-        models: ALLOWED_MODELS,
+        models,
       })
       return
     }
@@ -153,7 +158,7 @@ export async function startLocalProxy({
       return
     }
 
-    const checked = validateRequest(request, rawBody)
+    const checked = validateRequest(request, rawBody, models)
     if (checked) {
       sendJson(response, checked.status, {
         error: { message: checked.error, ...(checked.code ? { code: checked.code } : {}) },

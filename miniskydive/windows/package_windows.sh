@@ -55,10 +55,8 @@ fi
 CACHED_UV_ZIP="$CACHE_DIR/uv-x86_64-pc-windows-msvc.zip"
 if [ ! -s "$CACHED_UV_ZIP" ]; then
   echo "==> Caching standalone Windows uv.exe into $CACHED_UV_ZIP ..."
-  /usr/bin/curl -fL --retry 3 -x "${https_proxy:-http://127.0.0.1:7890}" \
-    -o "$CACHED_UV_ZIP.part" "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip" \
-    || /usr/bin/curl -fL --retry 3 -o "$CACHED_UV_ZIP.part" \
-    "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
+  /usr/bin/curl -fL --retry 3 \
+    -o "$CACHED_UV_ZIP.part" "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
   mv "$CACHED_UV_ZIP.part" "$CACHED_UV_ZIP"
 fi
 unzip -qo "$CACHED_UV_ZIP" -d "$PKG/runtime"

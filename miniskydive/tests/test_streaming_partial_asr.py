@@ -297,7 +297,6 @@ def test_slow_think_records_live_frames_and_attaches_freshest_frame_after_reflec
     """While slow thinking runs, live changing frames are archived continuously and the freshest frame
     is attached to the very next fast step so real-time games never act on stale pre-think frames."""
     from skydive_agent.types import ScreenFrame
-    import json
 
     class _SlowThinkMotionLLM:
         def __init__(self) -> None:
@@ -379,7 +378,6 @@ def test_fast_loop_attaches_chronological_motion_sequence_during_animation(tmp_p
     """When multiple distinct frames arrive during fast inference / wait, the next fast step receives
     up to 3 evenly sampled chronological frames (`t_early -> t_mid -> t_now`)."""
     from skydive_agent.types import ScreenFrame
-    import json
 
     class _MotionBurstLLM:
         def __init__(self) -> None:

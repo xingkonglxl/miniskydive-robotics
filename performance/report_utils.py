@@ -14,6 +14,36 @@ def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def require(condition, detail):
+    if not condition:
+        raise ValueError(f"Invalid benchmark evidence: {detail}")
+
+
+def count_input_images(items: Iterable[dict[str, Any]]) -> int:
+    """Count image parts in a converted Responses API input list."""
+    return sum(
+        part.get("type") == "input_image"
+        for item in items
+        if isinstance(item.get("content"), list)
+        for part in item["content"]
+    )
+
+
+def model_family(case):
+    """Older runs predate explicit model families; only trust their known prefixes."""
+    if case["mode"] == "bridge_model":
+        family = case["model_family"]
+        require(family in ("GPT", "DeepSeek"), "unrecognized model family")
+        return family
+    if case["mode"] == "company_model":
+        name = case["model"]
+        if name.startswith("gpt-"):
+            return "GPT"
+        if name.startswith("deepseek-"):
+            return "DeepSeek"
+    raise ValueError("Expected a recorded model run")
+
+
 def median_or_none(values: Iterable[float | None]) -> float | None:
     """Return the median of a non-empty sequence, or ``None`` when it is empty."""
     items = [v for v in values if v is not None]
@@ -52,7 +82,9 @@ def capture_lag_ms_by_step(
         if event.get("type") == "action.result":
             verb = data.get("verb")
             step = data.get("step")
-            if step is None or (allowed_verbs is not None and verb not in allowed_verbs):
+            if step is None or (
+                allowed_verbs is not None and verb not in allowed_verbs
+            ):
                 continue
             if allowed_verbs is None and verb == "done":
                 continue

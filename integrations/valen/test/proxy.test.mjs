@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { startLocalProxy } from '../local-proxy.mjs'
 
 const TOKEN = 'local-only-test-token-0123456789abcdef'
-const MODELS = ['deepseek-v4-flash', 'gpt-6.3-astra']
+const MODELS = ['vision-a', 'vision-b']
 const TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 
 async function fixture(t, reply = (_record, response) => response.end()) {
@@ -29,7 +29,7 @@ async function fixture(t, reply = (_record, response) => response.end()) {
     adapter.closeAllConnections()
   })
   const upstreamPort = adapter.address().port
-  const bridge = await startLocalProxy({ expectedToken: TOKEN, upstreamPort })
+  const bridge = await startLocalProxy({ expectedToken: TOKEN, upstreamPort, models: MODELS })
   t.after(() => bridge.close())
   function post(body, headers = {}, path = '/v1/responses') {
     return fetch(bridge.baseUrl + path, {
@@ -134,4 +134,12 @@ test('rejects unsupported models, routes and malformed input before forwarding',
   assert.equal((await post('{}', { 'content-type': 'application/jsonp' })).status, 415)
   for (const invalid of ['{', '[]', 'null']) assert.equal((await post(invalid)).status, 400)
   assert.equal(seen.length, 0)
+})
+
+test('invalid model mappings and self-forwarding fail before binding', async () => {
+  const options = { expectedToken: TOKEN, upstreamPort: 8000, models: MODELS }
+  for (const models of [[], ['a', 'a'], ['a', 'bad id'], ['a', null]]) {
+    await assert.rejects(startLocalProxy({ ...options, models }), /distinct/)
+  }
+  await assert.rejects(startLocalProxy({ ...options, port: options.upstreamPort }), /itself/)
 })

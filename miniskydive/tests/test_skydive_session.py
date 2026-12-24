@@ -1,7 +1,6 @@
 import io
 import json
 import math
-import struct
 
 import numpy as np
 from PIL import Image

@@ -543,7 +543,8 @@ def test_single_esc_or_stop_prevents_watch_from_resurrecting_stopped_task(tmp_pa
     with TestClient(app) as client:
         with client.websocket_connect("/v1/session") as ws:
             ws.send_json({"type": "session.create", "id": "c1", "ts": 0.0, "data": {"client": "MiniSkydive/1.0", "displays": [], "modes": ["drive"], "mode": "drive", "drive_consent": True}})
-            ws.receive_json(); ws.receive_json()
+            ws.receive_json()
+            ws.receive_json()
             ws.send_bytes(MEDIA_HEADER.pack(1, 0.1, 1) + _jpeg(color=(40, 40, 40)))
             ws.send_json({"type": "input.text.append", "id": "t1", "ts": 0.2, "data": {"text": "播放周杰伦的歌"}})
             time.sleep(0.08)

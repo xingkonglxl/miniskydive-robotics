@@ -12,12 +12,12 @@ from skydive_agent.api.server import create_app
 from skydive_agent.audio.asr import MockASR
 from skydive_agent.config import AppConfig, VADConfig
 from skydive_agent.context.history_store import HistoryStore
-from skydive_agent.llm import company_responses
+from skydive_agent.llm import responses_bridge
 from skydive_agent.llm.client import UnifiedDualModeLLM
 
-BRIDGE = company_responses.BASE
-GPT = "gpt-6.3-astra"
-DEEPSEEK = "deepseek-v4-flash"
+BRIDGE = responses_bridge.BASE
+GPT = responses_bridge.GPT
+DEEPSEEK = responses_bridge.DEEPSEEK
 _HTML = Path(__file__).resolve().parents[1] / "src/skydive_agent/api/effort.html"
 
 
@@ -32,7 +32,7 @@ def _runtime(tmp_path, *, model=GPT, prefs=None, session="effort-test"):
     cfg.context.persistent_desktop_memory = False
     cfg.llm.base_url = BRIDGE
     cfg.llm.model = model
-    cfg.llm.company_preferences_file = str(prefs or tmp_path / "effort.json")
+    cfg.llm.bridge_preferences_file = str(prefs or tmp_path / "effort.json")
     cfg.agent.auto_capture_screen = False
     rt = SkyDiveRuntime(
         cfg,
@@ -52,7 +52,7 @@ def _assert_chinese_error(response):
 
 def test_effort_routes_validate_input_persist_and_set_no_store(tmp_path):
     cfg, rt = _runtime(tmp_path)
-    prefs = Path(cfg.llm.company_preferences_file)
+    prefs = Path(cfg.llm.bridge_preferences_file)
     app = create_app(runtime=rt)
     with TestClient(app) as client:
         initial = client.get("/v1/effort")
@@ -91,7 +91,7 @@ def test_effort_routes_validate_input_persist_and_set_no_store(tmp_path):
         assert raw_ok.status_code == 200
         assert raw_ok.headers["cache-control"] == "no-store"
         assert raw_ok.json()["models"][0]["effort"] == "medium"
-        assert client.get("/v1/config").json()["llm"]["company_effort"] == "medium"
+        assert client.get("/v1/config").json()["llm"]["bridge_effort"] == "medium"
 
         deepseek = client.post("/v1/effort", json={"model": DEEPSEEK, "effort": "max"})
         assert deepseek.status_code == 200
@@ -100,16 +100,16 @@ def test_effort_routes_validate_input_persist_and_set_no_store(tmp_path):
 
     # A later app creation reads the saved preferences and applies them before serving.
     cfg2, rt2 = _runtime(tmp_path, model=DEEPSEEK, session="effort-reopened")
-    assert cfg2.llm.company_effort == "low"
+    assert cfg2.llm.bridge_effort == "low"
     app2 = create_app(runtime=rt2)
-    assert cfg2.llm.company_effort == "max"
-    assert rt2.cfg.llm.company_effort == "max"
-    assert rt2.llm.cfg.company_effort == "max"
+    assert cfg2.llm.bridge_effort == "max"
+    assert rt2.cfg.llm.bridge_effort == "max"
+    assert rt2.llm.cfg.bridge_effort == "max"
     with TestClient(app2) as client:
         state = client.get("/v1/effort").json()
         assert state["active_model"] == DEEPSEEK
         assert [m["effort"] for m in state["models"]] == ["medium", "max"]
-        assert client.get("/v1/config").json()["llm"]["company_effort"] == "max"
+        assert client.get("/v1/config").json()["llm"]["bridge_effort"] == "max"
 
 
 def test_effort_routes_reject_non_loopback(tmp_path):
@@ -144,16 +144,16 @@ def test_websocket_slash_commands_apply_everywhere_without_starting_tasks(tmp_pa
         api_rt = app.state.sessions.get("api-sibling")
         assert api_rt is not rt
         assert api_rt.llm.cfg is not api_rt.cfg.llm
-        assert api_rt.cfg.llm.company_effort == "high"
-        assert api_rt.llm.cfg.company_effort == "high"
+        assert api_rt.cfg.llm.bridge_effort == "high"
+        assert api_rt.llm.cfg.bridge_effort == "high"
 
         with client.websocket_connect("/v1/session") as ws:
             ws.send_json({"type": "session.create", "data": {"mode": "dry-run", "live": False}})
             assert ws.receive_json()["type"] == "session.created"
             assert ws.receive_json()["type"] == "computer.label.updated"
             sess = next(iter(app.state.sessions._app_sessions.values()))
-            assert sess.runtime.cfg.llm.company_effort == "high"
-            assert sess.runtime.llm.cfg.company_effort == "high"
+            assert sess.runtime.cfg.llm.bridge_effort == "high"
+            assert sess.runtime.llm.cfg.bridge_effort == "high"
             assert sess.runtime.llm.cfg is not sess.runtime.cfg.llm
 
             submitted, started = [], []
@@ -197,9 +197,9 @@ def test_websocket_slash_commands_apply_everywhere_without_starting_tasks(tmp_pa
                 ws.send_json({"type": "input.text.append", "data": {"text": command}})
                 reply = ws.receive_json()
                 assert reply["type"] == "say"
-                assert sess.runtime.cfg.llm.company_effort == expected
-                assert api_rt.cfg.llm.company_effort == expected
-                assert rt.llm.cfg.company_effort == expected
+                assert sess.runtime.cfg.llm.bridge_effort == expected
+                assert api_rt.cfg.llm.bridge_effort == expected
+                assert rt.llm.cfg.bridge_effort == expected
 
             ws.send_json({"type": "input.text.append", "data": {"text": "/effort"}})
             reply = ws.receive_json()
@@ -209,35 +209,35 @@ def test_websocket_slash_commands_apply_everywhere_without_starting_tasks(tmp_pa
             # Switching model applies that model's independent saved effort everywhere.
             switched = client.post("/v1/config", json={"llm": {"model": DEEPSEEK}})
             assert switched.status_code == 200
-            assert switched.json()["llm"]["company_effort"] == "low"
+            assert switched.json()["llm"]["bridge_effort"] == "low"
             for runtime in (rt, api_rt, sess.runtime):
                 assert runtime.cfg.llm.model == DEEPSEEK
-                assert runtime.cfg.llm.company_effort == "low"
-            assert sess.runtime.llm.cfg.company_effort == "low"
+                assert runtime.cfg.llm.bridge_effort == "low"
+            assert sess.runtime.llm.cfg.bridge_effort == "low"
 
             ws.send_json({"type": "input.text.append", "data": {"text": "/max"}})
             reply = ws.receive_json()
             assert reply["type"] == "say" and "已设为最高" in reply["data"]["text"]
-            assert client.get("/v1/config").json()["llm"]["company_effort"] == "max"
+            assert client.get("/v1/config").json()["llm"]["bridge_effort"] == "max"
 
             ws.send_json({"type": "input.text.append", "data": {"text": "/medium"}})
             reply = ws.receive_json()
             assert reply["type"] == "say" and "可选" in reply["data"]["text"]
-            assert sess.runtime.cfg.llm.company_effort == "max"
-            assert json.loads(Path(rt.cfg.llm.company_preferences_file).read_text())[DEEPSEEK] == "max"
+            assert sess.runtime.cfg.llm.bridge_effort == "max"
+            assert json.loads(Path(rt.cfg.llm.bridge_preferences_file).read_text())[DEEPSEEK] == "max"
 
             # Switching back restores GPT's independent value.
             switched = client.post("/v1/config", json={"llm": {"model": GPT}})
-            assert switched.json()["llm"]["company_effort"] == "high"
-            assert rt.cfg.llm.company_effort == "high"
-            assert rt.llm.cfg.company_effort == "high"
+            assert switched.json()["llm"]["bridge_effort"] == "high"
+            assert rt.cfg.llm.bridge_effort == "high"
+            assert rt.llm.cfg.bridge_effort == "high"
 
 
-def test_company_bridge_payloads_use_saved_effort(tmp_path, monkeypatch):
+def test_bridge_payloads_use_saved_effort(tmp_path, monkeypatch):
     _, rt = _runtime(tmp_path, session="effort-payload")
     app = create_app(runtime=rt)
     seen: list[dict] = []
-    monkeypatch.setattr(company_responses, "_authorization", lambda: "Bearer test-only")
+    monkeypatch.setattr(responses_bridge, "_authorization", lambda: "Bearer test-only")
 
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/v1/responses"
@@ -270,7 +270,7 @@ def test_company_bridge_payloads_use_saved_effort(tmp_path, monkeypatch):
                 active = model
             response = client.post("/v1/effort", json={"model": model, "effort": effort})
             assert response.status_code == 200
-            assert api_rt.cfg.llm.company_effort == effort
+            assert api_rt.cfg.llm.bridge_effort == effort
             seen.clear()
             asyncio.run(send_both(api_rt.llm.cfg))
             assert len(seen) == 2
@@ -295,7 +295,7 @@ def test_speed_is_session_local_and_reports_completed_route(tmp_path, monkeypatc
     app = create_app(runtime=rt)
     seen = []
     missing_completion = False
-    monkeypatch.setattr(company_responses, "_authorization", lambda: "Bearer test-only")
+    monkeypatch.setattr(responses_bridge, "_authorization", lambda: "Bearer test-only")
 
     def handler(request):
         seen.append(json.loads(request.content))
@@ -320,7 +320,7 @@ def test_speed_is_session_local_and_reports_completed_route(tmp_path, monkeypatc
             assert [s async for s in llm.stream_fast_action(messages)] == ["ok"]
             if missing_completion:
                 return
-            assert llm.last_usage["response_effort"] == llm.cfg.company_effort
+            assert llm.last_usage["response_effort"] == llm.cfg.bridge_effort
             return (await llm.reflect_low_thinking(messages)).usage
 
     with TestClient(app) as client, client.websocket_connect("/v1/session") as ws:
@@ -337,7 +337,7 @@ def test_speed_is_session_local_and_reports_completed_route(tmp_path, monkeypatc
 
         assert "不改变服务档" in ask("/fast")
         ask("/high")
-        saved = Path(rt.cfg.llm.company_preferences_file).read_bytes()
+        saved = Path(rt.cfg.llm.bridge_preferences_file).read_bytes()
         assert "priority" in ask("/speed fast")
         assert "未确认" in ask("/speed")
         assert "Ultrafast" in ask("/ultrafast")
@@ -349,8 +349,8 @@ def test_speed_is_session_local_and_reports_completed_route(tmp_path, monkeypatc
         assert usage["response_model"] == DEEPSEEK and "response_service_tier" not in usage
         assert all(p["service_tier"] == "priority" and p["reasoning"]["effort"] == "high" for p in seen)
         status = ask("/speed")
-        assert "动作：gpt-6.3-astra · 服务档 default" in status
-        assert "复核：deepseek-v4-flash · 服务档 未确认" in status
+        assert f"动作：{GPT} · 服务档 default" in status
+        assert f"复核：{DEEPSEEK} · 服务档 未确认" in status
         seen.clear()
         asyncio.run(request_pair(app.state.sessions.get("sibling").llm))
         client.post("/v1/config", json={"llm": {"model": DEEPSEEK}})
@@ -363,9 +363,9 @@ def test_speed_is_session_local_and_reports_completed_route(tmp_path, monkeypatc
         missing_completion = True
         asyncio.run(request_pair(session.runtime.llm))
         status = ask("/speed")
-        assert "动作：未确认" in status and "复核：deepseek-v4-flash" in status
+        assert "动作：未确认" in status and f"复核：{DEEPSEEK}" in status
         assert all("service_tier" not in p for p in seen)
-        assert Path(rt.cfg.llm.company_preferences_file).read_bytes() == saved
+        assert Path(rt.cfg.llm.bridge_preferences_file).read_bytes() == saved
 
 
 def test_non_app_inputs_cannot_execute_model_commands(tmp_path):
@@ -386,7 +386,7 @@ def test_image_limit_keeps_last_burst_and_does_not_discard_memory():
         ]}
     history = [images(1), images(2), images(3, 4, 5), {"role":"user", "content":"what changed?"}]
     def sent(limit):
-        payload = company_responses.convert(history, image_limit=limit)
+        payload = responses_bridge.convert(history, image_limit=limit)
         return [p["image_url"].split(",")[1] for msg in payload if isinstance(msg["content"], list)
                 for p in msg["content"] if p["type"] == "input_image"]
     assert sent(2) == ["3","4","5"]

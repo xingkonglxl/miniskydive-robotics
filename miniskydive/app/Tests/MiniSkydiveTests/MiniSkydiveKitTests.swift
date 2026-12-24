@@ -6,6 +6,26 @@ import Testing
 @Suite("MiniSkydiveKit Clean-Room Tests")
 struct MiniSkydiveKitTests {
 
+    @Test("Bridge routes are opt-in, local and distinct")
+    func bridgeRouting() throws {
+        func decode(_ port: Int, _ model: String) throws -> LocalBridge? {
+            let routes: [String: Any] = ["port": port, "gpt": "vision:v1", "deepseek": model]
+            return LocalBridge(data: try JSONSerialization.data(withJSONObject: routes))
+        }
+        let bridge = try #require(try decode(8020, "vision-fast"))
+        #expect(bridge.endpoint == "http://127.0.0.1:8020/v1")
+        #expect(bridge.models.map(\.id) == ["vision:v1", "vision-fast"])
+        #expect(bridge.owns(bridge.endpoint + "/"))
+        #expect(bridge.owns("http://localhost:8020/"))
+        #expect(!bridge.owns("https://example.com:8020/v1"))
+        #expect(!bridge.owns("http://127.0.0.1:8021/v1"))
+        #expect(try decode(1023, "fast") == nil)
+        #expect(try decode(65536, "fast") == nil)
+        for invalid in ["", "vision:v1", "-leading", "bad\n", String(repeating: "x", count: 97)] {
+            #expect(try decode(8020, invalid) == nil)
+        }
+    }
+
     @Test("MediaPacketCodec encodes and decodes big-endian >BdI headers accurately")
     func mediaPacketRoundTrip() {
         let payload = Data([0xDE, 0xAD, 0xBE, 0xEF])

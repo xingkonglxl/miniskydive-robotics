@@ -15,7 +15,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, AsyncIterator
 
-import pytest
 import uvicorn
 from PIL import Image
 
@@ -44,10 +43,9 @@ from skydive_agent.config import AppConfig, VADConfig
 from skydive_agent.context.history_store import HistoryStore
 from skydive_agent.llm.client import LLMCallResult
 from skydive_agent.types import ScreenFrame
+from windows import miniskydive_win
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO_ROOT / "windows"))
-import miniskydive_win  # noqa: E402
 
 
 def _inspect_pe64(raw: bytes) -> dict[str, int]:

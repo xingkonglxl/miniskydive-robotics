@@ -15,7 +15,7 @@ from PIL import Image
 
 import claude_sim_mcp as mcp
 import responses_loop_bench as loop
-from skydive_agent.llm import company_responses as bridge
+from skydive_agent.llm import responses_bridge as bridge
 
 
 def jpeg(color):
@@ -54,7 +54,7 @@ class FakeWorker:
 
 
 def check_cli_options():
-    args = ["--out-dir", "run", "--model", "deepseek-v4-flash"]
+    args = ["--out-dir", "run", "--model", bridge.DEEPSEEK]
     assert loop.parse_args(args).tier is None
     assert loop.parse_args([*args, "--ui-timeout", "1"]).ui_timeout == 1
     for bad in (
@@ -163,6 +163,7 @@ def check(history, failure=None, *, force_review=False):
         patch.object(mcp.Simulator, "run", run),
         patch.object(FakeWorker, "failure", failure, create=True),
         patch.object(httpx, "Client", return_value=client),
+        patch.object(bridge, "BASE", "http://127.0.0.1:41001/v1"),
         patch.object(bridge, "_authorization", return_value="Bearer test"),
         patch.object(loop, "sleep"),
         redirect_stdout(io.StringIO()),

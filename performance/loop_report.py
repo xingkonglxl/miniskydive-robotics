@@ -6,7 +6,13 @@ import json
 from datetime import datetime, timezone, timedelta
 from html import escape
 from pathlib import Path
-from report_utils import capture_lag_ms_by_step, median_or_none as mid, read_json
+from report_utils import (
+    capture_lag_ms_by_step,
+    median_or_none as mid,
+    model_family,
+    read_json,
+    require,
+)
 
 ROOT = Path(__file__).resolve().parent / "loop-speed"
 VERSION = {"before": "原版", "trial": "首轮尝试", "after": "最终优化版"}
@@ -24,15 +30,21 @@ def tokens(call):
 def extract(root, item):
     p = root / item["run"]
     d = read_json(p / "case.json")
-    assert (d["mode"], d["model"], d["effort"]) == ("company_model", "gpt-6.3-astra", "low")
-    assert d["page_setup"]["viewport"] == {"width": 1280, "height": 828}
-    assert d["page_setup"]["scene"]["sceneId"] == "spatial03"
-    assert type(item["ok"]) is bool and item["version"] in VERSION
+    require(model_family(d) == "GPT" and d["effort"] == "low", item["run"])
+    require(d["page_setup"]["viewport"] == {"width": 1280, "height": 828}, item["run"])
+    require(d["page_setup"]["scene"]["sceneId"] == "spatial03", item["run"])
+    require(type(item["ok"]) is bool and item["version"] in VERSION, "review metadata")
     fast, ref = d["fast_calls"], d["reflection_calls"]
-    assert len(d["steps"]) == len(fast)
-    provider_by_step = {s["step"]: c.get("provider_ttft_ms") for s, c in zip(d["steps"], fast)}
+    require(len(d["steps"]) == len(fast), item["run"])
+    provider_by_step = {
+        s["step"]: c.get("provider_ttft_ms") for s, c in zip(d["steps"], fast)
+    }
     times = capture_lag_ms_by_step(d["events"], allowed_verbs={"drag", "click", "move"})
-    acts = [json.loads(s) for s in (p / "action_log.jsonl").read_text().splitlines() if s.strip()]
+    acts = [
+        json.loads(s)
+        for s in (p / "action_log.jsonl").read_text().splitlines()
+        if s.strip()
+    ]
     actions = {a["index"]: a for a in acts}
     shots = [("initial.jpg", "初始状态")]
     for i in item["frames"]:
@@ -53,14 +65,18 @@ def extract(root, item):
         ack=times,
         provider_ttft_by_step=provider_by_step,
         runtime=d["runtime_result"]["status"],
-        started=datetime.fromisoformat(d["started_at"]).astimezone(timezone(timedelta(hours=8))),
+        started=datetime.fromisoformat(d["started_at"]).astimezone(
+            timezone(timedelta(hours=8))
+        ),
         wall=d["duration_s"],
         decisions=len(fast),
         reviews=len(ref),
         decision_s=sum(c["elapsed_ms"] for c in fast) / 1000,
         review_s=sum(c["elapsed_ms"] for c in ref) / 1000,
         first=mid(
-            c["provider_ttft_ms"] / 1000 for c in fast if c.get("provider_ttft_ms") is not None
+            c["provider_ttft_ms"] / 1000
+            for c in fast
+            if c.get("provider_ttft_ms") is not None
         ),
         frame=mid(times.values()),
         inputs=mid(tokens(c) for c in fast),
@@ -112,7 +128,11 @@ def table(labels, lines):
 
 
 def badge(r):
-    return '<span class="pass">已放稳</span>' if r["ok"] else '<span class="fail">未通过</span>'
+    return (
+        '<span class="pass">已放稳</span>'
+        if r["ok"]
+        else '<span class="fail">未通过</span>'
+    )
 
 
 def overview(rows):
@@ -177,7 +197,17 @@ def step_table(r):
             ]
         )
     return table(
-        ["决策步", "实际指令", "请求首字", "决策", "执行", "取帧", "复核", "输入 tokens"], data
+        [
+            "决策步",
+            "实际指令",
+            "请求首字",
+            "决策",
+            "执行",
+            "取帧",
+            "复核",
+            "输入 tokens",
+        ],
+        data,
     )
 
 
@@ -201,10 +231,16 @@ def evidence(r, i):
 
 def build(runs, output):
     rows = [extract(runs, item) for item in read_json(ROOT / "review.json")]
-    assert rows and len({r["run"] for r in rows}) == len(rows)
-    assert len({r["prompt"] for r in rows}) == 1
-    assert {r["mode"] for r in rows} == set(MODE)
-    assert all({r["version"] for r in rows if r["mode"] == mode} == set(VERSION) for mode in MODE)
+    require(rows and len({r["run"] for r in rows}) == len(rows), "comparison groups")
+    require(len({r["prompt"] for r in rows}) == 1, "comparison groups")
+    require({r["mode"] for r in rows} == set(MODE), "comparison groups")
+    require(
+        all(
+            {r["version"] for r in rows if r["mode"] == mode} == set(VERSION)
+            for mode in MODE
+        ),
+        "comparison groups",
+    )
     changes = read_json(ROOT / "changes.json")
     sections = {
         "DATE": max(r["started"] for r in rows).strftime("%Y.%m.%d"),
@@ -222,12 +258,14 @@ def build(runs, output):
     page = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
     for key, val in sections.items():
         placeholder = "@@" + key + "@@"
-        assert placeholder in page
+        require(placeholder in page, "template markers")
         page = page.replace(placeholder, val)
-    assert "@@" not in page
+    require("@@" not in page, "template markers")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(page, encoding="utf-8")
-    print(f"{len(rows)} runs, {sum(len(r['shots']) for r in rows)} screenshots → {output}")
+    print(
+        f"{len(rows)} runs, {sum(len(r['shots']) for r in rows)} screenshots → {output}"
+    )
 
 
 if __name__ == "__main__":

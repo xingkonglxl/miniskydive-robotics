@@ -63,8 +63,8 @@ class LLMConfig:
     fallback_api_key_value: str = ""
     timeout_s: float = 60.0
     action_max_tokens: int = 768
-    company_effort: str = "low"
-    company_preferences_file: str = ""
+    bridge_effort: str = "low"
+    bridge_preferences_file: str = field(default_factory=lambda: str(_default_user_data_dir() / "effort.json"))
     reflect_max_tokens: int = 6144
     reflect_reasoning_effort: str = "low"
     reflect_effort_int: int | None = 25

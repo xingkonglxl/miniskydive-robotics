@@ -8,13 +8,13 @@ import pytest
 from skydive_agent.agent.runtime import SkyDiveRuntime
 from skydive_agent.config import AgentConfig, AppConfig, VADConfig
 from skydive_agent.context.history_store import HistoryStore
-from skydive_agent.llm import company_responses
+from skydive_agent.llm import responses_bridge
 from skydive_agent.llm.client import LLMCallResult
 from skydive_agent.types import ActionResult
 
-BRIDGE = company_responses.BASE
-GPT = "gpt-6.3-astra"
-DEEPSEEK = "deepseek-v4-flash"
+BRIDGE = responses_bridge.BASE
+GPT = responses_bridge.GPT
+DEEPSEEK = responses_bridge.DEEPSEEK
 
 
 class ScriptedLLM:
@@ -81,7 +81,7 @@ def _runtime(tmp_path, *, llm, executor, model=GPT, base_url=BRIDGE, effort="low
     cfg.context.persistent_desktop_memory = False
     cfg.llm.base_url = base_url
     cfg.llm.model = model
-    cfg.llm.company_effort = effort
+    cfg.llm.bridge_effort = effort
     return SkyDiveRuntime(
         cfg,
         llm=llm,
@@ -98,7 +98,7 @@ async def _submit_and_close(rt, text):
 
 
 @pytest.mark.parametrize("model", [GPT, DEEPSEEK])
-def test_company_low_effort_pure_say_done_skips_always_reflection(tmp_path, model):
+def test_bridge_low_effort_pure_say_done_skips_always_reflection(tmp_path, model):
     llm = ScriptedLLM(['say "已经准备好了。"\n', 'done "答复完成"\n'])
     executor = RecordingExecutor()
     rt = _runtime(tmp_path, llm=llm, executor=executor, model=model, effort="low")
@@ -123,7 +123,7 @@ def test_company_low_effort_pure_say_done_skips_always_reflection(tmp_path, mode
         ("missing_done", ['say "还需要继续"\n'], set()),
     ],
 )
-def test_company_low_effort_non_qualifying_turns_still_reflect(
+def test_bridge_low_effort_non_qualifying_turns_still_reflect(
     tmp_path, label, chunks, fail_verbs
 ):
     llm = ScriptedLLM(chunks)
@@ -147,7 +147,7 @@ def test_company_low_effort_non_qualifying_turns_still_reflect(
         ("local-vision-model", "http://127.0.0.1:8000/v1", "low"),
     ],
 )
-def test_non_low_or_non_company_pure_say_still_reflects(tmp_path, model, base_url, effort):
+def test_non_low_or_non_bridge_pure_say_still_reflects(tmp_path, model, base_url, effort):
     llm = ScriptedLLM(['say "只说一句。"\n', 'done "完成"\n'])
     executor = RecordingExecutor()
     rt = _runtime(

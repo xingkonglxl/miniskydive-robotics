@@ -24,7 +24,7 @@ cd performance
 
 输入目录 `--runs` 必须包含 `xyz-1/`、`xyz-2/`、`xyz-group/`、`xyz-group-2/`、`drag-1/`、`drag-2/`、`click-1/`、`click-2/` 和 `xyz-target/`。每个轮次目录需要：
 
-- `case.json`：模型 `gpt-6.3-astra`、`low`、场景 `spatial03`、视口 1280×828、对应控制模式、决策与复核调用、事件和时间戳。
+- `case.json`：模型为 GPT、`low`、场景 `spatial03`、视口 1280×828、对应控制模式、决策与复核调用、事件和时间戳。
 - `action_log.jsonl`：逐条动作记录及执行后状态。
 - `initial.jpg`、`final.jpg`：完整 1280×828 截图，HTML 会直接内嵌。
 - `action_frames/action_NN.jpg`：配置中每个关键动作阶段对应的截图。

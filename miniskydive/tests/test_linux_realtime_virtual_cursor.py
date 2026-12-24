@@ -12,19 +12,13 @@ import io
 import json
 import socket
 import subprocess
-import sys
 import threading
 import time
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 from PIL import Image
 from starlette.testclient import TestClient
-
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 
 from linux.miniskydive_linux import MiniSkydiveLinuxClient, _HeadlessLinuxTkStub
 from skydive_agent.actions.executor import make_platform_executor, normalize_device_target

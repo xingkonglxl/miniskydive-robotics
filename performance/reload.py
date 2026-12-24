@@ -64,7 +64,12 @@ def reload_idle(use_gpt):
     ):
         raise RuntimeError("会话仍在活动，取消重启")
     prior = get("health")["model"]
-    selected = "gpt-6.3-astra" if use_gpt else prior
+    selected = prior
+    if use_gpt:
+        info = get("v1/effort")
+        if not info["active_model"]:
+            raise RuntimeError("当前未使用本地模型桥接")
+        selected = next(m["id"] for m in info["models"] if m["name"] == "GPT")
     (prev,) = [s for s in sessions if s["kind"] == "app"]
     print("reloading idle app", g, b, prior, prev["mode"], flush=True)
     quit_idle(g, gui)
@@ -75,9 +80,9 @@ def reload_idle(use_gpt):
                 "/usr/bin/defaults",
                 "write",
                 "ai.miniskydive.app",
-                "ms.saved.llmModel",
+                "ms.saved.bridgeProfile",
                 "-string",
-                selected,
+                "GPT",
             ],
             check=True,
         )
@@ -108,6 +113,6 @@ def reload_idle(use_gpt):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--gpt", action="store_true", help="Select company GPT before relaunching"
+        "--gpt", action="store_true", help="Select bridge GPT before relaunching"
     )
     reload_idle(parser.parse_args().gpt)

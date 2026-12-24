@@ -12,7 +12,7 @@ table{font-variant-numeric:tabular-nums;background:white}td:not(:first-child),th
 @media(max-width:760px){main{padding:22px 12px 55px}h1{font-size:26px}.grid,.defs{grid-template-columns:1fr}.compare b{position:static;display:block;margin-top:5px}.shots{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <main>
-<div class="hero"><h1>MiniSkydive · GPT 闭环速度对照</h1><p>在公开 <code>skydive-in-robotics/#sim</code> 的「桌面取碗」场景，用 <b>gpt-6.3-astra · low</b> 真实请求，比较改动前后每一步的截图、模型决策、动作执行和复核。@@DATE@@ · @@RUNS@@ 轮</p><p>“已放稳”由人工检查终图和动作序列填写；模型自报 done、运行时 completed 都不能代替验收。每轮浏览器视口 1280×828，隔离无头 Chrome，点按/拖拽均只允许模拟器控件。</p></div>
+<div class="hero"><h1>MiniSkydive · GPT 闭环速度对照</h1><p>在公开 <code>skydive-in-robotics/#sim</code> 的「桌面取碗」场景，用 <b>GPT · low</b> 真实请求，比较改动前后每一步的截图、模型决策、动作执行和复核。@@DATE@@ · @@RUNS@@ 轮</p><p>“已放稳”由人工检查终图和动作序列填写；模型自报 done、运行时 completed 都不能代替验收。每轮浏览器视口 1280×828，隔离无头 Chrome，点按/拖拽均只允许模拟器控件。</p></div>
 <h2>黑碗入盘需要多久</h2><p>每种控制方式单独比较。柱长表示该组所有轮次的总耗时中位数，包含失败和超时；下方比较看通过验收的轮次。样本少，服务响应和模型选择的动作路线也会变化。</p><div class="grid">@@SUMMARY@@</div>
 @@CHANGES@@
 <h2>所有轮次</h2><p>首字和输入量取本轮各次决策的中位数，取帧取鼠标动作回执到后帧归档的中位数，复核耗时为全轮累计。缺测时显示「—」。点击轮次查看截图和逐步数据。</p>@@OVERVIEW@@

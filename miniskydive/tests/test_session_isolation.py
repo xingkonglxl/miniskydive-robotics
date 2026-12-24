@@ -6,7 +6,6 @@ import importlib.util
 from pathlib import Path
 from typing import Any, AsyncIterator
 
-import pytest
 from starlette.testclient import TestClient
 
 from skydive_agent.agent.runtime import SkyDiveRuntime

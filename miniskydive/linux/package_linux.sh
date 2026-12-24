@@ -57,10 +57,8 @@ fi
 CACHED_UV_TGZ="$CACHE_DIR/uv-x86_64-unknown-linux-gnu.tar.gz"
 if [ ! -s "$CACHED_UV_TGZ" ]; then
   echo "==> Caching standalone Linux x86_64 uv into $CACHED_UV_TGZ ..."
-  /usr/bin/curl -fL --retry 3 -x "${https_proxy:-http://127.0.0.1:7890}" \
-    -o "$CACHED_UV_TGZ.part" "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-gnu.tar.gz" \
-    || /usr/bin/curl -fL --retry 3 -o "$CACHED_UV_TGZ.part" \
-    "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-gnu.tar.gz"
+  /usr/bin/curl -fL --retry 3 \
+    -o "$CACHED_UV_TGZ.part" "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-gnu.tar.gz"
   mv "$CACHED_UV_TGZ.part" "$CACHED_UV_TGZ"
 fi
 tar -xzf "$CACHED_UV_TGZ" -C "$PKG/runtime"

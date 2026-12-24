@@ -19,6 +19,8 @@ from typing import Any
 from report_utils import (
     capture_lag_ms_by_step,
     median_or_none,
+    model_family,
+    require,
     read_json,
     script_json,
 )
@@ -366,9 +368,7 @@ def enriched_action(action: dict[str, Any]) -> dict[str, Any]:
         keys = args.get("keys") or []
         command = "press " + "+".join(str(k).capitalize() for k in keys)
     elif verb == "drag":
-        command = (
-            f"drag ({args.get('x1')}, {args.get('y1')}) → ({args.get('x2')}, {args.get('y2')})"
-        )
+        command = f"drag ({args.get('x1')}, {args.get('y1')}) → ({args.get('x2')}, {args.get('y2')})"
     elif verb == "done":
         command = 'done "' + str(args.get("text") or "") + '"'
     elif verb == "wait":
@@ -414,15 +414,15 @@ def load_run(run_dir: Path, name: str, config: dict[str, Any]) -> dict[str, Any]
     if not case_path.is_file():
         raise FileNotFoundError(f"Missing completed case: {case_path}")
     case = read_json(case_path)
-    assert case["model"] == "gpt-6.3-astra", (name, case["model"])
-    assert case["effort"] == "low", (name, case["effort"])
-    assert case["control"] == config["mode"], (name, case["control"], config["mode"])
-    assert case["page_setup"]["scene"]["sceneId"] == "spatial03"
-    assert case["page_setup"]["viewport"] == {"width": 1280, "height": 828}
+    require(model_family(case) == "GPT", name)
+    require(case["effort"] == "low", (name, case["effort"]))
+    require(case["control"] == config["mode"], (name, case["control"], config["mode"]))
+    require(case["page_setup"]["scene"]["sceneId"] == "spatial03", name)
+    require(case["page_setup"]["viewport"] == {"width": 1280, "height": 828}, name)
 
     fast_calls = case.get("fast_calls") or []
     reflection_calls = case.get("reflection_calls") or []
-    assert fast_calls, f"No fast calls in {name}"
+    require(fast_calls, f"No fast calls in {name}")
     provider_ttfts: list[float] = []
     for call in fast_calls:
         value = call.get("provider_ttft_ms")
@@ -436,8 +436,10 @@ def load_run(run_dir: Path, name: str, config: dict[str, Any]) -> dict[str, Any]
         for line in log_path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    assert actions, f"No action log in {name}"
-    successful_controls = [a for a in actions if a.get("ok") and a.get("verb") != "done"]
+    require(actions, f"No action log in {name}")
+    successful_controls = [
+        a for a in actions if a.get("ok") and a.get("verb") != "done"
+    ]
     failed_controls = [a for a in actions if not a.get("ok")]
     grip_actions = [
         a
@@ -454,7 +456,8 @@ def load_run(run_dir: Path, name: str, config: dict[str, Any]) -> dict[str, Any]
     axis_clicks = [
         a
         for a in successful_controls
-        if a.get("verb") == "click" and (control_ids(a) & {"X+", "X-", "Y+", "Y-", "Z+", "Z-"})
+        if a.get("verb") == "click"
+        and (control_ids(a) & {"X+", "X-", "Y+", "Y-", "Z+", "Z-"})
     ]
     step_clicks = [
         a
@@ -474,17 +477,21 @@ def load_run(run_dir: Path, name: str, config: dict[str, Any]) -> dict[str, Any]
             semantic += f" + {len(target_mode_clicks)} 次模式切换"
     elif mode == "axis":
         semantic = f"{len(drag_actions)} 次拖拽 + {len(grip_actions)} 次夹爪"
-        assert len(successful_controls) == len(drag_actions) + len(grip_actions), name
+        require(len(successful_controls) == len(drag_actions) + len(grip_actions), name)
     else:
         semantic = f"{len(axis_clicks)} 次轴点按 + {len(grip_actions)} 次夹爪 + {len(step_clicks)} 次步长选择"
-        assert len(successful_controls) == len(axis_clicks) + len(grip_actions) + len(
-            step_clicks
-        ), name
+        require(
+            len(successful_controls)
+            == len(axis_clicks) + len(grip_actions) + len(step_clicks),
+            name,
+        )
 
     duration_s = float(case["duration_s"])
     model_elapsed_s = sum(float(c["elapsed_ms"]) for c in fast_calls) / 1000.0
     review_elapsed_s = sum(float(c["elapsed_ms"]) for c in reflection_calls) / 1000.0
-    ui_elapsed_s = sum(float(a.get("elapsed_ms") or 0) for a in successful_controls) / 1000.0
+    ui_elapsed_s = (
+        sum(float(a.get("elapsed_ms") or 0) for a in successful_controls) / 1000.0
+    )
     other_s = max(0.0, duration_s - model_elapsed_s - review_elapsed_s - ui_elapsed_s)
     capture_lags = capture_lag_ms_by_step(case["events"])
     capture_median_ms = median_or_none(capture_lags.values())
@@ -557,9 +564,11 @@ def collect_assets(run_dir: Path, row: dict[str, Any], assets: dict[str, str]) -
 
     def add_stage(tag: str, rel_path: str, label: str, note: str, caption: str) -> None:
         file_path = root / rel_path
-        assert file_path.is_file(), f"Missing screenshot: {file_path}"
+        require(file_path.is_file(), f"Missing screenshot: {file_path}")
         size = file_path.stat().st_size
-        assert size > 20_000, f"Suspiciously small screenshot ({size} bytes): {file_path}"
+        require(
+            size > 20_000, f"Suspiciously small screenshot ({size} bytes): {file_path}"
+        )
         asset_id = f"{name}__{tag}"
         assets[asset_id] = "data:image/jpeg;base64," + base64.b64encode(
             file_path.read_bytes()
@@ -582,8 +591,10 @@ def collect_assets(run_dir: Path, row: dict[str, Any], assets: dict[str, str]) -
         "黑碗位于桌面中央，白盘位于右侧，夹爪张开",
     )
     for index, label in row["stages_config"]:
-        action = next((a for a in row["actions"] if int(a["index"]) == int(index)), None)
-        assert action is not None, f"Stage action {index} missing in {name}"
+        action = next(
+            (a for a in row["actions"] if int(a["index"]) == int(index)), None
+        )
+        require(action is not None, f"Stage action {index} missing in {name}")
         after = action.get("after_state") or {}
         grip = after.get("gripperMm")
         caption = label
@@ -654,7 +665,9 @@ def render_step_table(row: dict[str, Any]) -> str:
     body = []
     for step, call in zip(row["steps"], fast, strict=True):
         reflection = step.get("reflection") or {}
-        reflection_text = f"{float(reflection.get('elapsed_ms', 0)):.0f} ms" if reflection else "—"
+        reflection_text = (
+            f"{float(reflection.get('elapsed_ms', 0)):.0f} ms" if reflection else "—"
+        )
         body.append(
             f'<tr><td data-label="决策步"><strong>步骤 {int(step["step"]):02d}</strong></td>'
             f'<td data-label="模型输出">{compact_model_raw(str(step.get("model_raw") or ""))}</td>'
@@ -693,7 +706,9 @@ def render_run_card(row: dict[str, Any], *, number: int | None = None) -> str:
     delta = row["delta_tcp"]
     delta_text = f"ΔX {delta[0]:+.1f} · ΔY {delta[1]:+.1f} · ΔZ {delta[2]:+.1f} mm"
     capture = f"{row['capture_median_ms']:.1f} ms"
-    extra_note = f'<p class="hint">{h(row["paused_detail"])}</p>' if row["paused_detail"] else ""
+    extra_note = (
+        f'<p class="hint">{h(row["paused_detail"])}</p>' if row["paused_detail"] else ""
+    )
     title_prefix = "补测" if number is None else f"{number:02d}"
     return f"""<article class="run-card control-{row["display_mode"]}" id="run-{name}">
       <header class="run-head">
@@ -739,7 +754,8 @@ def render_verdicts(rows: list[dict[str, Any]]) -> str:
     click_dec = [r["decisions"] for r in click]
     ttfts = [r["ttft_median_s"] for r in rows]
     num_share = [
-        100 * (r["model_elapsed_s"] + r["review_elapsed_s"]) / r["duration_s"] for r in numeric
+        100 * (r["model_elapsed_s"] + r["review_elapsed_s"]) / r["duration_s"]
+        for r in numeric
     ]
     completed = sum(r["runtime_status"] == "completed" for r in rows)
     cards = [
@@ -805,7 +821,7 @@ def render_group_lanes(rows: list[dict[str, Any]]) -> str:
         group_rows = sorted(
             (r for r in rows if r["group_key"] == group_key), key=lambda r: r["started"]
         )
-        assert group_rows, f"Missing lane rows for {group_key}"
+        require(group_rows, f"Missing lane rows for {group_key}")
         tone = group_rows[0]["group_tone"]
         start = min(r["started"] for r in group_rows)
         end = max(r["ended"] for r in group_rows)
@@ -825,7 +841,11 @@ def render_prompt_blocks(rows: list[dict[str, Any]]) -> str:
     representatives = [
         (
             "普通数值提示",
-            [r for r in rows if r["mode"] == "numeric" and r["prompt"] == "普通数值提示"],
+            [
+                r
+                for r in rows
+                if r["mode"] == "numeric" and r["prompt"] == "普通数值提示"
+            ],
             "允许在同一轮输出 click/type/Enter，但没有强制绑定；输入框已聚焦且为空时可省略 click。",
         ),
         (
@@ -846,9 +866,9 @@ def render_prompt_blocks(rows: list[dict[str, Any]]) -> str:
     ]
     cards = []
     for title, group, summary in representatives:
-        assert group, title
+        require(group, title)
         prompts = {r["model_input"] for r in group}
-        assert len(prompts) == 1, f"Prompt mismatch inside {title}"
+        require(len(prompts) == 1, f"Prompt mismatch inside {title}")
         ids = " / ".join(r["id"] for r in group)
         prompt = group[0]["model_input"]
         cards.append(
@@ -1001,28 +1021,34 @@ def render_run_jumps(rows: list[dict[str, Any]]) -> str:
     )
 
 
-def build_report(runs_dir: Path, template_path: Path, output_path: Path) -> dict[str, Any]:
+def build_report(
+    runs_dir: Path, template_path: Path, output_path: Path
+) -> dict[str, Any]:
     rows = [load_run(runs_dir, name, RUN_CONFIG[name]) for name in MAIN_RUNS]
     assets: dict[str, str] = {}
     target_row = load_run(runs_dir, "xyz-target", RUN_CONFIG["xyz-target"])
     all_rows = rows + [target_row]
     for row in all_rows:
         expected_status = "paused" if row["id"] == "drag-2" else "completed"
-        assert row["runtime_status"] == expected_status, row["id"]
-        assert row["model_done"] and row["final_grip"] == 80.0, row["id"]
-        assert row["capture_median_ms"] is not None, row["id"]
+        require(row["runtime_status"] == expected_status, row["id"])
+        require(row["model_done"] and row["final_grip"] == 80.0, row["id"])
+        require(row["capture_median_ms"] is not None, row["id"])
         collect_assets(runs_dir, row, assets)
 
     by_id = {r["id"]: r for r in rows}
-    assert (
-        by_id["xyz-1"]["vector_moves"],
-        by_id["xyz-1"]["grips"],
-        by_id["xyz-1"]["action_records"],
-    ) == (7, 2, 24)
-    assert by_id["click-1"]["reviews"] == 5
-    assert by_id["click-2"]["failed_controls"] == 4
-    assert by_id["xyz-2"]["vector_moves"] == 7
-    assert (
+    require(
+        (
+            by_id["xyz-1"]["vector_moves"],
+            by_id["xyz-1"]["grips"],
+            by_id["xyz-1"]["action_records"],
+        )
+        == (7, 2, 24),
+        "recorded control counts",
+    )
+    require(by_id["click-1"]["reviews"] == 5, "recorded control counts")
+    require(by_id["click-2"]["failed_controls"] == 4, "recorded control counts")
+    require(by_id["xyz-2"]["vector_moves"] == 7, "recorded control counts")
+    require(
         (
             by_id["xyz-group"]["action_records"],
             by_id["xyz-group"]["decisions"],
@@ -1031,7 +1057,8 @@ def build_report(runs_dir: Path, template_path: Path, output_path: Path) -> dict
             by_id["xyz-group-2"]["action_records"],
             by_id["xyz-group-2"]["decisions"],
         )
-        == (27, 11)
+        == (27, 11),
+        "recorded control counts",
     )
 
     completed = sum(r["runtime_status"] == "completed" for r in all_rows)
@@ -1050,16 +1077,18 @@ def build_report(runs_dir: Path, template_path: Path, output_path: Path) -> dict
         "BREAKDOWN": render_breakdown(rows),
         "INSIGHTS": render_insights(rows),
         "RUN_JUMPS": render_run_jumps(rows),
-        "RUN_CARDS": "".join(render_run_card(r, number=i) for i, r in enumerate(rows, 1)),
+        "RUN_CARDS": "".join(
+            render_run_card(r, number=i) for i, r in enumerate(rows, 1)
+        ),
         "APPENDIX": render_target_appendix(target_row),
         "DATE": h(date_label),
         "ASSETS_JSON": script_json(assets),
     }
     for key, value in sections.items():
         marker = "@@" + key + "@@"
-        assert marker in page, f"Template marker missing: {marker}"
+        require(marker in page, f"Template marker missing: {marker}")
         page = page.replace(marker, value)
-    assert "@@" not in page, "Unresolved template marker"
+    require("@@" not in page, "Unresolved template marker")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(page, encoding="utf-8")
@@ -1075,18 +1104,25 @@ def build_report(runs_dir: Path, template_path: Path, output_path: Path) -> dict
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--runs", type=Path, default=DEFAULT_RUNS, help="Directory containing tcp-runs/*/case.json"
+        "--runs",
+        type=Path,
+        default=DEFAULT_RUNS,
+        help="Directory containing tcp-runs/*/case.json",
     )
     parser.add_argument(
         "--template", type=Path, default=DEFAULT_TEMPLATE, help="HTML template path"
     )
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Output HTML path")
+    parser.add_argument(
+        "--output", type=Path, default=DEFAULT_OUTPUT, help="Output HTML path"
+    )
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    result = build_report(args.runs.resolve(), args.template.resolve(), args.output.resolve())
+    result = build_report(
+        args.runs.resolve(), args.template.resolve(), args.output.resolve()
+    )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

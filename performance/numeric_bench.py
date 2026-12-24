@@ -13,9 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
 import re
-import sys
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -23,10 +21,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-HERE = Path(__file__).resolve().parent
-PROJECT = HERE.parent
+import loop_bench
+
+PROJECT = Path(__file__).resolve().parents[1]
 DEFAULT_WEB_ROOT = PROJECT / "skydive-in-robotics" / "web"
 
+CLAUDE_MODELS = ("claude-opus-5-6", "claude-sonnet-5-6")
 SCENES = {
     "spatial03": "将桌面中央的黑碗放到白盘上",
     "spatial06": "将白色烤盅上的黑碗放到白盘上",
@@ -109,37 +109,12 @@ NUMERIC_FOCUS_JS = """selector => {
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Local MiniSkydive simulator benchmark (axis/button/numeric)"
-    )
-    parser.add_argument("--code-root", type=Path, required=True)
-    parser.add_argument("--label", required=True)
+    parser = loop_bench.case_parser(numeric=True)
     parser.add_argument("--scene", choices=[*SCENES, *DUAL_SCENES], default="spatial03")
     parser.add_argument("--sim-prompt", action="store_true")
     parser.add_argument(
         "--compact-ui", action="store_true", help="Use the numeric-only layout"
     )
-    parser.add_argument(
-        "--model",
-        choices=(
-            "gpt-6.3-astra",
-            "deepseek-v4-flash",
-            "claude-opus-5-6",
-            "claude-sonnet-5-6",
-        ),
-        default="gpt-6.3-astra",
-    )
-    parser.add_argument(
-        "--effort",
-        choices=("low", "high", "max", "medium", "xhigh", "default"),
-        default="low",
-    )
-    parser.add_argument(
-        "--control", choices=("axis", "button", "numeric"), required=True
-    )
-    parser.add_argument("--max-steps", type=int, default=28)
-    parser.add_argument("--max-seconds", type=float, default=180.0)
-    parser.add_argument("--out-dir", type=Path, required=True)
     xyz = parser.add_mutually_exclusive_group()
     xyz.add_argument(
         "--batch-xyz",
@@ -177,13 +152,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error(
             "dual scenes require --control numeric without single-arm layout or XYZ options"
         )
-    if args.model.startswith("claude-"):
+    args.claude = args.model in CLAUDE_MODELS
+    if args.claude:
         if args.effort not in ("low", "medium", "high"):
             parser.error("Claude 5.6 benchmark supports low, medium, high")
         if args.claude_fast is None:
             args.claude_fast = True
     elif args.claude_fast is not None:
         parser.error("--claude-fast requires a Claude model")
+    loop_bench.prepare_case(parser, args)
     return args
 
 
@@ -341,7 +318,6 @@ def make_worker_class(
                     raise RuntimeError("双臂任务不匹配")
                 self._setup_info = dict(
                     url=page.url,
-                    scene=state,
                     motion_mode="dual",
                     focus_mode=False,
                     numeric_input_visible=True,
@@ -399,10 +375,7 @@ def make_worker_class(
                 "url": page.url,
                 "requested_url": requested_url,
                 "web_root": str(self.web_root),
-                "control": self.control,
                 "motion_mode": "axis" if axis_mode else "button",
-                "viewport": dict(bench.VIEWPORT),
-                "device_scale_factor": bench.DSF,
                 "focus_mode": focus_mode,
                 "axis_mode": axis_mode,
                 "button_mode": not axis_mode,
@@ -410,7 +383,6 @@ def make_worker_class(
                 "query_control": parse_qs(urlparse(page.url).query).get(
                     "control", [None]
                 )[0],
-                "scene": state,
                 "initial_revision": state.get("revision"),
                 "action_policy": (
                     "numeric_visible_ui_only"
@@ -421,6 +393,12 @@ def make_worker_class(
             self._save_setup(state)
 
         def _save_setup(self, state):
+            self._setup_info.update(
+                scene=state,
+                control=self.control,
+                viewport=self.viewport,
+                device_scale_factor=bench.DSF,
+            )
             (self.out_dir / "initial_get_state.json").write_text(
                 json.dumps(state, ensure_ascii=False, indent=2),
                 encoding="utf-8",
@@ -488,35 +466,11 @@ def make_worker_class(
 
 async def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    code_root = args.code_root.expanduser().resolve()
+    import sim_bench as bench
+
     web_root = args.web_root.expanduser().resolve()
-    out_dir = args.out_dir.expanduser().resolve()
     if not (web_root / "index.html").is_file():
         raise RuntimeError(f"本地仿真网页不存在: {web_root / 'index.html'}")
-
-    os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
-    sys.path.insert(0, str(code_root))
-    import skydive_agent.agent.runtime as runtime_mod
-    import skydive_agent.llm.client as client_mod
-
-    if not Path(runtime_mod.__file__).resolve().is_relative_to(code_root):
-        raise RuntimeError(
-            f"wrong runtime import: {runtime_mod.__file__} not under {code_root}"
-        )
-
-    sys.path.insert(0, str(HERE))
-    import loop_bench
-    import sim_bench as bench
-    from skydive_agent.llm import company_responses
-
-    if not Path(company_responses.__file__).resolve().is_relative_to(code_root):
-        raise RuntimeError(
-            "wrong company_responses import: "
-            f"{company_responses.__file__} not under {code_root}"
-        )
-
-    wire_counts = loop_bench.observe_sent_images(company_responses)
-    bench.VIEWPORT.update(width=1280, height=828)
     if args.scene in DUAL_SCENES:
         goal = DUAL_SCENES[args.scene]
         finish_rule = (
@@ -558,82 +512,46 @@ async def main(argv: list[str] | None = None) -> int:
             "闭合和张开夹爪分开执行。"
         )
 
-    bench.BrowserWorker = make_worker_class(
+    worker_factory = make_worker_class(
         bench, web_root, scene=args.scene, compact_ui=args.compact_ui
     )
-    bench_control = "axis" if args.control == "numeric" else args.control
     cli = None
-    if args.model.startswith("claude-"):
+    if args.claude:
         from claude_cli_bench import ClaudeCLI
 
-        cli = ClaudeCLI(args.model, args.effort, args.claude_fast, out_dir)
-        bench.MODELS.add(args.model)
-        bench.EFFORTS[args.model] = {"low", "medium", "high"}
-    bench_args = bench.parse_args(
-        [
-            "--model",
-            args.model,
-            "--effort",
-            args.effort,
-            "--control",
-            bench_control,
-            "--max-steps",
-            str(args.max_steps),
-            "--max-seconds",
-            str(args.max_seconds),
-            "--out-dir",
-            str(out_dir),
-        ]
+        cli = ClaudeCLI(args.model, args.effort, args.claude_fast, args.out_dir)
+    summary, setup = await loop_bench.run_measured(
+        bench,
+        args,
+        llm=cli,
+        goal=goal,
+        instructions=instructions,
+        worker_factory=worker_factory,
     )
-    bench_args.sim_prompt = args.sim_prompt
-    bench_args.control = args.control
-
-    rc, result = await bench.run_case(
-        bench_args, llm=cli, goal=goal, instructions=instructions
-    )
-    timing = loop_bench.diagnostics_timing(out_dir / "diagnostics.log")
-    setup = result.get("page_setup") or {}
-    summary = {
-        "label": args.label,
-        "code_root": str(code_root),
-        "web_root": str(web_root),
-        "imports": {
-            "runtime": str(Path(runtime_mod.__file__).resolve()),
-            "client": str(Path(client_mod.__file__).resolve()),
-            "company_responses": str(Path(company_responses.__file__).resolve()),
-        },
-        "model": args.model,
-        "effort": args.effort,
-        "control": args.control,
-        "scene": args.scene,
-        "compact_ui": args.compact_ui,
-        "sim_prompt": args.sim_prompt,
-        "prompt_mode": next(
-            (
-                name
-                for name, enabled in [
-                    ("target", args.target_xyz),
-                    ("batch-xyz", args.batch_xyz),
-                    ("group-xyz", args.group_xyz),
-                ]
-                if enabled
+    summary.update(
+        {
+            "web_root": str(web_root),
+            "scene": args.scene,
+            "compact_ui": args.compact_ui,
+            "sim_prompt": args.sim_prompt,
+            "prompt_mode": next(
+                (
+                    name
+                    for name, enabled in [
+                        ("target", args.target_xyz),
+                        ("batch-xyz", args.batch_xyz),
+                        ("group-xyz", args.group_xyz),
+                    ]
+                    if enabled
+                ),
+                "default",
             ),
-            "default",
-        ),
-        "mac_buttons": False,
-        "web_url": setup.get("url"),
-        "motion_mode": setup.get("motion_mode"),
-        "focus_mode": setup.get("focus_mode"),
-        "numeric_input_visible": setup.get("numeric_input_visible"),
-        "exit_code": rc,
-        "duration_s": result.get("duration_s"),
-        "status": (result.get("runtime_result") or {}).get("status"),
-        "metrics": result.get("metrics") or {},
-        "final_state": result.get("final_state") or {},
-        "model_reported_done": result.get("model_reported_done"),
-        "timing": timing,
-        "sent_images_per_call": wire_counts,
-    }
+            "web_url": setup.get("url"),
+            "motion_mode": setup.get("motion_mode"),
+            "focus_mode": setup.get("focus_mode"),
+            "numeric_input_visible": setup.get("numeric_input_visible"),
+        }
+    )
     if cli:
         summary.update(
             transport="claude-code-cli",
@@ -642,13 +560,8 @@ async def main(argv: list[str] | None = None) -> int:
             clock="includes CLI startup per request",
         )
         if not cli.calls or any(not c["ok"] for c in cli.calls):
-            rc = summary["exit_code"] = rc or 2
-    (out_dir / "loop_summary.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False),
-        encoding="utf-8",
-    )
-    print(json.dumps(summary, ensure_ascii=False), flush=True)
-    return rc
+            summary["exit_code"] = summary["exit_code"] or 2
+    return loop_bench.save_summary(args.out_dir, summary)
 
 
 if __name__ == "__main__":

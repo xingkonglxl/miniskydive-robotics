@@ -15,10 +15,6 @@ import numpy as np
 from PIL import Image
 from starlette.testclient import TestClient
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
 from skydive_agent.agent.runtime import SkyDiveRuntime
 from skydive_agent.api.server import create_app
 from skydive_agent.api.skydive_session import MEDIA_HEADER

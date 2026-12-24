@@ -2,7 +2,7 @@
 import pytest
 
 from skydive_agent.context.memory import SharedKVCacheMemory32K
-from skydive_agent.llm.company_responses import convert
+from skydive_agent.llm.responses_bridge import convert
 from skydive_agent.types import ScreenFrame
 
 

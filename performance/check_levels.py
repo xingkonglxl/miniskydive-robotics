@@ -13,14 +13,14 @@ from verify_models import bridge_config
 from skydive_agent.actions.parser import parse_action_line
 from skydive_agent.agent.prompts import system_prompt
 from skydive_agent.llm.client import UnifiedDualModeLLM
-from skydive_agent.llm.company_responses import EFFORTS
+from skydive_agent.llm.responses_bridge import EFFORTS, FAMILIES
 from skydive_agent.types import ReflectionDecision
 
 
 async def sample(llm, side):
     row = {
-        "model": llm.cfg.model,
-        "effort": llm.cfg.company_effort,
+        "model": FAMILIES[llm.cfg.model],
+        "effort": llm.cfg.bridge_effort,
         "hit": False,
         "json": False,
     }
@@ -61,7 +61,7 @@ async def run():
     try:
         for model, choices in EFFORTS.items():
             cfg.model = model
-            for cfg.company_effort in choices:
+            for cfg.bridge_effort in choices:
                 result.append(await sample(llm, len(result) % 2))
                 (PERF / "levels.json").write_text(json.dumps(result, indent=2))
                 print(result[-1], flush=True)

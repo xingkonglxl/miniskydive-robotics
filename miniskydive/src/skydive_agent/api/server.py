@@ -246,7 +246,7 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
                     "dialect": rt.cfg.llm.dialect,
                     "base_url": rt.cfg.llm.base_url,
                     "model": rt.cfg.llm.model,
-                    "company_effort": rt.cfg.llm.company_effort,
+                    "bridge_effort": rt.cfg.llm.bridge_effort,
                     "has_api_key": bool(rt.cfg.llm.api_key()),
                     "realtime_provider": resolve_realtime_provider(rt.cfg.llm),
                 },
@@ -534,7 +534,7 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
         def effort_command(text: str, runtime: SkyDiveRuntime) -> str | None:
             if not _local_effort_request(ws):
                 return "只允许本机访问模型设置" if model_command(text) else None
-            speed = getattr(runtime.llm, "company_speed", None)
+            speed = getattr(runtime.llm, "bridge_speed", None)
             return effort_settings.command(text, runtime.cfg.llm, _save_effort, speed)
 
         session = SkydiveAppSession(ws, rt, effort_command=effort_command)

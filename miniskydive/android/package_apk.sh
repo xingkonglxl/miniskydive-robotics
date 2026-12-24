@@ -31,9 +31,7 @@ echo "==> Step 1/5: Staging sherpa-onnx 2.0.4 ARM64 AAR & offline SenseVoice-Sma
 SHERPA_AAR="$CACHE_DIR/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"
 if [ ! -s "$SHERPA_AAR" ]; then
   echo "    Downloading sherpa-onnx-static-link-onnxruntime-2.0.4.aar ..."
-  /usr/bin/curl -fL --retry 4 -x "${https_proxy:-http://127.0.0.1:7890}" \
-    -o "$SHERPA_AAR.part" "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar" \
-    || /usr/bin/curl -fL --retry 4 \
+  /usr/bin/curl -fL --retry 4 \
     -o "$SHERPA_AAR.part" "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"
   mv "$SHERPA_AAR.part" "$SHERPA_AAR"
 fi

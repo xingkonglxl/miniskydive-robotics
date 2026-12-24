@@ -23,7 +23,7 @@ from typing import Any, AsyncIterator, Protocol
 import httpx
 
 from ..config import LLMConfig, sanitize_api_token, sanitize_ascii_field
-from . import company_responses
+from . import responses_bridge
 
 
 # Some GPT responses continue a complete pointer command with a copy of
@@ -80,7 +80,7 @@ class UnifiedDualModeLLM:
         # a caller-supplied session name or share the key across child clients.
         self._prompt_cache_key = uuid.uuid4().hex
         # for_session shares cfg with the parent, so keep this opt-in on the client.
-        self.company_speed = company_responses.SessionSpeed()
+        self.bridge_speed = responses_bridge.SessionSpeed()
         _ensure_loopback_no_proxy()
         self._owns_client = http_client is None
         self._client = http_client or httpx.AsyncClient(
@@ -243,15 +243,15 @@ class UnifiedDualModeLLM:
         return payload
 
     async def stream_fast_action(self, messages: list[dict[str, Any]]) -> AsyncIterator[str]:
-        if company_responses.uses_bridge(self.cfg):
+        if responses_bridge.uses_bridge(self.cfg):
             self.last_usage = {}
             self.last_ttft_ms = None
             t0 = time.perf_counter()
-            chunks = company_responses.stream(
+            chunks = responses_bridge.stream(
                 self._client, self.cfg, messages, self.last_usage, prompt_cache_key=self._prompt_cache_key,
-                speed=self.company_speed,
+                speed=self.bridge_speed,
             )
-            guard = self.cfg.model == company_responses.MODELS[0] and self.cfg.company_effort == "low"
+            guard = self.cfg.model == responses_bridge.GPT and self.cfg.bridge_effort == "low"
             pending = ""
             async with aclosing(chunks):
                 async for text in chunks:
@@ -336,13 +336,13 @@ class UnifiedDualModeLLM:
                 raise
 
     async def reflect_low_thinking(self, messages: list[dict[str, Any]]) -> LLMCallResult:
-        if company_responses.uses_bridge(self.cfg):
+        if responses_bridge.uses_bridge(self.cfg):
             t0 = time.perf_counter()
             self.last_usage = {}
             chunks = [
-                text async for text in company_responses.stream(
+                text async for text in responses_bridge.stream(
                     self._client, self.cfg, messages, self.last_usage, reflect=True,
-                    prompt_cache_key=self._prompt_cache_key, speed=self.company_speed,
+                    prompt_cache_key=self._prompt_cache_key, speed=self.bridge_speed,
                 )
             ]
             return LLMCallResult(content="".join(chunks).strip(), usage=self.last_usage,
@@ -425,7 +425,7 @@ class UnifiedDualModeLLM:
         """
         import asyncio
 
-        if company_responses.uses_bridge(self.cfg):
+        if responses_bridge.uses_bridge(self.cfg):
             return 0.0
         await self._ensure_dedup_probe()
         req_msgs = list(messages)
@@ -456,7 +456,7 @@ class UnifiedDualModeLLM:
 
     async def detect_max_model_len(self) -> int | None:
         """Query OpenAI-compatible `/v1/models` to read deployed server `max_model_len` (best-effort)."""
-        if company_responses.uses_bridge(self.cfg):
+        if responses_bridge.uses_bridge(self.cfg):
             return None
         try:
             url = f"{self.cfg.base_url.rstrip('/')}/models"

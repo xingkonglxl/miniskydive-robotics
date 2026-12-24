@@ -240,7 +240,9 @@ def parse_recall_directive(plan: str) -> dict[str, Any] | None:
         return {**base_res, "start": f"{day_s} 00:00:00", "end": f"{day_s} 23:59:59", "keyword": kw}
 
     # Form 2: `<start_ts> [<end_ts>] [keyword...]`
-    is_ts = lambda s: bool(_FULL_DT_RE.match(s) or _DATE_ONLY_RE.match(s) or _TIME_ONLY_RE.match(s))
+    def is_ts(s):
+        return bool(_FULL_DT_RE.match(s) or _DATE_ONLY_RE.match(s) or _TIME_ONLY_RE.match(s))
+
     if cleaned and is_ts(cleaned[0]):
         start = cleaned[0]
         if len(cleaned) >= 2 and is_ts(cleaned[1]):

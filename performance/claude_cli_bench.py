@@ -26,9 +26,9 @@ from time import perf_counter
 
 def request(messages, limit):
     # numeric_bench selects the MiniSkydive code root before loading the client.
-    from skydive_agent.llm import company_responses
+    from skydive_agent.llm import responses_bridge
 
-    items = company_responses.convert(messages, image_limit=limit)
+    items = responses_bridge.convert(messages, image_limit=limit)
     if not items or items[0]["role"] != "system" or items[-1]["role"] != "user":
         raise ValueError("unexpected simulator history")
     # The CLI receives one user message. Label prior turns to prevent replay.

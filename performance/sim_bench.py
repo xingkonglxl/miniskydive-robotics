@@ -24,11 +24,11 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+
+from browser_case import URL, serve_local
 
 ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT.parent
-LOCAL_WEB_ROOT = PROJECT / "skydive-in-robotics" / "web"
 LOCAL_SRC = PROJECT / "miniskydive" / "src"
 # loop_bench/numeric_bench select and preload a --code-root before importing
 # sim_bench. Only add the repository default for a direct standalone run.
@@ -40,17 +40,14 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 from skydive_agent.agent.runtime import SkyDiveRuntime  # noqa: E402
 from skydive_agent.config import AppConfig  # noqa: E402
-from skydive_agent.llm import company_responses  # noqa: E402
+from skydive_agent.llm import responses_bridge  # noqa: E402
 from skydive_agent.llm.client import LLMCallResult, UnifiedDualModeLLM  # noqa: E402
 from skydive_agent.types import ActionCommand, ActionResult, ScreenFrame  # noqa: E402
 
-URL = "https://619lyz.github.io/skydive-in-robotics/#sim"
 GOAL = "将桌面中央的黑碗放到白盘上"
 SIM_INSTRUCTIONS = """运行环境：当前是运行在独立无头 Chrome 中的机器人模拟网页，屏幕截图只包含这个模拟器。
 请通过页面上可见的机器人控制按钮或拖拽控件完成任务；只使用 move、click、drag、wait、noop、done。
 不要尝试打开应用、浏览器地址、终端、剪贴板、输入文字、快捷键或 shell。完成后如实说明。"""
-MODELS = set(company_responses.MODELS)
-EFFORTS = {k: set(v) for k, v in company_responses.EFFORTS.items()}
 VIEWPORT = {"width": 1440, "height": 900}
 DSF = 1
 FRAME_QUALITY = 86
@@ -138,6 +135,7 @@ class BrowserWorker:
     def __init__(self, out_dir: Path, control: str, log: DiagnosticLog) -> None:
         self.out_dir = out_dir
         self.control = control
+        self.viewport = VIEWPORT.copy()
         self.log = log
         self._jobs: queue.Queue[_Job | None] = queue.Queue()
         self._ready = threading.Event()
@@ -283,7 +281,7 @@ class BrowserWorker:
                     ],
                 )
                 context = browser.new_context(
-                    viewport=VIEWPORT,
+                    viewport=self.viewport,
                     device_scale_factor=DSF,
                     locale="zh-CN",
                     accept_downloads=False,
@@ -323,33 +321,8 @@ class BrowserWorker:
         finally:
             self._ready.set()
 
-    def _serve(self, route: Any) -> None:
-        req_url = route.request.url
-        if not req_url.startswith(URL.split("#")[0]):
-            route.abort()
-            return
-        name = urlparse(req_url).path.removeprefix("/skydive-in-robotics/")
-        if not name:
-            page_path = ROOT / "robot-page.html"
-            if not page_path.is_file():
-                page_path = LOCAL_WEB_ROOT / "index.html"
-            if not page_path.is_file():
-                route.abort()
-                return
-            route.fulfill(
-                path=str(page_path),
-                content_type="text/html; charset=utf-8",
-            )
-            return
-        for source in ((ROOT / "web-cache").resolve(), LOCAL_WEB_ROOT.resolve()):
-            candidate = (source / name).resolve()
-            if candidate.is_file() and candidate.is_relative_to(source):
-                route.fulfill(path=str(candidate))
-                return
-        route.abort()
-
     def _setup_page(self, page: Any) -> None:
-        page.route("**/*", self._serve)
+        page.route("**/*", serve_local)
         page.goto(URL, wait_until="domcontentloaded", timeout=50000)
         page.wait_for_function(
             'typeof window.skydive?.getState === "function"', timeout=25000
@@ -365,7 +338,7 @@ class BrowserWorker:
         self._setup_info = {
             "url": URL,
             "control": self.control,
-            "viewport": VIEWPORT,
+            "viewport": self.viewport,
             "device_scale_factor": DSF,
             "focus_mode": page.evaluate(
                 "document.body.classList.contains('focus-mode')"
@@ -740,9 +713,10 @@ class RuntimeEventRecorder:
 def make_config(args: argparse.Namespace, out_dir: Path) -> AppConfig:
     cfg = AppConfig()
     cfg.llm.dialect = "deepseek"
-    cfg.llm.base_url = company_responses.BASE
+    if not args.dry_run and not args.claude:
+        cfg.llm.base_url = responses_bridge.BASE
     cfg.llm.model = args.model
-    cfg.llm.company_effort = args.effort
+    cfg.llm.bridge_effort = args.effort
     cfg.llm.timeout_s = 75.0
     cfg.llm.action_max_tokens = 768
     cfg.llm.reflect_max_tokens = 6144
@@ -821,11 +795,35 @@ def read_action_log(out_dir: Path) -> list[dict[str, Any]]:
     ]
 
 
+def validate_args(parser, args):
+    if not 1 <= args.max_steps <= 50:
+        parser.error("--max-steps 必须在 1..50")
+    if not 1 <= args.max_seconds <= 900:
+        parser.error("--max-seconds 必须在 1..900")
+    if args.claude:
+        return
+    if not args.dry_run:
+        try:
+            responses_bridge.require_bridge()
+        except RuntimeError as exc:
+            parser.error(str(exc))
+    if args.model not in responses_bridge.MODELS:
+        parser.error("--model 需使用当前桥接配置中的模型名")
+    choices = responses_bridge.EFFORTS[args.model]
+    if args.effort not in choices:
+        parser.error(f"{args.model} 不支持 effort={args.effort}；可选: {choices}")
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="MiniSkydive 机器人网页模拟器单场景性能实测"
     )
-    p.add_argument("--model", choices=sorted(MODELS), default="gpt-6.3-astra")
+    p.set_defaults(claude=False)
+    p.add_argument(
+        "--model",
+        default=responses_bridge.GPT,
+        help="Configured bridge model ID (defaults to GPT)",
+    )
     p.add_argument(
         "--effort",
         choices=("low", "high", "max", "medium", "xhigh", "default"),
@@ -844,14 +842,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--dry-run", action="store_true", help="使用本地 fake LLM，禁止连接真实模型"
     )
     args = p.parse_args(argv)
-    if args.max_steps < 1 or args.max_steps > 50:
-        p.error("--max-steps 必须在 1..50")
-    if not (1 <= args.max_seconds <= 900):
-        p.error("--max-seconds 必须在 1..900")
-    if args.effort not in EFFORTS[args.model]:
-        p.error(
-            f"{args.model} 不支持 effort={args.effort}；可选: {sorted(EFFORTS[args.model])}"
-        )
+    validate_args(p, args)
     if args.out_dir is None:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         args.out_dir = (
@@ -864,7 +855,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 async def run_case(
-    args: argparse.Namespace, *, llm=None, goal=GOAL, instructions=SIM_INSTRUCTIONS
+    args: argparse.Namespace,
+    *,
+    llm=None,
+    goal=GOAL,
+    instructions=SIM_INSTRUCTIONS,
+    worker_factory=BrowserWorker,
+    executor_factory=RestrictedWebExecutor,
+    viewport=None,
 ) -> tuple[int, dict[str, Any]]:
     task = goal if args.sim_prompt else f"{goal}\n\n{instructions}"
     out_dir: Path = args.out_dir
@@ -880,15 +878,24 @@ async def run_case(
         max_steps=args.max_steps,
         max_seconds=args.max_seconds,
     )
-    worker = BrowserWorker(out_dir, args.control, log)
+    worker = worker_factory(out_dir, args.control, log)
+    if viewport is not None:
+        worker.viewport = viewport
     runtime: SkyDiveRuntime | None = None
     observed: ObservedLLM | None = None
     recorder = RuntimeEventRecorder(log)
     result_payload: dict[str, Any] = {
         "schema": 1,
         "started_at": now_iso(),
-        "mode": "fake_llm_dry_smoke" if args.dry_run else "company_model",
+        "mode": "fake_llm_dry_smoke"
+        if args.dry_run
+        else "claude_cli"
+        if args.claude
+        else "bridge_model",
         "model": None if args.dry_run else args.model,
+        "model_family": None
+        if args.dry_run
+        else responses_bridge.FAMILIES.get(args.model),
         "effort": None if args.dry_run else args.effort,
         "control": args.control,
         "goal": goal,
@@ -910,7 +917,7 @@ async def run_case(
             else (llm or UnifiedDualModeLLM(cfg.llm))
         )
         observed = ObservedLLM(inner, log)
-        executor = RestrictedWebExecutor(worker)
+        executor = executor_factory(worker)
 
         async def fresh_provider(seq: int) -> ScreenFrame:
             return await asyncio.to_thread(worker.screenshot, seq)

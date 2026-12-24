@@ -8,12 +8,13 @@ from pathlib import Path
 import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from report_utils import count_input_images
 from verify_installed import PERF, card_message, hit
 from verify_models import bridge_config
 
 from skydive_agent.actions.parser import parse_action_line
 from skydive_agent.agent.prompts import system_prompt
-from skydive_agent.llm import company_responses as co
+from skydive_agent.llm import responses_bridge as co
 from skydive_agent.llm.client import UnifiedDualModeLLM
 
 
@@ -24,19 +25,14 @@ class Client(httpx.AsyncClient):
         if self.full:
             body["input"] = co.convert(self.original)
         self.size = len(json.dumps(body, ensure_ascii=False).encode())
-        self.images = sum(
-            p.get("type") == "input_image"
-            for m in body["input"]
-            if isinstance(m["content"], list)
-            for p in m["content"]
-        )
+        self.images = count_input_images(body["input"])
         return super().stream(method, url, **kw)
 
 
 async def main():
     rows = []
     cfg = bridge_config()
-    cfg.company_effort = "low"
+    cfg.bridge_effort = "low"
     async with Client(timeout=50, trust_env=False) as client:
         llm = UnifiedDualModeLLM(cfg, http_client=client)
         for side in [0, 1]:

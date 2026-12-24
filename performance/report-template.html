@@ -96,13 +96,13 @@ td,td.num{border:none;padding:0;text-align:left;white-space:normal}td:before{dis
 <p>同为快速档，合成 10 帧交替按钮，各模型按正反顺序各做两对。请求序列化体积约 274 KB → 66 KB，8 次全部命中。首字均值：GPT 3.42 → 3.13 秒，DeepSeek 0.59 → 0.69 秒。少发图降低了传输量，延迟还取决于服务端和网络。</p></div></div>
 <details open><summary>模型与语音联测 · 9 档均通过</summary>
 <p>两款模型按所有可选档位各做一次合成图点击与一次结果判断。下表显示首字延迟，不含语音时间。点击命中、复核 JSON 正确，能说明请求可用；无法独立证明上游内部使用了多少推理计算。</p><div class="table simple" id="levels"></div>
-<p>另用同一段合成中文“点击蓝色按钮”，通过本地 SenseVoice、WebSocket 和公司模型联调。从开始输入到模拟点击，GPT 5.32 秒，DeepSeek 2.40 秒。两组均正确转写、各击中一次，按钮左右位置不同。未拿真实桌面或真人麦克风做这项测量。</p></details>
+<p>另用同一段合成中文“点击蓝色按钮”，通过本地 SenseVoice、WebSocket 和所选模型联调。从开始输入到模拟点击，GPT 5.32 秒，DeepSeek 2.40 秒。两组均正确转写、各击中一次，按钮左右位置不同。未拿真实桌面或真人麦克风做这项测量。</p></details>
 <details><summary>DeepSeek 截断排查与原始四组结果</summary>
 <p>初测快速档动作预算为 768 token，高档为 3072。三组在第一条动作前就中断，高档点按在 14 次操作后中断。用相同场景单独复现时，桥接层返回 max_output_tokens，表明至少存在输出额度问题。原始错误未保留全部错误码，不能断定四次原因完全相同。</p>
 <p>额外探针把上限改到 4096 后，点按样本耗用 2180 个输出 token 才返回点击，拖拽页面样本耗用 1826 个。现给 DeepSeek 快速和默认档至少 6144，高档及最高至少 12288；GPT 快速、中档和默认至少 4096，高和最高至少 8192。上限不是每次都要用完的目标值。调整后四组都能连续执行，但都没有放稳。</p>
 <div id="rawTable" class="table"></div></details></section>
 <section id="notes"><div class="k">04　/　怎么测的</div><h2>只算松手后碗留在盘中的结果</h2>
-<div class="box"><p>使用本机 MiniSkydive 的 SkyDiveRuntime、动作解析器、复核和公司模型桥。独立无头 Chrome 打开 <a href="https://619lyz.github.io/skydive-in-robotics/#sim">指定页面</a>，从缓存加载原站静态资源，场景 spatial03，1280 × 828。固定初始状态，以文本下达同一目标和控件说明。模型观察网页截图和历史动作，没有预置轨迹、DOM 坐标或物体位姿。</p>
+<div class="box"><p>使用本机 MiniSkydive 的 SkyDiveRuntime、动作解析器、复核和本地模型桥。独立无头 Chrome 打开 <a href="https://619lyz.github.io/skydive-in-robotics/#sim">指定页面</a>，从缓存加载原站静态资源，场景 spatial03，1280 × 828。固定初始状态，以文本下达同一目标和控件说明。模型观察网页截图和历史动作，没有预置轨迹、DOM 坐标或物体位姿。</p>
 <p>由 Playwright 在隔离页执行鼠标命令，允许点按预设步长、方向和夹爪，或在轴控件内拖动；未开放自定义键入。直接调用网页的机器人控制接口不在测试中。getState 只记录反馈、辅助等待画面稳定。人工验收全景、腕部、夹爪开合及目标去向；模型自报完成不算证据。</p>
 <p>这是模型控制网页的测试，不覆盖 Mac 原生鼠标注入、三屏选屏或麦克风。部分组并行运行，网络负载、缓存和模型输出存在波动。GPT 首轮在调整输出预算前完成；后续点按复测用调整后的预算。首轮中 GPT 并未报告输出被截断。</p>
 <p>代码回归：207 项通过，1 项未通过。缺少 Windows 安装包，无法运行其文件检查。Mac 版另验签名、应用会话、录屏、辅助功能、设置页、WebSocket 和模型联调。</p></div></section>

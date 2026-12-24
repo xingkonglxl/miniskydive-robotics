@@ -560,9 +560,11 @@ struct FloatingCompanionView: View {
                 .padding(.leading, 4)
             }
 
-            CompanyModelButtons(vm: vm)
-            if vm.usingCompanyEndpoint {
-                Text("公司模型使用本机授权，无需填写密钥。切换即保存。")
+            if let bridge = vm.bridge {
+                BridgeModelButtons(vm: vm, bridge: bridge)
+            }
+            if vm.usingBridge {
+                Text("桥接模型使用本机授权，无需填写密钥。切换即保存。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Toggle("桌面控制（关闭时只演练）", isOn: $vm.driveMode)
@@ -582,7 +584,7 @@ struct FloatingCompanionView: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11.5, design: .monospaced))
                 }
-                if !vm.usingCompanyEndpoint {
+                if !vm.usingBridge {
                     GridRow {
                         Text("LLM Key").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                         HStack(spacing: 6) {

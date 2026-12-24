@@ -71,7 +71,7 @@ async def run():
     from skydive_agent.actions.parser import parse_action_line
     from skydive_agent.agent.prompts import system_prompt
     from skydive_agent.config import LLMConfig
-    from skydive_agent.llm import company_responses as co
+    from skydive_agent.llm import responses_bridge as co
     from skydive_agent.llm.client import UnifiedDualModeLLM
 
     async with Probe(timeout=70, trust_env=False) as http:
@@ -84,9 +84,9 @@ async def run():
                     + base64.b64encode((d / "initial.jpg").read_bytes()).decode()
                 )
                 cfg = LLMConfig(
-                    model=co.MODELS[1],
-                    base_url=co.BASE,
-                    company_effort="low",
+                    model=co.DEEPSEEK,
+                    base_url=co.require_bridge(),
+                    bridge_effort="low",
                     action_max_tokens=n,
                 )
                 llm = UnifiedDualModeLLM(cfg, http_client=http)

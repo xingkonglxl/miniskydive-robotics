@@ -17,7 +17,7 @@ python3 -m venv .venv
 ```
 
 Playwright 使用本机安装的 Chrome（`channel="chrome"`），无需另外写入浏览器
-配置。运行 GPT 或 DeepSeek 实测前需启动本地 ValenBridge 服务（端口 47181）。
+配置。运行 GPT 或 DeepSeek 实测前需启动[本地桥接服务](../README.md#本机桥接与联调)，默认选择配置的 GPT，可用 `--model` 指定配置中的具体 ID。
 每次使用新的输出目录，保留之前的测试记录。
 
 ## 冒烟检查
@@ -33,14 +33,14 @@ Playwright 使用本机安装的 Chrome（`channel="chrome"`），无需另外�
 
 ## 三个 GUI 基准入口
 
-`sim_bench.py` 运行单个 GPT/DeepSeek 场景。它优先读取
-`performance/web-cache/` 与 `performance/robot-page.html` 的离线页面快照；
-快照不存在时，直接以仓库根目录的 `skydive-in-robotics/web` 为页面根目录。
-页面请求全部被本地拦截，不访问公网。
+`sim_bench.py` 运行单个 GPT/DeepSeek 场景。它和 `browser_case.py` 共用同一条
+Playwright 路由：`https://simulator.invalid/miniskydive-robotics/web/#sim` 是测试地址，
+页面资源只从仓库的 `skydive-in-robotics/web` 读取，不使用旧快照。其他来源和缺失文件的请求会被拦下。
+页面离线加载；除 `--dry-run` 外，模型推理仍需连接所配置的服务。
 
 ```bash
 .venv/bin/python performance/sim_bench.py \
-  --model gpt-6.3-astra --effort low --control button \
+  --effort low --control button \
   --max-steps 28 --max-seconds 180 --out-dir /tmp/skydive-button
 ```
 
@@ -49,7 +49,7 @@ Playwright 使用本机安装的 Chrome（`channel="chrome"`），无需另外�
 ```bash
 .venv/bin/python performance/loop_bench.py \
   --code-root miniskydive/src --label after \
-  --model gpt-6.3-astra --effort low --control axis \
+  --effort low --control axis \
   --max-steps 28 --max-seconds 180 --out-dir /tmp/skydive-loop
 ```
 
@@ -60,7 +60,7 @@ Playwright 使用本机安装的 Chrome（`channel="chrome"`），无需另外�
 ```bash
 .venv/bin/python performance/numeric_bench.py \
   --code-root miniskydive/src --label numeric-batch \
-  --model gpt-6.3-astra --effort low --control numeric --scene spatial03 \
+  --effort low --control numeric --scene spatial03 \
   --compact-ui --batch-xyz --sim-prompt \
   --max-steps 28 --max-seconds 180 --out-dir /tmp/skydive-numeric
 ```
@@ -74,7 +74,7 @@ Playwright 使用本机安装的 Chrome（`channel="chrome"`），无需另外�
 ```bash
 .venv/bin/python performance/numeric_bench.py \
   --code-root miniskydive/src --label dual-lift \
-  --model gpt-6.3-astra --effort low --control numeric --scene lift_pot \
+  --effort low --control numeric --scene lift_pot \
   --sim-prompt --max-steps 28 --max-seconds 180 --out-dir /tmp/skydive-dual
 ```
 
@@ -102,7 +102,7 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 
 ## 受控 Responses 闭环
 
-`performance/responses_loop_bench.py` 通过本地 ValenBridge 请求 GPT-6.3 Astra。
+`performance/responses_loop_bench.py` 通过本地桥接请求视觉模型。
 模型通过函数调用发出动作，脚本在进程内调用 [MCP 仿真工具](claude_sim_mcp.md#调用约定)
 `reset`、`observe`、`act`、`recall`。工具仍操作浏览器里的可见控件，但模型不需要
 选择屏幕坐标。这里测的是工具调用闭环，不能代替 MiniSkydive 的 GUI 基准。
@@ -117,7 +117,7 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 每轮从指定场景的 `reset` 开始，不能中途重置重试。首帧起限 15 批动作或 180 秒。
 单臂可用 `--ui-mode focus` 隐藏完整工作台（默认 `full`）；界面控件等待上限由
 `--ui-timeout`（1–30000 毫秒，默认 5000）控制。
-模型、推理强度与服务档以响应回执为准；`--tier` 只适用于 GPT-6.3 Astra。
+模型、推理强度与服务档以响应回执为准；`--tier` 只适用于 GPT 路由。
 实际模型与请求不一致、末答为空或最终复核截图失败都会以非零状态退出。
 每次运行都要指定尚不存在的输出目录。
 

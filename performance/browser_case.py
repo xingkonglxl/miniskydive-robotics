@@ -1,12 +1,26 @@
 import asyncio
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright
 
 HERE = Path(__file__).resolve().parent
 WEB = HERE.parent / "skydive-in-robotics" / "web"
-URL = "https://619lyz.github.io/skydive-in-robotics/#sim"
+WEB_PATH = "/miniskydive-robotics/web/"
+BASE = f"https://simulator.invalid{WEB_PATH}"
+URL = BASE + "#sim"
+
+
+def serve_local(route):
+    """Return the route operation so both sync and async Playwright can use it."""
+    url = route.request.url
+    if not url.startswith(BASE):
+        return route.abort()
+    name = urlsplit(url).path.removeprefix(WEB_PATH) or "index.html"
+    path = (WEB / name).resolve()
+    if not path.is_relative_to(WEB) or not path.is_file():
+        return route.abort()
+    return route.fulfill(path=path)
 
 
 async def launch(p):
@@ -36,20 +50,10 @@ async def scene(b, mode):
         else None,
     )
 
-    async def serve(r):
-        if not r.request.url.startswith(URL.split("#")[0]):
-            return await r.abort()
-        name = urlparse(r.request.url).path.removeprefix("/skydive-in-robotics/")
-        if not name:
-            page_path = HERE / "robot-page.html"
-            return await r.fulfill(
-                path=page_path if page_path.is_file() else WEB / "index.html"
-            )
-        for source in (HERE / "web-cache", WEB):
-            path = (source / name).resolve()
-            if path.is_file() and path.is_relative_to(source.resolve()):
-                return await r.fulfill(path=path)
-        await r.abort()
+    # Playwright caches an API-specific wrapper on each registered callback.
+    # Do not register the same function object in the sync and async APIs.
+    async def serve(route):
+        await serve_local(route)
 
     await page.route("**/*", serve)
     await page.goto(URL, wait_until="domcontentloaded", timeout=50000)
