@@ -37,7 +37,7 @@ from claude_sim_mcp import (
     dispatch,
     task,
 )
-from numeric_bench import DUAL_SCENES
+from numeric_bench import DUAL_SCENES, HOLD_SCENES
 from skydive_agent.config import LLMConfig
 from skydive_agent.llm import responses_bridge as bridge
 
@@ -353,7 +353,9 @@ def summarize(stats, wall_ms, batches, recalls, finish):
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, required=True)
-    parser.add_argument("--scene", choices=ALL_SCENES, default="spatial03")
+    parser.add_argument(
+        "--scene", choices=ALL_SCENES, metavar="ID", default="spatial03"
+    )
     parser.add_argument("--view", choices=VIEWS, default="compact")
     parser.add_argument("--model", choices=bridge.MODELS, default=bridge.GPT)
     parser.add_argument("--effort", default="low")
@@ -401,6 +403,7 @@ class Trial:
             ui_timeout_ms=args.ui_timeout,
             auto_review=args.history == "adaptive",
             focus_ui=args.ui_mode == "focus",
+            trial_scene=args.scene,
         )
         self.tools = tools_payload(self.sim, args.history)
         view = "raw" if args.scene in DUAL_SCENES else args.view
@@ -541,7 +544,7 @@ class Trial:
     def verify(self):
         if not self.sim.worker:
             return {"captured": False}
-        required_seconds = 4 if self.args.scene == "lift_pot" else 2
+        required_seconds = 4 if self.args.scene in HOLD_SCENES else 2
         wait_seconds = 0.0
         if self.last_observation_at is not None:
             wait_seconds = max(

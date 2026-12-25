@@ -14,17 +14,17 @@ ROOT = "MiniSkydive-Simulator"
 DEFAULT_ZIP = Path(f"{ROOT}.zip")
 ASSETS = {
     "": "index.html",
-    "assets": "github.svg panda-assets.js panda-star.webp star.svg wood.js",
+    "assets": "food.js github.svg panda-assets.js panda-star.webp star.svg wood.js",
     "dual": "index.html physics.js simulation.js style.css tasks.js ui.js view.js",
     "licenses": (
-        "RoboTwin-LICENSE.txt mujoco-LICENSE.txt mujoco-NOTICE.txt "
+        "RoboTwin-LICENSE.txt food.txt mujoco-LICENSE.txt mujoco-NOTICE.txt "
         "mujoco-THIRD_PARTY_NOTICES.txt octicons.txt panda-LICENSE.txt "
         "panda-NOTICE.txt three.txt wood.txt"
     ),
     "src": (
-        "bridge.js focus.css gizmo.js input.js kinematics.js kitchen.js "
+        "bridge.js catalog.js focus.css gizmo.js input.js kinematics.js kitchen.js "
         "physics.js props.js robot-shapes.js scene.js simulation.js style.css "
-        "tcp.css tcp.js ui.js welcome.css welcome.js xyz.js"
+        "tabletop.js tcp.css tcp.js ui.js welcome.css welcome.js xyz.js"
     ),
     "vendor": "mujoco.js three.min.js",
 }

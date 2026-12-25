@@ -2,7 +2,8 @@
 
 `sim_bench.py`、`loop_bench.py` 和 `numeric_bench.py` 复用 MiniSkydive 的
 `SkyDiveRuntime`，在独立无头 Chrome 中操作 `skydive-in-robotics/web` 的机器人
-仿真页面。当前包含 7 个单臂场景和 3 个双臂场景。模型依据页面截图选择坐标，
+仿真页面。当前场景目录包含 50 个单臂场景和 50 个双臂场景，任务 ID、标题、
+分类和指令统一来自 `skydive-in-robotics/web/src/catalog.js`。模型依据页面截图选择坐标，
 执行器只接受当前模式允许的网页控件；不调用系统鼠标、剪贴板、终端或应用。
 
 ## 环境
@@ -67,9 +68,9 @@ Playwright 路由：`https://simulator.invalid/miniskydive-robotics/web/#sim` �
 
 ### 场景与选项
 
-单臂场景为 `spatial03`、`spatial06`、`block`、`can`、`ring`、
-`stack`、`serve`；双臂场景为 `lift_pot`、`stack_blocks_two`、
-`sort_blocks_two`。双臂示例：
+`--scene` 接受场景目录 `single` 或 `dual` 数组中的任一 `id`，原有十个
+场景 ID 继续保留。运行 `.venv/bin/python performance/launch_claude_sim.py --list-scenes`
+可查看每个 ID 对应的任务，无需安装 Claude。双臂示例：
 
 ```bash
 .venv/bin/python performance/numeric_bench.py \
@@ -80,13 +81,14 @@ Playwright 路由：`https://simulator.invalid/miniskydive-robotics/web/#sim` �
 
 双臂模式允许操作左右臂 XYZ 增量、夹爪按钮、双臂同步开关及世界系／工具系选择。
 关闭同步时可独立控制每侧，打开后一次操作同步送到两臂。世界系按同一方向移动，
-工具系则以各自夹爪为参照。抬锅必须保持夹紧，分拣和堆叠要松爪退开。双臂只支持
+工具系则以各自夹爪为参照。场景目录中以 `"hold": true` 标记的持物保持任务须
+保持夹紧，放置类任务要松爪退开。双臂只支持
 `--control numeric`，且不能叠加单臂精简布局、批量或坐标提示选项。
 
-- `--scene`：选择上述 10 个场景之一。
+- `--scene`：选择场景目录中的任一单臂或双臂场景。
 - `--sim-prompt`：把内置操作说明放入仿真系统提示，避免每轮在目标里重复整段说明。
   任务本身保持用户输入，复盘时分别查看 `case.json` 中的 `model_input` 和 `sim_instructions`。
-- `--compact-ui`：单臂数值模式使用更大相机和精简控件，进入 `?control=numeric#sim`
+- `--compact-ui`：单臂数值模式使用更大相机和精简控件，进入 `?task=spatial03&control=numeric#sim`
   后切换至 `#focus`；点击夹爪后数值框自动重新聚焦。
 - `--batch-xyz`：提示模型把同一阶段可安全连续执行的相邻增量合并到一轮；仍须在
   抓取、抬起、释放和结束等关键节点查看新截图。
@@ -98,7 +100,7 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 本机 `user` 设置；只有网关放行非交互带图请求时才会产生有效结果。结果同时记录
 `fast_requested` 与网关实际返回的 `fast_mode_state`、`speed`，避免把标准模式
 误报成 Fast。需要由原生 Claude Code 自主看图调度工具时，使用
-[Claude Code MCP](claude_sim_mcp.md)，它能访问同一组 7 个单臂和 3 个双臂场景。
+[Claude Code MCP](claude_sim_mcp.md)，它读取同一份 50＋50 场景目录。
 
 ## 受控 Responses 闭环
 
@@ -113,7 +115,7 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
   --out-dir /tmp/skydive-responses
 ```
 
-`--scene` 支持以上 10 个场景。单臂图像默认 `--view compact`，双臂固定为 `raw`。
+`--scene` 支持场景目录中的任一场景。单臂图像默认 `--view compact`，双臂固定为 `raw`。
 每轮从指定场景的 `reset` 开始，不能中途重置重试。首帧起限 15 批动作或 180 秒。
 单臂可用 `--ui-mode focus` 隐藏完整工作台（默认 `full`）；界面控件等待上限由
 `--ui-timeout`（1–30000 毫秒，默认 5000）控制。
@@ -164,7 +166,7 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
   本地处理和末答（如有）。`first_frame_to_last_frame_ms` 仅覆盖重置首帧到末次新图，
   不含首图之前和末图之后的耗时。
 - `wall_ms` 之外分两段：延后复核和关闭浏览器。复核时从末次观测起补足 2 秒
-  （`lift_pot` 为 4 秒），再截图。`verification.elapsed_ms` 包括实际补等（`wait_ms`）
+  （持物保持任务为 4 秒），再截图。`verification.elapsed_ms` 包括实际补等（`wait_ms`）
   和截图及写入（`capture_ms`）。`close_ms` 仅计关闭浏览器。`end_wall_ms` 从闭环
   开始计至关闭结束，已包含上述两段。
 - `stages_ms.model_api_total` 包含末答请求。每次请求的 `first_output_ms` 是从发请求
@@ -187,7 +189,7 @@ GUI 基准的输出目录包含 `case.json`、`action_log.jsonl`、`action_frame
 `auto_review_order` 对照下一条 `model_request` 的 `wire_frames`，确认实际发送的帧与顺序。
 有末答时写入 `final_answer.txt`。延后复核保存 `verified.jpg` 和 `final_state.json`。
 对照复核图、动作记录与关键帧
-人工判定，不能仅凭 `finish` 或模型自报判通过。抬锅需保持夹紧，放置类任务要松爪退离。
+人工判定，不能仅凭 `finish` 或模型自报判通过。持物保持任务需保持夹紧，放置类任务要松爪退离。
 
 ## 离线回归
 

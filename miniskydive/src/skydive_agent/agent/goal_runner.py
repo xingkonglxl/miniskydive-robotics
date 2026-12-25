@@ -220,6 +220,7 @@ class GoalRunner:
             return {
                 "status": "error",
                 "goal": self.goal,
+                "total_steps": self.state.step,
                 "error": str(exc),
                 "history_file": str(self.rt.history.history_path),
                 "steps": self.state.all_steps,
@@ -233,7 +234,9 @@ class GoalRunner:
             queued = self.rt._pending_partial_text
             if self.early_partial and queued and not self.rt._cancel_event.is_set():
                 self.rt._pending_partial_text = None
-                asyncio.create_task(self.rt.submit_partial_speech(queued, wait=False))
+                self.rt._partial_requeue_task = asyncio.create_task(
+                    self.rt.submit_partial_speech(queued, wait=False)
+                )
 
     async def _prepare_model_window(self) -> None:
         if self.instant_command or self.rt._server_len_checked:
@@ -1316,6 +1319,7 @@ class GoalRunner:
         result: dict[str, Any] = {
             "status": state.final_status,
             "goal": self.goal,
+            "total_steps": state.step,
             "history_file": str(rt.history.history_path),
             "steps": state.all_steps,
             "last_reflection": rt._last_reflection.model_dump()

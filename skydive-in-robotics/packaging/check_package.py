@@ -21,6 +21,38 @@ def unpack(archive, directory):
     return (directory / ROOT / "index.html").as_uri()
 
 
+def test_catalog(page, home):
+    for mode in ("single", "dual"):
+        page.goto(home)
+        links = page.locator("#scenes a:visible")
+        assert links.count() == 100
+        page.select_option("#arm", mode)
+        ids = page.evaluate("mode => RobotScenes[mode].map(t => t.id)", mode)
+        assert len(set(ids)) == len(ids) == 50
+        url = (
+            "./web/index.html?task={}&control=axis#sim"
+            if mode == "single"
+            else "./web/dual/index.html?task={}"
+        )
+        assert links.evaluate_all(
+            "links => links.map(link => link.getAttribute('href'))"
+        ) == [url.format(scene) for scene in ids]
+        page.fill("#search", ids[-1])
+        assert links.count() == 1
+        links.click()
+        if mode == "single":
+            page.wait_for_function(
+                "id => window.skydive?.getState?.()?.sceneId === id", arg=ids[-1]
+            )
+            assert page.evaluate("document.body.matches('.axis-mode:not(.numeric-mode)')")
+        else:
+            page.wait_for_function(
+                "id => window.skydive?.getState?.()?.sceneId === id "
+                "&& document.querySelector('#task').value === id",
+                arg=ids[-1],
+            )
+
+
 def test(page, home):
     page.goto(home)
     assert page.evaluate(
@@ -89,6 +121,19 @@ def test(page, home):
             page.click("#sceneChoice")
             page.click(f'#sceneList button[data-id="{scene}"]')
             page.wait_for_function("id=>skydive.getState().sceneId===id", arg=scene)
+        page.click("#sceneChoice")
+        page.fill("#sceneSearch", "season_order")
+        matches = page.locator("#sceneOptions button:not([hidden])")
+        assert matches.count() == 1
+        page.press("#sceneSearch", "ArrowDown")
+        assert page.evaluate("document.activeElement.dataset.id") == "season_order"
+        page.keyboard.press("Enter")
+        page.wait_for_function("skydive.getState().sceneId==='season_order'")
+        assert page.is_hidden("#sceneList")
+        page.click("#sceneChoice")
+        page.press("#sceneSearch", "Escape")
+        assert page.is_hidden("#sceneList")
+        assert page.evaluate("document.activeElement.id") == "sceneChoice"
 
 
 if __name__ == "__main__":
@@ -113,10 +158,11 @@ if __name__ == "__main__":
                 if r.url.startswith(("https:", "http:"))
                 else None,
             )
+            test_catalog(page, home)
             test(page, home)
             assert not errors, errors
             print(
-                "PASS: offline ZIP, 4 routes, real single/dual movements, task selectors, no network or runtime errors"
+                "PASS: offline ZIP, 100-task catalog, 4 routes, direct task links, real movements, no network or runtime errors"
             )
         finally:
             browser.close()

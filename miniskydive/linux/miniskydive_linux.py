@@ -18,7 +18,6 @@ import json
 import os
 import queue
 import re
-import struct
 import sys
 import threading
 import time
@@ -37,9 +36,8 @@ from skydive_agent.actions.linux_executor import (
 )
 from skydive_agent.actions.parser import parse_action_line
 from skydive_agent.api.skydive_session import resample_pcm16
-from skydive_agent.types import ScreenFrame
+from skydive_agent.media_protocol import MEDIA_HEADER, FramePublisher
 
-MEDIA_HEADER = struct.Struct(">BdI")
 _NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 _UNICODE_DASH_RE = re.compile(r"[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]")
 _NON_VISIBLE_ASCII_RE = re.compile(r"[^\x21-\x7e]+")
@@ -943,7 +941,6 @@ class MiniSkydiveLinuxClient:
         self.net_loop = asyncio.get_running_loop()
         self.out_queue = asyncio.Queue()
         self._live_state_event = asyncio.Event()
-        seq = 0
         t0 = time.monotonic()
 
         while not self.stop_flag.is_set():
@@ -982,7 +979,7 @@ class MiniSkydiveLinuxClient:
                     else:
                         await ws.send(json.dumps({"type": "live.stop", "id": "linux_live_stop", "ts": 0.0, "data": {}}))
 
-                    latest_sent_frame: dict[str, ScreenFrame | None] = {"frame": None}
+                    frames = FramePublisher(ws, t0)
 
                     async def sender_loop() -> None:
                         assert self.out_queue is not None
@@ -994,11 +991,10 @@ class MiniSkydiveLinuxClient:
                                 await ws.send(payload)
 
                     async def screen_loop() -> None:
-                        nonlocal seq
                         prev_gray: np.ndarray | None = None
                         last_emit = 0.0
                         while not self.stop_flag.is_set():
-                            if not self.live_on and latest_sent_frame["frame"] is not None:
+                            if not self.live_on and frames.latest is not None:
                                 prev_gray = None
                                 assert self._live_state_event is not None
                                 self._live_state_event.clear()
@@ -1014,7 +1010,7 @@ class MiniSkydiveLinuxClient:
                                     capture_linux_screen,
                                     max_edge=self.max_edge,
                                     jpeg_quality=58,
-                                    seq=seq + 1,
+                                    seq=0,
                                 )
                             except Exception:
                                 continue
@@ -1029,22 +1025,13 @@ class MiniSkydiveLinuxClient:
                                     continue
                             prev_gray = gray
                             last_emit = now
-                            seq += 1
-                            latest_sent_frame["frame"] = frame
-                            await ws.send(MEDIA_HEADER.pack(1, now - t0, seq) + frame.jpeg_bytes)
-                            await ws.send(
-                                json.dumps(
-                                    {
-                                        "type": "media.frame.meta",
-                                        "data": {
-                                            "seq": seq,
-                                            "display": 1,
-                                            "width": frame.width,
-                                            "height": frame.height,
-                                            "change_ratio": round(ratio, 4),
-                                        },
-                                    }
-                                )
+                            await frames.publish(
+                                frame,
+                                "media.frame.meta",
+                                display=1,
+                                width=frame.width,
+                                height=frame.height,
+                                change_ratio=round(ratio, 4),
                             )
 
                     async def mic_loop() -> None:
@@ -1170,19 +1157,14 @@ class MiniSkydiveLinuxClient:
                             elif etype == "media.frame.request":
                                 req_id = d.get("request_id", "")
                                 try:
-                                    seq += 1
                                     fresh = await asyncio.to_thread(
                                         capture_linux_screen,
                                         max_edge=self.max_edge,
                                         jpeg_quality=58,
-                                        seq=seq,
+                                        seq=0,
                                     )
-                                    latest_sent_frame["frame"] = fresh
-                                    await ws.send(MEDIA_HEADER.pack(1, time.monotonic() - t0, seq) + fresh.jpeg_bytes)
-                                    await ws.send(
-                                        json.dumps(
-                                            {"type": "media.frame.result", "data": {"request_id": req_id, "ok": True, "seq": seq}}
-                                        )
+                                    await frames.publish(
+                                        fresh, "media.frame.result", request_id=req_id, ok=True
                                     )
                                 except Exception:
                                     await ws.send(
@@ -1203,12 +1185,12 @@ class MiniSkydiveLinuxClient:
                                     t_exec0 = time.perf_counter()
                                     if parsed is not None:
                                         tgt = item.get("target")
-                                        f_ref = latest_sent_frame["frame"]
+                                        f_ref = frames.latest
                                         if tgt and f_ref and f_ref.width > 0:
                                             rx = int(float(tgt.get("x", 0)) / f_ref.width * self.screen_w)
                                             ry = int(float(tgt.get("y", 0)) / f_ref.height * self.screen_h)
                                             self.ui_queue.put(("cursor", (rx, ry, parsed.verb)))
-                                        res = await self.executor.execute(parsed, latest_sent_frame["frame"])
+                                        res = await self.executor.execute(parsed, frames.latest)
                                         ok, err = res.ok, res.error
                                     exec_ms = round((time.perf_counter() - t_exec0) * 1000.0, 1)
                                     results.append({"cmd_id": cid, "ok": ok, "error": err, "exec_ms": exec_ms, "at": time.time()})

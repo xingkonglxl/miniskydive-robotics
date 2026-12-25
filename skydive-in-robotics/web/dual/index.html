@@ -29,9 +29,9 @@ Third-party notices are in ../licenses/.
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="color-scheme" content="light" />
-    <title>Skydive · RoboTwin 双臂仿真</title>
+    <title>MiniSkydive · 50 项双臂桌面仿真</title>
     <link rel="icon" href="../assets/star.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=2" />
   </head>
   <body>
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -65,6 +65,28 @@ Third-party notices are in ../licenses/.
       </defs>
     </svg>
     <main>
+      <section class="scene-tools" aria-label="双臂任务场景">
+        <div class="task">
+          <svg><use href="#cube" /></svg>
+          <select id="task" aria-label="选择双臂任务" aria-describedby="instruction"></select>
+          <svg><use href="#arrow" /></svg>
+        </div>
+        <div class="scene-copy">
+          <p id="instruction" class="scene-instruction" aria-live="polite"></p>
+          <span id="sceneRef" class="scene-ref"></span>
+        </div>
+        <button id="shuffleTask" class="square" title="随机布局" aria-label="随机布局">
+          <svg><use href="#shuffle" /></svg>
+        </button>
+        <button
+          id="reset"
+          class="square"
+          title="重置当前布局，双击主视角仅复位镜头"
+          aria-label="重置当前布局"
+        >
+          <svg><use href="#reset-icon" /></svg>
+        </button>
+      </section>
       <section class="feeds" aria-label="双臂相机">
         <div class="feed primary">
           <canvas id="mainView" aria-label="主视角，拖动旋转、滚轮缩放、双击复位"></canvas>
@@ -82,28 +104,6 @@ Third-party notices are in ../licenses/.
         </div>
       </section>
       <div id="bar">
-        <div class="scene-tools">
-          <div class="task">
-            <svg><use href="#cube" /></svg>
-            <select id="task" aria-label="选择双臂任务">
-              <option value="lift_pot">双臂抬锅</option>
-              <option value="stack_blocks_two">积木堆叠</option>
-              <option value="sort_blocks_two">双色分拣</option>
-            </select>
-            <svg><use href="#arrow" /></svg>
-          </div>
-          <button id="shuffleTask" class="square" title="随机布局" aria-label="随机布局">
-            <svg><use href="#shuffle" /></svg>
-          </button>
-          <button
-            id="reset"
-            class="square"
-            title="重置当前布局，双击主视角仅复位镜头"
-            aria-label="重置当前布局"
-          >
-            <svg><use href="#reset-icon" /></svg>
-          </button>
-        </div>
         <div class="coordinates" role="group" aria-label="增量坐标系">
           <button id="world" aria-pressed="true" title="世界系，两臂共用同一组固定方向">
             世界系
@@ -156,11 +156,14 @@ Third-party notices are in ../licenses/.
       <script src="../vendor/mujoco.js"></script>
       <script src="../src/robot-shapes.js"></script>
       <script src="physics.js"></script>
-      <script src="tasks.js"></script>
+      <script src="../src/catalog.js"></script>
+      <script src="../assets/food.js"></script>
+      <script src="../src/tabletop.js"></script>
+      <script src="tasks.js?v=2"></script>
       <script src="view.js"></script>
-      <script src="simulation.js"></script>
+      <script src="simulation.js?v=2"></script>
       <script src="../src/xyz.js"></script>
-      <script src="ui.js"></script>
+      <script src="ui.js?v=2"></script>
     </template>
     <script src="../src/welcome.js?v=5"></script>
   </body>

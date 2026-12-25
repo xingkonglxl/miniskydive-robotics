@@ -4,6 +4,7 @@ from __future__ import annotations
 import array
 import importlib.util
 import math
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Literal, Protocol, runtime_checkable
@@ -156,6 +157,13 @@ def _locate_silero_onnx(explicit_path: str = "") -> Path:
     raise FileNotFoundError(f"silero_vad.onnx not found in {pkg_dir}")
 
 
+class _SileroModelLoadError(RuntimeError):
+    """The optional Silero runtime or model exists but could not be initialized."""
+
+
+_SILERO_FALLBACK_ERRORS = (ImportError, OSError, _SileroModelLoadError)
+
+
 class _SileroOnnxScorer:
     def __init__(self, model_path: Path, sample_rate: int = 16000):
         import numpy as np
@@ -167,7 +175,14 @@ class _SileroOnnxScorer:
         opts = ort.SessionOptions()
         opts.inter_op_num_threads = 1
         opts.intra_op_num_threads = 1
-        self._sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"], sess_options=opts)
+        try:
+            self._sess = ort.InferenceSession(
+                str(model_path), providers=["CPUExecutionProvider"], sess_options=opts
+            )
+        except Exception as exc:
+            # ONNX Runtime exposes version-specific exception classes for corrupt or
+            # incompatible models; normalize session creation failures for make_vad().
+            raise _SileroModelLoadError(f"failed to load {model_path}: {exc}") from exc
         self._input_names = [i.name for i in self._sess.get_inputs()]
         self.reset_states()
 
@@ -310,11 +325,19 @@ def make_vad(cfg: VADConfig | None = None) -> StreamingVAD:
     b = c.backend.strip().lower()
     if b == "energy":
         return EnergyVAD(c)
-    if b == "silero":
-        return SileroVAD(c)
-    if b == "auto":
+    if b in {"auto", "silero"}:
         try:
             return SileroVAD(c)
-        except Exception:
+        except _SILERO_FALLBACK_ERRORS as exc:
+            if b == "silero":
+                # Explicit requests report the fallback; invalid settings (for example
+                # sample_rate=0) still raise ValueError instead of being hidden here.
+                print(
+                    f"[MiniSkydive] WARNING: Silero VAD unavailable ({exc}); using the built-in energy VAD instead. "
+                    "Voice detection is less robust to background noise. Check models/silero_vad.onnx or run: "
+                    "pip install --no-deps silero-vad",
+                    file=sys.stderr,
+                    flush=True,
+                )
             return EnergyVAD(c)
     raise ValueError(f"unknown VAD backend: {c.backend!r}")

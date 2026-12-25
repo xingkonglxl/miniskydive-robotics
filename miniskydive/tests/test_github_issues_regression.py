@@ -55,9 +55,13 @@ def test_issue7_deleted_cwd_does_not_crash_config_vad_or_asr(monkeypatch, tmp_pa
     cfg = load_config(None)
     assert Path(cfg.context.runs_dir).is_absolute()
 
-    # Must not raise FileNotFoundError even when CWD is gone
-    _ = _locate_silero_onnx()
-    _ = resolve_sensevoice_dir("")
+    # Exercise path discovery independently of the optional model installation.
+    monkeypatch.setattr("skydive_agent.audio.vad._default_user_data_dir", lambda: tmp_path)
+    model = tmp_path / "models" / "silero_vad.onnx"
+    model.parent.mkdir()
+    model.touch()
+    assert _locate_silero_onnx() == model
+    assert resolve_sensevoice_dir("").is_absolute()
 
 
 # ---------------------------------------------------------------------------

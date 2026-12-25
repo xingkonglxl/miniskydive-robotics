@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from starlette.applications import Starlette
+from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route, WebSocketRoute
@@ -35,6 +36,7 @@ from ..context.history_store import HistoryStore
 from ..llm.realtime_bridge import resolve_realtime_provider
 from .console_ui import CONSOLE_HTML
 from .effort import EffortSettings, model_command
+from .security import LocalOriginGuard
 from .skydive_session import SkydiveAppSession
 
 _SAFE_SID_RE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -728,6 +730,15 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
             WebSocketRoute("/v1/session", skydive_session_ws),
         ],
         lifespan=lifespan,
+        # Must wrap every route (HTTP and WebSocket): rejects cross-site browser requests and
+        # DNS-rebinding Host headers before they can change the config or submit instructions.
+        middleware=[
+            Middleware(
+                LocalOriginGuard,
+                allowed_hosts=rt.cfg.server.allowed_hosts,
+                allowed_origins=rt.cfg.server.allowed_origins,
+            )
+        ],
     )
     app.state.runtime = rt
     app.state.sessions = sessions

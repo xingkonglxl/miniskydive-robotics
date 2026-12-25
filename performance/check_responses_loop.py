@@ -14,6 +14,7 @@ import httpx
 from PIL import Image
 
 import claude_sim_mcp as mcp
+import numeric_bench as numeric
 import responses_loop_bench as loop
 from skydive_agent.llm import responses_bridge as bridge
 
@@ -110,6 +111,8 @@ def check(history, failure=None, *, force_review=False):
     def handler(request):
         body = json.loads(request.read())
         assert {tool["name"] for tool in body["tools"]} == tools
+        reset = next(tool for tool in body["tools"] if tool["name"] == "reset")
+        assert reset["parameters"]["properties"]["scene"]["enum"] == ["spatial03"]
         index = len(calls)
         final = index == len(expected) - 1
         frames = check_wire(body, calls, expected[index], final)
@@ -217,7 +220,54 @@ EXPECTED_ERRORS = {
 }
 
 
+def check_catalog():
+    assert "lift_pot" in numeric.HOLD_SCENES
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / "catalog.js"
+        first = {"id": "pick", "instruction": "放置物体", "items": [[1, 2, 3]]}
+        second = {"id": "lift", "instruction": "抬起物体", "hold": True}
+        data = {"single": [first], "dual": [second]}
+        prefix = "window.RobotScenes = "
+        path.write_text(prefix + json.dumps(data) + ";", encoding="utf-8")
+        assert numeric.load_scenes(path) == (
+            {"pick": "放置物体"},
+            {"lift": "抬起物体"},
+            {"lift"},
+        )
+        for change in ({"id": "pick"}, {"id": "../bad"}, {"hold": 1}):
+            data["dual"] = [second | change]
+            path.write_text(prefix + json.dumps(data) + ";", encoding="utf-8")
+            try:
+                numeric.load_scenes(path)
+            except ValueError:
+                continue
+            raise AssertionError(f"invalid catalog accepted: {change}")
+    print("PASS strict scene catalog parsing and hold flags")
+
+
+def check_hold_wait():
+    cases = [("spatial03", 2), *((scene, 4) for scene in sorted(numeric.HOLD_SCENES))]
+    for scene, expected in cases:
+        with TemporaryDirectory() as tmp:
+            args = loop.parse_args(["--scene", scene, "--out-dir", tmp + "/run"])
+            trial = loop.Trial(args)
+            trial.last_observation_at = 1.0
+            trial.sim.worker = FakeWorker(trial.root, "numeric", None)
+            trial.sim.worker.failure = None
+            trial.sim.worker.image = OBS
+            with (
+                patch.object(loop, "now", return_value=1.25),
+                patch.object(loop, "sleep") as sleep,
+            ):
+                result = trial.verify()
+            assert result["captured"]
+            sleep.assert_called_once_with(expected - 0.25)
+    print("PASS hold and placement verification wait times")
+
+
 if __name__ == "__main__":
+    check_catalog()
+    check_hold_wait()
     check_cli_options()
     for policy in EXPECTED:
         check(policy)

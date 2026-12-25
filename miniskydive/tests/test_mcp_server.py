@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
-from skydive_agent.mcp_server import SERVER_NAME, SkydiveMCPServer
+from skydive_agent.mcp_server import SERVER_NAME, SkydiveMCPServer, _read_stdio_lines_windows
 
 
 def test_mcp_protocol_initialize_list_and_dry_run_actions() -> None:
@@ -107,6 +109,15 @@ def test_mcp_stdio_subprocess_roundtrip() -> None:
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+def test_windows_stdio_reader_yields_lines_from_buffer() -> None:
+    stdin_obj = SimpleNamespace(buffer=io.BytesIO(b'{"id":1}\n{"id":2}\n'))
+
+    async def collect():
+        return [line async for line in _read_stdio_lines_windows(stdin_obj)]
+
+    assert asyncio.run(collect()) == [b'{"id":1}\n', b'{"id":2}\n']
 
 
 def test_plugin_bundle_files_valid() -> None:

@@ -1,0 +1,9 @@
+Food Kit 2.0, created and distributed by Kenney (www.kenney.nl), 2024-06-26
+Creative Commons Zero (CC0 1.0 Universal)
+https://creativecommons.org/publicdomain/zero/1.0/
+https://opengameart.org/content/food-kit
+https://opengameart.org/sites/default/files/kenney_food-kit.zip
+
+assets/food.js contains a subset of the GLB models. Their transforms were
+baked into Z-up geometry, palette colours sampled at vertices and positions
+and normals quantized. Degenerate faces were removed.

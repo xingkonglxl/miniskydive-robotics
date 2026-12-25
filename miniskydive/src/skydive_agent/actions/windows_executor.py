@@ -26,6 +26,7 @@ from typing import Any
 
 from PIL import Image
 
+from .parser import scroll_pixels_to_ticks
 from ..types import ActionCommand, ActionResult, ScreenFrame
 
 SYNTHETIC_WIN_TAG = 0x534B5944  # "SKYD"
@@ -658,8 +659,10 @@ def map_windows_coords(
     ox, oy, pw, ph = primary_bounds
     pw, ph = max(1, pw), max(1, ph)
     if coord_space == "pixel" and frame is not None and frame.width > 0 and frame.height > 0:
-        nx = max(0.0, min(1.0, float(x) / float(frame.width)))
-        ny = max(0.0, min(1.0, float(y) / float(frame.height)))
+        # The wire protocol maps 1000 to the last pixel, not the frame extent.
+        # Use the same inclusive interval on both sides so 1:1 maps are exact.
+        nx = max(0.0, min(1.0, float(x) / max(1, frame.width - 1)))
+        ny = max(0.0, min(1.0, float(y) / max(1, frame.height - 1)))
     elif coord_space == "pixel":
         return (
             ox + max(0, min(pw - 1, int(round(float(x))))),
@@ -930,10 +933,15 @@ class WindowsExecutor:
             dx = int(cmd.args.get("dx", 0))
             dy = int(cmd.args.get("dy", 0))
             events: list[_INPUT] = []
+            # Protocol convention (agent/prompts.py): DY>0 scrolls DOWN, DY<0 scrolls UP, DX>0 scrolls RIGHT
+            # (pixels). Windows wheel deltas are positive for "rotated forward, away from the user"
+            # (= scroll UP), so the vertical sign is flipped; MOUSEEVENTF_HWHEEL positive = tilted right.
             if dy != 0:
-                events.append(self._mouse_input(MOUSEEVENTF_WHEEL, data=dy * WHEEL_DELTA))
+                ticks = scroll_pixels_to_ticks(dy)
+                events.append(self._mouse_input(MOUSEEVENTF_WHEEL, data=(-ticks if dy > 0 else ticks) * WHEEL_DELTA))
             if dx != 0:
-                events.append(self._mouse_input(MOUSEEVENTF_HWHEEL, data=dx * WHEEL_DELTA))
+                ticks = scroll_pixels_to_ticks(dx)
+                events.append(self._mouse_input(MOUSEEVENTF_HWHEEL, data=(ticks if dx > 0 else -ticks) * WHEEL_DELTA))
             if events:
                 self._send_inputs(events)
             return
@@ -978,35 +986,28 @@ class WindowsExecutor:
         cleaned = raw_name.strip().strip('"').strip("'")
         if not cleaned:
             return
-        mapped = WINDOWS_APP_ALIASES.get(cleaned.lower(), WINDOWS_APP_ALIASES.get(cleaned, cleaned))
-        # Direct URI scheme (e.g. `ms-settings:`)
-        if mapped.endswith(":") or "://" in mapped:
-            os.startfile(mapped)  # type: ignore[attr-defined]
-            if self.app_open_wait_ms > 0:
-                await asyncio.sleep(self.app_open_wait_ms / 1000.0)
-            return
-
-        target: str | None = shutil.which(mapped)
-        if not target and not mapped.lower().endswith(".exe"):
-            target = shutil.which(mapped + ".exe")
-        if not target:
-            target = _find_windows_shortcut(mapped) or _find_windows_shortcut(cleaned)
-
-        if target:
-            os.startfile(target)  # type: ignore[attr-defined]
+        mapped = WINDOWS_APP_ALIASES.get(cleaned.lower(), cleaned)
+        for value in {cleaned, mapped}:
+            if any(ch in value for ch in "&|<>^;`\r\n\x00"):
+                raise ValueError(f"Unsafe Windows application target: {value!r}")
+        is_uri = (
+            re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", mapped)
+            and not re.match(r"^[a-zA-Z]:[\\/]", mapped)
+        )
+        launch_target = mapped
+        if not is_uri:
+            target: str | None = shutil.which(mapped)
+            if not target and not mapped.lower().endswith(".exe"):
+                target = shutil.which(mapped + ".exe")
+            if not target:
+                target = _find_windows_shortcut(mapped)
+                if not target and mapped != cleaned:
+                    target = _find_windows_shortcut(cleaned)
+            launch_target = target or mapped
+        if hasattr(os, "startfile"):
+            os.startfile(launch_target)  # type: ignore[attr-defined]
         else:
-            proc = await asyncio.create_subprocess_exec(
-                "cmd.exe",
-                "/c",
-                "start",
-                "",
-                mapped,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            rc = await proc.wait()
-            if rc != 0:
-                raise RuntimeError(f"Failed to open Windows application {raw_name!r}")
+            raise RuntimeError(f"Failed to open Windows application {raw_name!r}: os.startfile unavailable")
         if self.app_open_wait_ms > 0:
             await asyncio.sleep(self.app_open_wait_ms / 1000.0)
 

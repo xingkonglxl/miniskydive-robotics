@@ -8,25 +8,33 @@
 **[下载仿真站 ZIP](https://github.com/xingkonglxl/miniskydive-robotics/archive/refs/heads/gh-pages.zip)** · [查看独立站点分支](https://github.com/xingkonglxl/miniskydive-robotics/tree/gh-pages)
 
 在电脑上解压整个 ZIP，双击根目录的 `index.html`。从首页进入单臂数值专注版、
-拖拽控制台、点按控制或双臂协同。7 个单臂和 3 个双臂任务的物理引擎、模型和材质均已打包，
-断网也能运行。浏览器需支持 WebGL 和 WebAssembly。
+拖拽控制台、点按控制或双臂协同。页面离线提供 50 个单臂和 50 个双臂仿真任务，原有的
+7 个单臂任务和 3 个双臂任务完整保留。首页可搜索场景、类别或任务说明，按单臂或双臂筛选；
+每个场景卡片都显示任务目标。MuJoCo WebAssembly、Three.js、28 种 Kenney CC0 食物模型及
+其余模型、材质和源文件均已打包，断网也能运行。浏览器需支持 WebGL、WebAssembly 和
+`DecompressionStream`。
 
 ## 独立站点部署
 
-`gh-pages` 分支保存本站静态文件。当前尚未启用托管，仓库有访问权限的用户可直接下载。
+`gh-pages` 分支用于发布同一份静态站点：部署后的根目录 `index.html` 是含 100 个任务的
+离线目录，`web/` 保存单臂与双臂仿真器、模型、许可和依赖。当前尚未启用托管，仓库有访问权限的用户可直接下载。
 启用 GitHub Pages 时，在 **Settings → Pages → Deploy from a branch** 选择
 `gh-pages` 和 `/ (root)`，保存后等待部署完成。默认地址为
 `https://xingkonglxl.github.io/miniskydive-robotics/`。
 
-在仓库根目录构建和验证同一份离线包（构建仅需 Python 3，验证另需 Playwright 和 Chrome）：
+在仓库根目录构建和验证与独立站点同结构的离线包（构建仅需 Python 3，验证另需 Python
+Playwright 和 Chrome）。`check_package.py` 会在断网模式下解包，检查 100 个场景入口、
+搜索与臂型筛选、四条主入口和真实动作：
 
 ```sh
-python3 skydive-in-robotics/packaging/package_sim.py
-python3 skydive-in-robotics/packaging/check_package.py MiniSkydive-Simulator.zip
+python3 skydive-in-robotics/packaging/package_sim.py --output /tmp/MiniSkydive-Simulator.zip
+python3 skydive-in-robotics/packaging/check_package.py /tmp/MiniSkydive-Simulator.zip
 ```
 
 更新站点时，将解压后 `MiniSkydive-Simulator/` 中的 `index.html`、`LICENSE.txt`
 和整个 `web/` 替换到 `gh-pages` 工作树根目录，核对变更后提交。保持入口与资源的相对位置。
+离线站点默认从 `file://` 读取资源；`web/assets/food.js` 与 `web/licenses/food.txt` 会和其他
+模型及许可一并进入包中。
 
 ## 本地启动与直达入口
 
@@ -39,9 +47,9 @@ python3 -m http.server 8017 --bind 127.0.0.1 --directory skydive-in-robotics/web
 | 入口 | 地址 | 说明 |
 | --- | --- | --- |
 | 单臂数值专注版 | `http://127.0.0.1:8017/index.html?control=numeric#focus` | `?control=numeric#focus` 直达紧凑数值布局，默认打开桌面取碗场景，适合直接观察两路画面和操作基座 XYZ 输入框。 |
-| 单臂数值完整版 | `http://127.0.0.1:8017/index.html?control=numeric#sim` | `?control=numeric#sim` 保留完整页面和场景菜单；先选择任意单臂任务，再直接输入增量或目标坐标。 |
+| 单臂数值完整版 | `http://127.0.0.1:8017/index.html?control=numeric#sim` | `?control=numeric#sim` 保留完整页面和 50 项场景菜单；先选择任意单臂任务，再直接输入增量或目标坐标。 |
 | 单臂拖拽控制 | `http://127.0.0.1:8017/index.html?control=axis#sim` | 完整页面中可用三维控制轴拖动平移和旋转，并可拖动主画面调整视角。 |
-| 双臂仿真 | `http://127.0.0.1:8017/dual/index.html` | 选择双臂抬锅、积木堆叠或双色分拣；支持左右独立控制、双臂同步和三路相机。 |
+| 双臂仿真 | `http://127.0.0.1:8017/dual/index.html` | 在 50 个分组任务中选择，页面显示当前任务说明；支持左右独立控制、双臂同步和三路相机。 |
 
 数值面板支持输入相对增量（如 `10 -5 0`）后按回车，也可切换到“目标”输入基座系
 绝对坐标。完整控制台 `?control=axis#sim` 另提供每轴 `1/5/10/25/50 mm` 微调按钮与
@@ -49,9 +57,14 @@ python3 -m http.server 8017 --bind 127.0.0.1 --directory skydive-in-robotics/web
 保留完整页面。仅改变布局或使用 `file://` 不会缩短模型推理耗时；要减少往返，可让
 MiniSkydive 每轮把点击输入框、输入 XYZ、按回车放在同一段回复中。
 
+单臂菜单可按场景 ID、名称、类别或任务说明搜索，并按类别筛选；打开菜单后搜索框自动获得
+焦点，`↑` / `↓` 在匹配项间移动，`Enter` 选择搜索框下的首项，`Esc` 关闭菜单。双臂任务使用
+按类别分组的原生下拉框，同样可用键盘选择。地址栏也可用 `?task=<ID>` 直达任意任务，例如
+`index.html?task=apple_dish&control=axis#sim` 或 `dual/index.html?task=breakfast`。
+
 ## 内置场景
 
-### 单臂：7 个场景
+### 单臂：50 个场景（保留原有 7 个）
 
 | 场景 | ID | 目标 |
 | --- | --- | --- |
@@ -63,7 +76,7 @@ MiniSkydive 每轮把点击输入框、输入 XYZ、按回车放在同一段回�
 | 字母叠塔 | `stack` | 将红色 A 积木叠在蓝色 B 积木上 |
 | 饮料出篮 | `serve` | 将篮中的黄色饮料罐直立放在紫色圆杯垫上 |
 
-### 双臂：3 个场景
+### 双臂：50 个场景（保留原有 3 个）
 
 | 场景 | ID | 目标 |
 | --- | --- | --- |
@@ -71,13 +84,21 @@ MiniSkydive 每轮把点击输入框、输入 XYZ、按回车放在同一段回�
 | 积木堆叠 | `stack_blocks_two` | 左右臂配合，将绿色积木叠在红色积木上 |
 | 双色分拣 | `sort_blocks_two` | 左右臂分别将红色单点积木和绿色双点积木放入对应标记框 |
 
-所有场景都使用本地 MuJoCo WebAssembly 物理与本地材质资源。单臂页面切换场景会重置
-机械臂和道具；双臂页面还支持随机布局和同步控制。
+新单臂任务包括「鲜果市集」12 项、「厨房餐点」13 项、「工坊装配」15 项和「日常收纳」3 项；
+新双臂任务包括「餐厨料理」7 项、「日常收纳」3 项、「桌面整理」1 项、「装配维护」4 项、
+「桌面布置」4 项、「堆叠搭建」8 项、「协同搬运」11 项、「中央接力」6 项和「双臂分拣」3 项。
+完整 ID、名称和目标可在首页场景目录或仿真器菜单中选择；打开菜单即可看到任务说明。
+
+所有场景都使用本地 MuJoCo WebAssembly 物理与本地材质资源。原有 10 个场景保留各自模型与
+碰撞形状；新增桌面场景使用 28 种 Kenney Food Kit 2.0 CC0 食物模型和其他本地物件。食物外观
+是完整视觉网格，碰撞采用扁底、简化圆柱或盒体等近似几何，桌盘、篮筐、立柱和孔座也使用近似
+盒体、圆柱、分段环形凸体或组合体，不能当作精确的 CAD 碰撞模型。单臂页面切换场景会重置
+机械臂和道具；双臂页面还支持带种子的随机布局和同步控制。
 
 ## 用 Claude Code / MCP 操作仿真
 
 [Claude Code MCP 使用与验证文档](performance/claude_sim_mcp.md) 介绍如何用本地
-stdio MCP 的四个工具操作全部 10 个场景：用 `reset` 选场景，`act` 执行数值增量与
+stdio MCP 的四个工具操作全部 100 个单臂和双臂场景：用 `reset` 选场景，`act` 执行数值增量与
 夹爪动作，`observe` 刷新画面，`recall` 对照本轮较早的 1–2 张图。原生 Claude Code
 启动器交互选场景时单臂默认 `compact`，指定场景时默认 `metric`，双臂始终为 `raw`。
 启动器每次重置限 15 批动作或 180 秒，结束时汇总模型与速度档回执。
@@ -91,8 +112,8 @@ stdio MCP 的四个工具操作全部 10 个场景：用 `reset` 选场景，`ac
 
 ## 目录
 
-- `miniskydive/`：基于 MiG-NJU/MiniSkydive `19013b5` 的桌面端与 Python 运行时。包含本机 GPT/DeepSeek 推理强度设置、GPT 快速闭环、实时帧控制、桌面控制及对应测试。
-- `skydive-in-robotics/`：基于 619lyz/skydive-in-robotics `5ec0550` 的浏览器仿真器。包含 7 个单臂与 3 个双臂场景、基座系 XYZ 增量/目标输入、实时坐标回填、单轴微调，以及 `packaging/` 中的离线包构建与验证脚本。
+- `miniskydive/`：基于 MiG-NJU/MiniSkydive `19013b5` 的桌面端与 Python 运行时，并按 [`UPSTREAMS.md`](UPSTREAMS.md) 的选择性同步范围纳入上游主线 `dcd095a` 的本地兼容修复；不宣称完整重基，未纳入的 Windows UI 重写、Skydive-Arena 和 macOS 13 兼容组仍仅在上游。包含本机 GPT/DeepSeek 推理强度设置、GPT 快速闭环、实时帧控制、桌面控制及对应测试。
+- `skydive-in-robotics/`：基于 619lyz/skydive-in-robotics `5ec0550` 的浏览器仿真器。包含 50 个单臂与 50 个双臂离线场景、场景搜索与筛选、任务说明、键盘导航、28 种 Kenney CC0 食物模型、近似桌面碰撞、基座系 XYZ 增量/目标输入、单轴微调，以及 `packaging/` 中的离线包构建与验证脚本。
 - `performance/`：本地浏览器中的闭环、截图、模型首字、Claude Code MCP 与报告生成工具。详细用法见 `performance/BENCHMARK.md`、`performance/claude_sim_mcp.md` 和 `performance/REPORTS.md`。
 - `integrations/valen/`：只监听回环地址的 Responses API 桥接与自测。令牌由本机外部文件提供，仓库不保存真实值。
 - `asr-test/transcribe.py`、`verify_installed.py`、`verify_models.py`：本机语音、WebSocket 与模型联调脚本，仅使用合成图片和合成语音。
@@ -171,3 +192,6 @@ npm test
 ## 上游与许可
 
 上游版本与许可证见 `UPSTREAMS.md`。修改保留各上游原有的 `LICENSE` 文件。
+MiniSkydive 主线 `dcd095a` 是选择性同步，具体纳入与排除范围以 `UPSTREAMS.md` 为准；
+仿真器新增的 Kenney Food Kit 2.0 食物模型采用 CC0，改编与来源说明见
+`skydive-in-robotics/web/licenses/food.txt`。

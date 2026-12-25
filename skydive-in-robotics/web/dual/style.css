@@ -88,7 +88,7 @@ main {
   min-height: 574px;
   padding: var(--gap);
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto clamp(222px, 28.5vh, 330px);
+  grid-template-rows: auto minmax(0, 1fr) auto clamp(222px, 28.5vh, 330px);
   gap: var(--gap);
 }
 .feeds {
@@ -163,6 +163,7 @@ canvas {
   font: 650 12px/1 var(--num);
 }
 #bar,
+.scene-tools,
 .panel {
   background: #fff;
   border: 1px solid #dee5ef;
@@ -170,7 +171,6 @@ canvas {
   border-radius: 14px;
 }
 #bar,
-.scene-tools,
 .task,
 .coordinates,
 .step,
@@ -191,7 +191,12 @@ canvas {
   white-space: nowrap;
 }
 .scene-tools {
-  gap: 6px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  white-space: normal;
 }
 .task {
   position: relative;
@@ -210,6 +215,8 @@ canvas {
 }
 .task select {
   appearance: none;
+  min-width: 170px;
+  max-width: 230px;
   font-size: 14px;
   padding: 0 29px 0 35px;
   border: 1px solid #d6e3ff;
@@ -217,6 +224,34 @@ canvas {
   color: var(--blue);
   background: var(--wash);
   height: 100%;
+}
+.scene-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.scene-instruction {
+  margin: 0;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.scene-ref {
+  flex: none;
+  padding: 4px 9px;
+  border: 1px solid #d8e3f6;
+  border-radius: 999px;
+  background: var(--wash);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.scene-ref:empty {
+  display: none;
 }
 .square {
   width: 35px;
@@ -547,21 +582,17 @@ body.linked .panel {
 @media (max-width: 1090px) {
   #bar {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 7px 12px;
   }
-  .scene-tools {
-    grid-row: 1;
-    grid-column: 1/3;
-  }
   .coordinates {
-    grid-column: 3;
     grid-row: 1;
-    justify-self: end;
+    grid-column: 1;
+    justify-self: start;
   }
   #sync {
     grid-row: 1;
-    grid-column: 4;
+    grid-column: 2;
     justify-self: end;
   }
   .step {
@@ -569,15 +600,18 @@ body.linked .panel {
   }
   #translation {
     grid-row: 2;
-    grid-column: 1/3;
+    grid-column: 1;
   }
   #rotation {
     grid-row: 2;
-    grid-column: 3/5;
+    grid-column: 2;
   }
   main {
     min-height: 630px;
-    grid-template-rows: minmax(0, 1fr) auto clamp(245px, 30vh, 285px);
+    grid-template-rows: auto minmax(0, 1fr) auto clamp(245px, 30vh, 285px);
+  }
+  .scene-instruction {
+    font-size: 13px;
   }
   .panel {
     padding: 11px;
@@ -630,7 +664,31 @@ body.linked .panel {
   main {
     height: auto;
     min-height: 100dvh;
-    grid-template-rows: clamp(355px, 96vw, 610px) auto auto;
+    grid-template-rows: auto clamp(355px, 96vw, 610px) auto auto;
+  }
+  .scene-tools {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 7px;
+    padding: 8px;
+  }
+  .task {
+    min-width: 0;
+  }
+  .task select {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    font-size: 12px;
+    padding-right: 23px;
+    padding-left: 26px;
+  }
+  .scene-copy {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    align-items: flex-start;
+  }
+  .scene-instruction {
+    font-size: 12px;
   }
   .feeds {
     grid-template-columns: 1fr 1fr;
@@ -651,12 +709,8 @@ body.linked .panel {
     padding: 8px;
   }
   .step {
+    order: 1;
     flex: 1 0 100%;
-  }
-  .task select {
-    font-size: 12px;
-    padding-right: 23px;
-    padding-left: 26px;
   }
   .task svg {
     left: 5px;
@@ -666,9 +720,6 @@ body.linked .panel {
   }
   .square {
     width: 30px;
-  }
-  .scene-tools {
-    gap: 4px;
   }
   .grip {
     gap: 5px;
@@ -696,24 +747,6 @@ body.linked .panel {
   }
   .arm-value output {
     font-size: 12px;
-  }
-}
-@media (max-width: 432px) {
-  .coordinates {
-    order: 4;
-  }
-  .step {
-    order: 5;
-  }
-  #sync {
-    order: 2;
-  }
-  #bar .coordinates {
-    flex: 1 0 100%;
-    justify-content: center;
-  }
-  .coordinates button {
-    flex: 1;
   }
 }
 @media (max-width: 360px) {

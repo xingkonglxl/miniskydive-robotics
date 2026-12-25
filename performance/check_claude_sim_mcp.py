@@ -632,6 +632,7 @@ def check_launcher_views():
         assert argv[argv.index("--model") + 1] == REQUESTED_MODEL
         assert "--settings" not in argv
         assert args[args.index("--view") + 1] == view
+        assert args[args.index("--scene") + 1] == scene
         assert "--limit-trial" in args
         assert ("一格50mm" in payload["prompt"]) == uses_grid
         assert "mcp__single_arm__recall" in argv
@@ -706,6 +707,7 @@ def check_cli_recording():
     assert "--limit-trial" not in server_config()["args"]
     for invalid in (
         lambda: server_config(view="other"),
+        lambda: server_config(scene="missing"),
         lambda: Simulator(Path("."), view="other"),
     ):
         try:
@@ -713,15 +715,15 @@ def check_cli_recording():
         except ValueError:
             pass
         else:
-            raise AssertionError("invalid view accepted")
+            raise AssertionError("invalid view or scene accepted")
     with TemporaryDirectory(prefix="claude-sim-record-cli-") as tmp:
         ready_file = Path(tmp) / "tools-ready"
-        ready_config = server_config(ready_file=ready_file)
+        ready_config = server_config(ready_file=ready_file, scene="block")
         assert ready_config["args"][-2:] == [
             "--ready-file",
             str(ready_file.absolute()),
         ]
-        assert ready_config["args"][-4:-2] == ["--view", "metric"]
+        assert ready_config["args"][-4:-2] == ["--scene", "block"]
         env = {**os.environ, **ready_config["env"]}
         process = subprocess.Popen(
             [ready_config["command"], *ready_config["args"]],
@@ -750,6 +752,14 @@ def check_cli_recording():
         process.stdin.flush()
         listed = json.loads(process.stdout.readline())
         assert listed["id"] == 2 and len(listed["result"]["tools"]) == 4
+        reset = next(t for t in listed["result"]["tools"] if t["name"] == "reset")
+        assert reset["inputSchema"]["properties"]["scene"]["enum"] == ["block"]
+        wrong = {"name": "reset", "arguments": {"scene": "lift_pot"}}
+        call = dict(tools_list, id=3, method="tools/call", params=wrong)
+        process.stdin.write(json.dumps(call) + "\n")
+        process.stdin.flush()
+        denied = json.loads(process.stdout.readline())["result"]
+        assert denied["isError"] and "核对场景" in denied["content"][0]["text"]
         deadline = time.monotonic() + 2
         while not ready_file.exists() and time.monotonic() < deadline:
             time.sleep(0.01)

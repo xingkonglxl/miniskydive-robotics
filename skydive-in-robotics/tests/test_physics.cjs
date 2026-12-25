@@ -9,6 +9,7 @@ const T = (global.THREE = require('../web/vendor/three.min.js'));
 const K = require('../web/src/kinematics.js');
 require('../web/vendor/mujoco.js');
 require('../web/src/robot-shapes.js');
+require('../web/src/catalog.js');
 require('../web/assets/panda-assets.js');
 require('../web/src/kitchen.js');
 require('../web/src/props.js');
@@ -85,6 +86,7 @@ function tabletop(mj) {
       }, config);
     },
     resetView: noop,
+    commitScene: noop,
     update: noop,
     draw: noop,
   });

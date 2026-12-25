@@ -44,40 +44,16 @@
     return poses;
   }
 
-  // Round the corners while preserving the box faces and outer dimensions.
-  function roundedBox(w, d, h, r) {
-    const geom = new T.BoxGeometry(w, d, h, 8, 8, 8);
-    const { position, normal } = geom.attributes;
-    const v = new T.Vector3(),
-      p = new T.Vector3();
-    const limit = new T.Vector3(w / 2 - r, d / 2 - r, h / 2 - r);
-    const min = limit.clone().negate();
-    for (let i = 0; i < position.count; ++i) {
-      v.fromBufferAttribute(position, i);
-      // Place four segments per edge bevel and one large flat face in the middle.
-      for (const axis of ['x', 'y', 'z']) {
-        const s = Math.sign(v[axis]);
-        if (s)
-          v[axis] = s * (limit[axis] + (r * ((4 * Math.abs(v[axis])) / (limit[axis] + r) - 1)) / 3);
-      }
-      p.copy(v).clamp(min, limit);
-      v.sub(p).normalize();
-      normal.setXYZ(i, v.x, v.y, v.z);
-      p.addScaledVector(v, r);
-      position.setXYZ(i, p.x, p.y, p.z);
-    }
-    return geom;
-  }
-
   function create(scene, id, seed = 0) {
-    if (!['lift_pot', 'stack_blocks_two', 'sort_blocks_two'].includes(id))
-      throw new RangeError('未知双臂任务');
+    const task = window.RobotScenes.dual.find((entry) => entry.id === id);
+    if (!task) throw new RangeError('未知双臂任务');
     if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff)
       throw new RangeError('布局编号须为无符号 32 位整数');
     const random = seed ? sample(seed) : null;
     const root = new T.Group(),
-      props = [];
+      props = task.items ? Tabletop.build(root, task.items, random) : [];
     scene.add(root);
+    if (task.items) return { props, dispose };
     const material = (color, roughness, metalness = 0) =>
       new T.MeshStandardMaterial({ color, roughness, metalness });
     function mesh(parent, geometry, mat, x = 0, y = 0, z = 0) {
@@ -88,7 +64,7 @@
       return m;
     }
     const box = (g, mat, x, y, z, w, d, h, r) =>
-      mesh(g, roundedBox(...mm(w, d, h, r)), mat, x, y, z);
+      mesh(g, Tabletop.roundedBox(...mm(w, d, h, r)), mat, x, y, z);
     const cylinder = (g, mat, x, y, z, r, h) => {
       const m = mesh(g, new T.CylinderGeometry(r / 1000, r / 1000, h / 1000, 48), mat, x, y, z);
       m.rotation.x = Math.PI / 2;
@@ -260,13 +236,7 @@
       });
     }
     function dispose() {
-      scene.remove(root);
-      const materials = new Set();
-      root.traverse((o) => {
-        o.geometry?.dispose();
-        if (o.material) materials.add(o.material);
-      });
-      materials.forEach((m) => m.dispose());
+      Tabletop.dispose(root);
     }
     return { props, dispose };
   }

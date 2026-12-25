@@ -34,7 +34,11 @@ def resolve_executable(command, label):
 
 def claude_argv(binary, args, session, ready_file=None):
     server = server_config(
-        args.record_dir, ready_file=ready_file, view=args.view, limit_trial=True
+        args.record_dir,
+        ready_file=ready_file,
+        view=args.view,
+        limit_trial=True,
+        scene=args.scene,
     )
     argv = [
         binary,
@@ -169,9 +173,16 @@ def report_session(path, fast_requested, model=REQUESTED_MODEL):
         print("注意：已请求 Fast，但会话记录不能确认全程使用 fast。", flush=True)
 
 
+def list_scenes():
+    for n, (scene_id, label) in enumerate(ALL_SCENES.items(), 1):
+        arm = "双臂" if scene_id in DUAL_SCENES else "单臂"
+        print(f"{n:3}  {arm}  {scene_id:<24} {label}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scene", choices=ALL_SCENES)
+    parser.add_argument("--scene", choices=ALL_SCENES, metavar="ID")
+    parser.add_argument("--list-scenes", action="store_true", help="列出可选任务后退出")
     parser.add_argument("--effort", choices=EFFORTS)
     parser.add_argument("--model", choices=MODELS, default=REQUESTED_MODEL)
     parser.add_argument("--view", choices=VIEWS, help="单臂视图，双臂始终使用 raw")
@@ -196,14 +207,15 @@ def main():
         "--claude", default="claude", help="Claude Code executable name or path"
     )
     args = parser.parse_args()
+    if args.list_scenes:
+        return list_scenes()
     try:
         binary = resolve_executable(args.claude, "Claude Code")
     except FileNotFoundError:
         parser.error("请先安装 Claude Code，并确认 claude 在 PATH 中。")
     scene = args.scene
     if not scene:
-        for n, label in enumerate(ALL_SCENES.values(), 1):
-            print(f"{n:2}   {label}")
+        list_scenes()
         choice = input("选择场景 [1]：").strip() or "1"
         if choice not in {str(i) for i in range(1, len(ALL_SCENES) + 1)}:
             parser.error("场景编号无效")
@@ -232,6 +244,7 @@ def main():
             parser.error("速度档无效")
         args.fast = {"1": None, "2": False, "3": True}[speed_choice]
     view = "raw" if scene in DUAL_SCENES else args.view
+    args.scene = scene
     workdir = args.workdir.expanduser().absolute()
     try:
         validate_paths(workdir, args.record_dir)

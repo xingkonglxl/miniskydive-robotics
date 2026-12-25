@@ -111,13 +111,22 @@ def test_android_executor_touch_scroll_cjk_and_apps(monkeypatch):
         r_rot = await ex.execute(parse_action_line("click 640 288"), landscape_frame)
         assert r_rot.ok and shell_calls[-1] == "input tap 1200 540"
 
-        # Switch back to portrait and test natural touchscreen scroll (dy < 0 => swipe finger UP)
+        # Switch back to portrait and test touchscreen scroll: DY>0 scrolls DOWN => finger swipes UP
         _DEVICE_DIMENSIONS["phone-1"] = (1080, 2400)
-        r_scr = await ex.execute(parse_action_line("scroll 288 640 0 -5"), portrait_frame)
+        r_scr = await ex.execute(parse_action_line("scroll 288 640 0 5"), portrait_frame)
         assert r_scr.ok
         parts = shell_calls[-1].split()
         # `input swipe sx sy ex ey 280` -> ey < sy (finger moves UP to scroll content down)
         assert parts[:2] == ["input", "swipe"] and int(parts[5]) < int(parts[3])
+        # DY<0 scrolls UP => finger swipes DOWN (ey > sy); DX>0 scrolls RIGHT => finger swipes LEFT (ex < sx)
+        r_scr_up = await ex.execute(parse_action_line("scroll 288 640 0 -5"), portrait_frame)
+        assert r_scr_up.ok
+        parts_up = shell_calls[-1].split()
+        assert parts_up[:2] == ["input", "swipe"] and int(parts_up[5]) > int(parts_up[3])
+        r_scr_right = await ex.execute(parse_action_line("scroll 288 640 5 0"), portrait_frame)
+        assert r_scr_right.ok
+        parts_right = shell_calls[-1].split()
+        assert parts_right[:2] == ["input", "swipe"] and int(parts_right[4]) < int(parts_right[2])
 
         # CJK text via ADBKeyboard base64 broadcast
         r_cjk = await ex.execute(parse_action_line('type "你好世界"'), portrait_frame)
@@ -149,7 +158,7 @@ def test_windows_struct_sizing_coord_mapping_and_unicode_encoding():
 
     frame = ScreenFrame(jpeg_bytes=b"", width=1280, height=720, seq=1)
     px, py = map_windows_coords(640, 360, frame=frame, primary_bounds=(0, 0, 2560, 1440), coord_space="pixel")
-    assert (px, py) == (1280, 720)
+    assert (px, py) == (1281, 721)  # nearest pixel on the inclusive display interval
 
     # Multi-monitor virtual desktop (-1920, 0, 4480, 1440): primary origin (0, 0) maps to ~28086
     ax, ay = normalize_to_win32_absolute(0, 720, (-1920, 0, 4480, 1440))
@@ -168,6 +177,17 @@ def test_windows_struct_sizing_coord_mapping_and_unicode_encoding():
     assert evts[0].u.ki.wScan == ord("中") and (evts[0].u.ki.dwFlags & KEYEVENTF_UNICODE)
     assert evts[1].u.ki.dwFlags == (KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)
     assert evts[6].u.ki.wVk == 0x0D and evts[7].u.ki.wVk == 0x0D
+
+
+def test_windows_pixel_mapping_preserves_identity_and_corners():
+    frame = ScreenFrame(jpeg_bytes=b"", width=1280, height=720)
+    for x, y in [(0, 0), (640, 360), (960, 540), (1279, 719)]:
+        assert map_windows_coords(x, y, frame=frame, primary_bounds=(0, 0, 1280, 720)) == (x, y)
+    bounds = (-2560, 10, 2560, 1440)
+    assert map_windows_coords(1279, 719, frame=frame, primary_bounds=bounds) == (-1, 1449)
+    assert map_windows_coords(-10, 800, frame=frame, primary_bounds=bounds) == (-2560, 1449)
+    tiny = ScreenFrame(jpeg_bytes=b"", width=1, height=1)
+    assert map_windows_coords(0, 0, frame=tiny, primary_bounds=bounds) == (-2560, 10)
 
 
 class _PhoneTapLLM:

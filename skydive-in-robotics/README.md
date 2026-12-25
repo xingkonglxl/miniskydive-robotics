@@ -20,19 +20,21 @@ Open the [standalone launcher](../README.md#立即体验) on a computer. 请在�
 
 Both simulators run MuJoCo locally in WebAssembly. Three.js renders the camera views. You can operate the arms yourself or start Skydive separately. 浏览器在本地运行 MuJoCo 仿真，Three.js 渲染相机画面。可以自己操作，也可以单独启动 Skydive 来测试。
 
+The offline launcher lists 50 single-arm and 50 dual-arm tasks. Search by scene ID, title, category or instruction, filter by arm type, and read each task goal before opening it. 离线目录列出 50 个单臂和 50 个双臂任务，可按场景 ID、名称、类别或指令搜索，按臂型筛选，并在进入前阅读任务目标。
+
 ### [Dual arms · 双臂仿真](docs/dual.md)
 
-Open `web/dual/index.html` locally for all three exercises: pot lifting, block stacking, and [two-color sorting](docs/dual-scenes.zh-CN.md). Use the main view to watch both arms and each wrist view to check its gripper. Enable **双臂同步** to move both arms together. Press Esc to unlink them.
+Open `web/dual/index.html` locally for 50 tasks grouped in the task menu. The original three exercises remain available: pot lifting, block stacking, and [two-color sorting](docs/dual-scenes.zh-CN.md). The selected task's instruction is shown above the cameras. Use the main view to watch both arms and each wrist view to check its gripper. Enable **双臂同步** to move both arms together. Press Esc to unlink them.
 
-打开本地 `web/dual/index.html`，可练习双臂抬锅、积木堆叠和[双色分拣](docs/dual-scenes.zh-CN.md)三项任务。用主视角观察双臂配合，用左右腕相机分别对准夹爪。默认独立控制，开启「双臂同步」后可同时移动或开合，按 Esc 取消同步。[操作示例与 JavaScript 接口 · Dual-arm guide](docs/dual.md)
+打开本地 `web/dual/index.html`，任务下拉框按类别提供 50 项练习，原有双臂抬锅、积木堆叠和[双色分拣](docs/dual-scenes.zh-CN.md)三项完整保留。选中任务后，其说明会显示在画面上方。用主视角观察双臂配合，用左右腕相机分别对准夹爪。默认独立控制，开启「双臂同步」后可同时移动或开合，按 Esc 取消同步。任务下拉框使用浏览器原生键盘选择。[操作示例与 JavaScript 接口 · Dual-arm guide](docs/dual.md)
 
-[![Two Panda arms holding a pot by its handles · 双臂夹住两侧锅柄抬锅](docs/dual-preview.png)](docs/dual.md)
+[![Two Panda arms ready to grab a pot by its handles and lift it onto the stove · 双臂准备夹住两侧锅柄，将小锅抬到灶台](docs/dual-preview.png)](docs/dual.md)
 
 ### [Single arm · 单臂仿真](docs/guide.zh-CN.md#单臂仿真)
 
-Open `web/index.html` locally and select **单臂仿真** or press Esc. The upper-left menu includes all seven tasks: two bowl tasks, block placement, can storage, ring placement, letter-block stacking, and drink serving. The end-effector controls start open and the joint controls start collapsed.
+Open `web/index.html` locally and select **单臂仿真**, press Enter, or press Esc. The scene menu contains 50 tasks and preserves the original seven: two bowl tasks, block placement, can storage, ring placement, letter-block stacking, and drink serving. Search covers scene IDs, titles, categories and instructions, and a category filter narrows the list. Opening the menu focuses search; `↑` / `↓` move through visible tasks, Enter in search opens the first match, and Esc closes the menu. Selecting a task shows its instruction above the camera. The end-effector controls start open and the joint controls start collapsed.
 
-打开本地 `web/index.html`，选择「单臂仿真」或按 Esc。左上角菜单包含七项任务：桌面取碗、叠碗分离、积木归位、饮料收纳、圆环套柱、字母叠塔和饮料出篮。默认展开六维末端增量，收起关节角控制。[操作与接口指南](docs/guide.zh-CN.md) · [逆运动学与观测边界](docs/kinematics.zh-CN.md)
+打开本地 `web/index.html`，选择「单臂仿真」、按 Enter 或按 Esc。左上角场景菜单包含 50 项任务，原有桌面取碗、叠碗分离、积木归位、饮料收纳、圆环套柱、字母叠塔和饮料出篮七项完整保留。菜单可按场景 ID、名称、类别或任务说明搜索，并用类别下拉框筛选；打开后自动聚焦搜索框，`↑` / `↓` 在可见任务间移动，在搜索框按 Enter 打开首个匹配项，Esc 关闭菜单。选中任务后，画面上方会显示任务说明。默认展开六维末端增量，收起关节角控制。[操作与接口指南](docs/guide.zh-CN.md) · [逆运动学与观测边界](docs/kinematics.zh-CN.md)
 
 [![Franka Panda with main and wrist cameras and end-effector controls · 主视角、腕部相机与独立操控区](docs/preview.png)](docs/guide.zh-CN.md#单臂仿真)
 
@@ -49,9 +51,9 @@ For Skydive tests, select **进入简约模式** in the simulator prompt. To pic
 
 ### Single-arm prompt for Skydive · 单臂测试指令模板
 
-> Complete this task — [insert the goal]. Use the six end-effector controls and the gripper. Use only the two camera views and the on-screen controls. Check both views after releasing the object. Report what you see and any uncertainty. Do not reset, inspect the source or use an API.
+> Complete this task — [insert the goal]. Use the six end-effector controls and the gripper. Use only the two camera views and the on-screen controls. Check both views at the end. For a hold task, keep the gripper closed. Report what you see and any uncertainty. Do not reset, inspect the source or use an API.
 
-> 请完成【填写任务目标】。使用六维末端增量和夹爪，只看两路相机画面，只用屏幕控件。松开夹爪后，从两个视角检查结果，说明你看到了什么、还有哪些不确定的地方。不要重置、查看源码或调用程序接口。
+> 请完成【填写任务目标】。使用六维末端增量和夹爪，只看两路相机画面，只用屏幕控件。完成后从两个视角检查结果；若要求悬停，保持夹爪闭合。说明你看到了什么、还有哪些不确定的地方。不要重置、查看源码或调用程序接口。
 
 Grasping depends on contact and friction. The operator judges success from the images. For a screen-only trial, limit the agent to screen and input access. The source and developer tools can reveal the scene.
 
@@ -65,9 +67,15 @@ Grasping depends on contact and friction. The operator judges success from the i
 
 ## Scope · 实验范围
 
-This is an independent simulation project. Two single-arm tasks follow the goals of [LIBERO-Spatial 03 and 06](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/master/libero/libero/benchmark/libero_suite_task_map.py). The scenes, camera setup and initial states are custom. Five single-arm tasks are original. In the dual-arm simulator, two tasks adapt RoboTwin 2.0 layouts to MuJoCo and a third is the local two-color sorting exercise described in [the dual-arm guide](docs/dual.md). Results are specific to this simulator.
+This is an independent simulation project. The original ten tasks remain available inside a 50-task single-arm and 50-task dual-arm offline catalog. Two single-arm tasks follow the goals of [LIBERO-Spatial 03 and 06](https://github.com/Lifelong-Robot-Learning/LIBERO/blob/master/libero/libero/benchmark/libero_suite_task_map.py); their scenes, camera setup and initial states are custom. The other five original single-arm tasks are local exercises. In the dual-arm simulator, two original tasks adapt RoboTwin 2.0 layouts to MuJoCo and the original third task is the local two-color sorting exercise described in [the dual-arm guide](docs/dual.md). The remaining 43 single-arm and 47 dual-arm tasks are local tabletop exercises. Results are specific to this simulator.
 
-这是独立开发的仿真项目。两项单臂任务参考 LIBERO-Spatial 第 3、6 项的目标，场景、相机和初始状态由本项目重建，另有五项自定义单臂任务。双臂仿真含两项参考 RoboTwin 2.0 布局在 MuJoCo 中重建的任务，以及一项本地原创的双色分拣练习。测试结果仅适用于本项目。项目只控制模拟机械臂。
+这是独立开发的仿真项目。原有 10 项任务保留在 50 项单臂与 50 项双臂离线目录中。两项原有单臂任务参考 LIBERO-Spatial 第 3、6 项的目标，场景、相机和初始状态由本项目重建，另有五项原有自定义单臂任务；双臂仿真含两项参考 RoboTwin 2.0 布局在 MuJoCo 中重建的任务，以及一项本地原创的双色分拣练习。其余 43 项单臂任务和 47 项双臂任务为本仓库的桌面练习。测试结果仅适用于本项目，项目只控制模拟机械臂。
+
+## Models and contact geometry · 模型与碰撞边界
+
+The new tabletop scenes use 28 converted food models from [Kenney Food Kit 2.0](https://kenney.nl/assets/food-kit), distributed under CC0; the bundled subset and conversion notes are in [`web/licenses/food.txt`](web/licenses/food.txt). The detailed Kenney meshes are visual. MuJoCo contact uses approximate shapes: flat bases with one or two simplified cylinders, boxes for elongated foods, and boxes, cylinders, segmented ring hulls or combined solids for tabletop props. The original ten scenes retain their earlier models and collision bodies.
+
+新增桌面场景使用 28 种由 [Kenney Food Kit 2.0](https://kenney.nl/assets/food-kit) 转换的食物模型，采用 CC0 许可；打包子集与转换说明见 [`web/licenses/food.txt`](web/licenses/food.txt)。Kenney 精细网格只用于外观，MuJoCo 碰撞使用近似几何：食物以扁底配合一至两个简化圆柱或以盒体近似，桌面道具使用盒体、圆柱、分段环形凸体或组合体。原有 10 项场景保留先前模型与碰撞体。这些参数是仿真估算，食物外观网格并不能代表精确碰撞外形。
 
 ## Run locally · 本地运行
 
@@ -77,7 +85,7 @@ Download the repository, extract it and open [`web/index.html`](web/index.html) 
 
 | Directory · 目录 | Contents · 内容 |
 | --- | --- |
-| [`web/`](web/) | Browser app, source, assets and dependencies · 网页、源码、模型与依赖 |
+| [`web/`](web/) | Browser app, 50+50 scene catalog, source, food models, assets and dependencies · 网页、50+50 场景目录、源码、食物模型与依赖 |
 | [`docs/`](docs/) | Task demos, controls, API and simulation limits · 任务演示、操作指南、接口与仿真边界 |
 | [`bridge/`](bridge/) | Optional Python bridge for the single arm · 可选的单臂本机 Python 服务与示例 |
 | [`tests/`](tests/) | Kinematics, contact physics and browser integration · 运动学、接触物理与网页联调测试 |
@@ -89,36 +97,57 @@ Run from the `skydive-in-robotics/` directory. The browser console exposes `wind
 
 在 `skydive-in-robotics/` 目录下执行命令。浏览器控制台可使用 `window.skydive`。Python 接口仅控制本地服务打开的单臂页面。
 
+The headless tests require Node.js (tested with Node.js 24) and do not launch a browser. 无浏览器测试使用 Node.js（以 Node.js 24 验证）：
+
 ```sh
-# Node.js 24
 node tests/test_ik.cjs
+node tests/tabletop.cjs
 node tests/test_physics.cjs
 node tests/dual_physics.cjs
 node tests/dual_goals.cjs
+```
 
-# Playwright + Chrome
+Browser regressions load the `file://` pages offline and require Playwright plus desktop Chrome. `PLAYWRIGHT_CHANNEL=chromium` can replace the Chrome channel for `check_entry.cjs` and `check_dual.cjs`; the Python checks launch Chrome directly.
+
+浏览器回归直接离线加载 `file://` 页面，需要 Playwright 和桌面 Chrome；`check_entry.cjs`、`check_dual.cjs` 可用 `PLAYWRIGHT_CHANNEL=chromium` 切换浏览器通道。
+
+```sh
+# Node Playwright
 node tests/check_entry.cjs
 node tests/check_dual.cjs
 
-# Python 3.9+
-python3 bridge/server.py
+# Python Playwright
+python3 tests/check_camera_controls.py
+python3 tests/check_tcp_controls.py
+python3 tests/check_dual_numeric.py
 ```
 
-Open [localhost](http://127.0.0.1:8765/) and keep it in the foreground. In a second terminal, run the integration test. It resets the simulation.
+The Python bridge controls only the single-arm page. Start it in one terminal, open [localhost](http://127.0.0.1:8765/), and keep the page in the foreground. In a second terminal, the integration test walks every single-arm scene and resets the simulation while checking motion, observation and public fields.
 
-打开上面的本地网址，保持页面在前台。另开终端运行联调测试，测试会重置场景。
+Python 服务仅控制本地单臂页面。先在一个终端启动服务并打开 [localhost](http://127.0.0.1:8765/)，保持页面在前台；另一个终端运行联调测试。`--all` 会依次检查 50 个单臂场景并重置模拟。
 
 ```sh
+# Python 3.9+
+python3 bridge/server.py
+# second terminal
 python3 tests/smoke_test.py --all
 ```
 
-See the [standalone site build and deployment guide · 独立站点构建与部署](../README.md#独立站点部署).
-The site includes a launcher, the license and the complete `web/` directory.
+Build the standalone offline package from the repository root with Python 3. Verification also requires Playwright and Chrome:
+
+从仓库根目录构建并验证独立离线包；构建只依赖 Python 3，验证还需 Playwright 和 Chrome：
+
+```sh
+python3 skydive-in-robotics/packaging/package_sim.py --output /tmp/MiniSkydive-Simulator.zip
+python3 skydive-in-robotics/packaging/check_package.py /tmp/MiniSkydive-Simulator.zip
+```
+
+See the [standalone site build and deployment guide · 独立站点构建与部署](../README.md#独立站点部署). The generated ZIP and the synced GitHub Pages branch contain the launcher, license, all 100 tasks, the 28 food models and the complete `web/` directory.
 
 </details>
 
 ## License · 许可
 
-Original code is available under the [MIT License](LICENSE). The RoboTwin task adaptations, MuJoCo, the Panda model, Three.js, the GitHub Octicon and the wood texture retain their [upstream licenses and notices](web/licenses/).
+Original code is available under the [MIT License](LICENSE). The RoboTwin task adaptations, MuJoCo, the Panda model, Three.js, the GitHub Octicon, the wood texture and the 28-model Kenney Food Kit subset retain their [upstream licenses and notices](web/licenses/); food conversion details are in [`food.txt`](web/licenses/food.txt).
 
-原创代码采用 MIT 许可证。[RoboTwin 任务移植](web/licenses/RoboTwin-LICENSE.txt)、物理引擎、机械臂模型、渲染库、GitHub 图标及木纹贴图遵循各自的许可条款。
+原创代码采用 MIT 许可证。[RoboTwin 任务移植](web/licenses/RoboTwin-LICENSE.txt)、物理引擎、机械臂模型、渲染库、GitHub 图标、木纹贴图及 Kenney Food Kit 2.0 食物模型子集遵循各自的许可条款，食物模型转换说明见 [`food.txt`](web/licenses/food.txt)。

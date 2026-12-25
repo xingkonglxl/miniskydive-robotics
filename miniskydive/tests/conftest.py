@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-
 def write_bridge_config(directory: Path) -> tuple[Path, dict[str, object]]:
     routes: dict[str, object] = {
         "port": 41001,
@@ -25,6 +24,14 @@ def write_bridge_config(directory: Path) -> tuple[Path, dict[str, object]]:
 @pytest.fixture
 def bridge_config_factory():
     return write_bridge_config
+
+
+@pytest.fixture(autouse=True)
+def isolate_local_api_allowlists(monkeypatch):
+    # TestClient uses the synthetic Host "testserver". Isolate the suite from any
+    # SKYDIVE_ALLOWED_* values inherited from the developer's shell.
+    monkeypatch.setenv("SKYDIVE_ALLOWED_HOSTS", "testserver")
+    monkeypatch.delenv("SKYDIVE_ALLOWED_ORIGINS", raising=False)
 
 
 _TEST_BRIDGE_DIR = tempfile.TemporaryDirectory(prefix="miniskydive-bridge-test-")

@@ -11,6 +11,8 @@ const T = (global.THREE = require('../web/vendor/three.min.js'));
 const K = require('../web/src/kinematics.js');
 require('../web/vendor/mujoco.js');
 require('../web/src/robot-shapes.js');
+require('../web/src/catalog.js');
+require('../web/src/tabletop.js');
 require('../web/dual/physics.js');
 require('../web/dual/tasks.js');
 

@@ -52,6 +52,12 @@ def _parse_xy(raw_x: str, raw_y: str) -> tuple[int, int]:
     return max(0, min(10_000, int(round(fx)))), max(0, min(10_000, int(round(fy))))
 
 
+def scroll_pixels_to_ticks(delta_pixels: int) -> int:
+    """Convert protocol scroll pixels to wheel notches (0..20; 60 px per notch above 20)."""
+    n = abs(delta_pixels)
+    return n if n <= 20 else max(1, min(20, n // 60))
+
+
 def _clean_line(raw: str) -> str:
     s = raw.strip()
     if "<｜DSML｜" in s or "<|DSML|" in s:

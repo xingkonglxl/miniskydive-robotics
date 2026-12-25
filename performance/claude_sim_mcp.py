@@ -59,6 +59,11 @@ def task(scene, view="metric", *, recall=True):
         if recall
         else ""
     )
+    finish_note = (
+        "目标稳定后保持夹紧，不要主动松开或重抓。"
+        if scene in numeric.HOLD_SCENES
+        else "若有夹持，释放前看图确认目标到位，再松开并退开。"
+    )
     return (
         f'只用 single_arm。先 reset(scene="{scene}")。目标：{ALL_SCENES[scene].rstrip("。")}。'
         "默认只依据当前最新截图、此前动作的文字回执、工具方向提示和返回读数自行决定动作，"
@@ -66,8 +71,8 @@ def task(scene, view="metric", *, recall=True):
         f"{guide}"
         "看清后合并XYZ接近，按物体可见高度估计夹持Z，水平已对齐时勿横移。"
         "抓取必须显式close；读数为80mm左右表示尚未夹住，不能直接试提。"
-        "相邻安全动作可合并，如闭合与试提、张开与退开。夹取前、试提后、释放前、最后均看图核对。空抓时复查水平和高度。"
-        "仅要求抬起时确认稳定后保持夹紧。若回执提示未到位，按新图核对实际位置，勿假设本批已完整执行；"
+        "相邻安全动作可合并，如闭合与试提。夹取前、试提后、最后均看图核对。空抓时复查水平和高度。"
+        f"{finish_note}若回执提示未到位，按新图核对实际位置，勿假设本批已完整执行；"
         "如两指已在目标两侧，可直接原地闭合；否则先抬起再对准，避免在低位横移推挤。"
         "若回执提示读数已变化而拒绝动作，按返回的新图继续下一批，勿仅因此停止。"
         f"{review}"
@@ -82,7 +87,7 @@ class Observe(BaseModel, extra="forbid", strict=True):
 
 
 class Reset(Observe):
-    """Start or restart one scene. Single arm: spatial03 桌面取碗, spatial06 叠碗分离, block 积木归位, can 饮料收纳, ring 套柱, stack 叠积木, serve 饮料上杯垫. Dual arm: lift_pot 双爪抬锅, stack_blocks_two 双爪叠积木, sort_blocks_two 左右分拣."""
+    """Start or restart one scene from the public RobotScenes catalog."""
 
     scene: Literal[*ALL_SCENES]
 
@@ -225,6 +230,7 @@ class Simulator:
         ui_timeout_ms=1500,
         auto_review=True,
         focus_ui=True,
+        trial_scene=None,
     ):
         if view not in VIEWS:
             raise ValueError(f"unknown view: {view}")
@@ -237,6 +243,7 @@ class Simulator:
         self.ui_timeout_ms = ui_timeout_ms
         self.auto_review = auto_review
         self.focus_ui = focus_ui
+        self.trial_scene = trial_scene
         self.batches = 0
         self.worker = None
         self.scene = None
@@ -644,16 +651,15 @@ def dispatch(sim, method, params):
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {
-            "tools": [
-                {
-                    "name": name,
-                    "description": cls.__doc__,
-                    "inputSchema": cls.model_json_schema(),
-                }
-                for name, cls in TOOLS.items()
-            ]
-        }
+        tools = []
+        for name, cls in TOOLS.items():
+            schema = cls.model_json_schema()
+            if name == "reset" and sim.trial_scene:
+                schema["properties"]["scene"]["enum"] = [sim.trial_scene]
+            tools.append(
+                {"name": name, "description": cls.__doc__, "inputSchema": schema}
+            )
+        return {"tools": tools}
     if method != "tools/call":
         return None
     name = params.get("name")
@@ -667,6 +673,8 @@ def dispatch(sim, method, params):
             "参数不符合工具定义，未执行。请核对场景、帧、控制臂、召回理由或增量范围。",
             error=True,
         )
+    if name == "reset" and sim.trial_scene and request.scene != sim.trial_scene:
+        return result("参数不符合工具定义，未执行。请核对场景。", error=True)
     try:
         return sim.call(name, request)
     except Exception as exc:
@@ -700,13 +708,19 @@ def reply(sim, raw):
     return dict(response, result=value)
 
 
-def server_config(record_dir=None, ready_file=None, view="metric", limit_trial=False):
+def server_config(
+    record_dir=None, ready_file=None, view="metric", limit_trial=False, scene=None
+):
     # Playwright can live outside the virtualenv in the benchmark dependency tree.
     if view not in VIEWS:
         raise ValueError(f"unknown view: {view}")
+    if scene is not None and scene not in ALL_SCENES:
+        raise ValueError(f"unknown scene: {scene}")
     arguments = ["-B", str(Path(__file__).resolve()), "--view", view]
     if limit_trial:
         arguments.append("--limit-trial")
+    if scene is not None:
+        arguments.extend(["--scene", scene])
     for flag, path in (("--record-dir", record_dir), ("--ready-file", ready_file)):
         if path is not None:
             arguments.extend([flag, str(Path(path).expanduser().absolute())])
@@ -752,6 +766,12 @@ if __name__ == "__main__":
         help="Single-arm observation view (dual-arm sessions always use raw screenshots)",
     )
     parser.add_argument(
+        "--scene",
+        choices=ALL_SCENES,
+        metavar="ID",
+        help="Restrict tool discovery and reset to one scene for this session",
+    )
+    parser.add_argument(
         "--limit-trial",
         action="store_true",
         help=f"Reject new act calls after {MAX_BATCHES} batches or {MAX_TRIAL_MS} ms per reset",
@@ -761,7 +781,11 @@ if __name__ == "__main__":
     ready_file = args.ready_file.expanduser() if args.ready_file else None
     if args.print_config:
         config = server_config(
-            record_dir, ready_file, view=args.view, limit_trial=args.limit_trial
+            record_dir,
+            ready_file,
+            view=args.view,
+            limit_trial=args.limit_trial,
+            scene=args.scene,
         )
         print(json.dumps({"mcpServers": {"single_arm": config}}, indent=2))
         sys.exit(0)
@@ -773,7 +797,11 @@ if __name__ == "__main__":
     bench.VIEWPORT.update(width=1280, height=828)
     with TemporaryDirectory(prefix="single-arm-") as directory:
         session = Simulator(
-            Path(directory), recorder, view=args.view, limit_trial=args.limit_trial
+            Path(directory),
+            recorder,
+            view=args.view,
+            limit_trial=args.limit_trial,
+            trial_scene=args.scene,
         )
         try:
             serve(session, ready_file)

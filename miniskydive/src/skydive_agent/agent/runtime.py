@@ -120,6 +120,7 @@ class SkyDiveRuntime:
         self._active_watch_items: list[str] = []
         self.last_action_finished_at: float = 0.0
         self._pending_partial_text: str | None = None
+        self._partial_requeue_task: asyncio.Task[Any] | None = None
         self._early_instant_history: set[str] = set()
         self._early_open: tuple[str, float, asyncio.Future[ActionResult | None]] | None = None
         self._last_visual_seq_seen: int = -1
@@ -568,9 +569,17 @@ class SkyDiveRuntime:
         else:
             self._resume_event.set()
 
+    def _drop_queued_partial(self) -> None:
+        """Forget a queued partial and cancel its re-submission if that has not started a run yet."""
+        self._pending_partial_text = None
+        task = self._partial_requeue_task
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+
     async def stop_current(self, reason: str = "user_stop") -> None:
         self._cancel_event.set()
         self._resume_event.set()  # unblock any paused worker so cancellation finishes immediately
+        self._drop_queued_partial()
         task = self._active_task
         if task is not None and not task.done():
             self._state = "stopping"
@@ -657,7 +666,7 @@ class SkyDiveRuntime:
 
         self._cancel_event.clear()
         self._resume_event.set()
-        self._pending_partial_text = None
+        self._drop_queued_partial()
         prior = self._early_open if source == "voice" and not self.cfg.agent.dry_run else None
         self.reset_partial_actions()
         self._last_reflection = None

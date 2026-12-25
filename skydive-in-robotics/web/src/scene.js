@@ -277,56 +277,66 @@
     grid.visible = false;
     scene.add(grid);
 
-    // Each rigid prop has one independent scene node. Cache immutable spawn
-    // transforms alongside the visuals so scene changes never reuse a moved pose.
-    const cache = new Map();
-    function changeScene(config) {
-      if (!cache.has(config.id)) {
-        const objects = [];
-        const rigid = (node, id, mass, shapes, friction = 0.65, rail = null) =>
-          objects.push({ node, id, mass, shapes, friction, rail });
-        const ctx = {
-          T,
-          scene,
-          group,
-          put,
-          surface,
-          box,
-          cylinder,
-          torus,
-          paint,
-          label,
-          mesh,
-          ceramic,
-          plywood,
-          oak,
-          walnut,
-          dark,
-          lightSteel,
-          ivory,
-          lacquer,
-          cookies,
-          rigid,
-        };
-        const content = (config.id.startsWith('spatial') ? buildKitchen : buildTaskProps)(
-          ctx,
-          config,
-        );
-        const root = group(scene);
-        for (const o of objects) {
-          root.attach(o.node);
-          o.pos = o.node.position.toArray();
-          o.quat = o.node.quaternion.toArray();
-          const extent = new T.Box3().setFromObject(o.node).getSize(vec());
-          o.shade = ao(root, 0, 0, extent.x * 1.82, extent.y * 1.82, 0.46, 0.0004);
-        }
-        root.add(content.decor);
-        cache.set(config.id, { objects, root });
+    // Legacy scenes stay small and cached. Data-driven scenes keep only the
+    // active layout; a newly built layout remains available until the physics
+    // commit succeeds so a failed switch can still roll back safely.
+    const roots = new Map();
+
+    function addShadows(root, objects) {
+      for (const o of objects) {
+        const extent = new T.Box3().setFromObject(o.node).getSize(vec());
+        o.shade = ao(root, 0, 0, extent.x * 1.82, extent.y * 1.82, 0.46, 0.0004);
       }
-      for (const [id, c] of cache) c.root.visible = id === config.id;
-      return cache.get(config.id).objects;
     }
-    return { grid, changeScene };
+    function buildLegacy(config) {
+      const objects = [];
+      const rigid = (node, id, mass, shapes, friction = 0.65, rail = null) =>
+        objects.push({ node, id, mass, shapes, friction, rail });
+      const ctx = {
+        T, scene, group, put, surface, box, cylinder, torus, paint, label, mesh, ceramic,
+        plywood, oak, walnut, dark, lightSteel, ivory, lacquer, cookies, rigid,
+      };
+      const content = (config.id.startsWith('spatial') ? buildKitchen : buildTaskProps)(
+        ctx, config,
+      );
+      const root = group(scene);
+      for (const o of objects) {
+        root.attach(o.node);
+        o.pos = o.node.position.toArray();
+        o.quat = o.node.quaternion.toArray();
+      }
+      addShadows(root, objects);
+      root.add(content.decor);
+      return { objects, root };
+    }
+    function buildCatalog(config) {
+      const root = group(scene);
+      try {
+        const objects = Tabletop.build(root, config.items);
+        addShadows(root, objects);
+        return { objects, root, temporary: true };
+      } catch (error) {
+        Tabletop.dispose(root);
+        throw error;
+      }
+    }
+    function changeScene(config) {
+      if (!roots.has(config.id))
+        roots.set(
+          config.id,
+          config.items ? buildCatalog(config) : buildLegacy(config),
+        );
+      for (const [id, entry] of roots) entry.root.visible = id === config.id;
+      return roots.get(config.id).objects;
+    }
+    function commitScene(id) {
+      for (const [key, entry] of roots)
+        if (key !== id && entry.temporary) {
+          Tabletop.dispose(entry.root);
+          roots.delete(key);
+        }
+    }
+    return { grid, changeScene, commitScene };
   }
 
   function robot(scene) {
@@ -670,6 +680,7 @@
       observe,
       captureMetric,
       objects: () => objects,
+      commitScene: table.commitScene,
       setCameras(swap, interactive) {
         drag = null;
         swapped = swap;

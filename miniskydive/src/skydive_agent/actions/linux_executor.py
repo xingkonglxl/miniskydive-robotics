@@ -27,6 +27,7 @@ from typing import Any, Callable
 
 from PIL import Image
 
+from .parser import scroll_pixels_to_ticks
 from ..types import ActionCommand, ActionResult, ScreenFrame
 
 LINUX_APP_ALIASES: dict[str, tuple[str, ...]] = {
@@ -859,10 +860,10 @@ class LinuxExecutor:
                 ops = [("move", px, py)]
                 # X11 wheel buttons: 4=up, 5=down, 6=left, 7=right
                 if dy != 0:
-                    ticks = max(1, min(20, abs(dy) if abs(dy) <= 20 else max(1, abs(dy) // 60)))
+                    ticks = scroll_pixels_to_ticks(dy)
                     ops.append(("click", 4 if dy < 0 else 5, ticks))
                 if dx != 0:
-                    ticks_x = max(1, min(20, abs(dx) if abs(dx) <= 20 else max(1, abs(dx) // 60)))
+                    ticks_x = scroll_pixels_to_ticks(dx)
                     ops.append(("click", 6 if dx < 0 else 7, ticks_x))
                 await asyncio.to_thread(self._pointer_sync, ops)
             elif v == "type":

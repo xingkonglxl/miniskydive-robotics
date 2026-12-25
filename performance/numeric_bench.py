@@ -19,7 +19,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import loop_bench
 
@@ -27,21 +27,38 @@ PROJECT = Path(__file__).resolve().parents[1]
 DEFAULT_WEB_ROOT = PROJECT / "skydive-in-robotics" / "web"
 
 CLAUDE_MODELS = ("claude-opus-5-6", "claude-sonnet-5-6")
-SCENES = {
-    "spatial03": "将桌面中央的黑碗放到白盘上",
-    "spatial06": "将白色烤盅上的黑碗放到白盘上",
-    "block": "把红色积木放进红色方框内",
-    "can": "将黄色饮料罐放入蓝绿色收纳篮",
-    "ring": "将蓝色圆环套到橙色立柱上",
-    "stack": "将红色 A 积木叠在蓝色 B 积木上",
-    "serve": "将篮中的黄色饮料罐直立放在紫色圆杯垫上",
-}
 
-DUAL_SCENES = {
-    "lift_pot": "两只夹爪分别夹住两侧锅柄，一起将锅水平抬离桌面。",
-    "stack_blocks_two": "把红色积木放在桌面标记内，再将绿色积木叠在红色积木上，松开双爪。",
-    "sort_blocks_two": "左右臂各抓一块积木，把红色单点块、绿色双点块分别放入同色标记内，松开双爪。",
-}
+
+def load_scenes(path: Path = DEFAULT_WEB_ROOT / "src" / "catalog.js"):
+    """Extract only the instructions and completion policy; never run catalog code."""
+    source = path.read_text(encoding="utf-8").strip()
+    prefix = "window.RobotScenes = "
+    if not source.startswith(prefix) or not source.endswith(";"):
+        raise ValueError(f"场景目录格式错误: {path}")
+    catalog = json.loads(source[len(prefix) : -1])
+    single, dual, held = {}, {}, set()
+    for arm, scenes in (("single", single), ("dual", dual)):
+        if not catalog[arm]:
+            raise ValueError(f"场景目录为空: {arm}")
+        for row in catalog[arm]:
+            scene, instruction = row["id"], row["instruction"]
+            if not isinstance(scene, str) or not re.fullmatch(
+                r"[a-z][a-z0-9_]{0,63}", scene
+            ):
+                raise ValueError(f"非法场景 ID: {scene}")
+            if scene in single or scene in dual:
+                raise ValueError(f"重复场景 ID: {scene}")
+            if not isinstance(instruction, str) or not instruction.strip():
+                raise ValueError(f"场景指令为空: {scene}")
+            if not isinstance(row.get("hold", False), bool):
+                raise ValueError(f"场景 {scene} 的 hold 必须是布尔值")
+            scenes[scene] = instruction
+            if row.get("hold"):
+                held.add(scene)
+    return single, dual, held
+
+
+SCENES, DUAL_SCENES, HOLD_SCENES = load_scenes()
 DUAL_TARGETS = (
     "#leftXYZ, #rightXYZ, #sync, #world, #tool, .panel form button,"
     "button[data-motion$='-open'], button[data-motion$='-close']"
@@ -110,7 +127,9 @@ NUMERIC_FOCUS_JS = """selector => {
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = loop_bench.case_parser(numeric=True)
-    parser.add_argument("--scene", choices=[*SCENES, *DUAL_SCENES], default="spatial03")
+    parser.add_argument(
+        "--scene", choices=[*SCENES, *DUAL_SCENES], metavar="ID", default="spatial03"
+    )
     parser.add_argument("--sim-prompt", action="store_true")
     parser.add_argument(
         "--compact-ui", action="store_true", help="Use the numeric-only layout"
@@ -170,7 +189,7 @@ def control_instructions(control: str) -> str:
         "通常左图为主视角、右图为腕部视角。仅使用画面下方当前控制台中的可见控件，"
         "不要切换控制模式。可以使用适合当前模式的点击、拖拽、输入、按键、等待、"
         "noop 和 done；不要打开应用、浏览器地址、终端、剪贴板，也不要使用脚本。"
-        "每次依据最新截图判断与操作；松开夹爪并退开，确认指定物体稳定在目标位置后再结束。"
+        "每次依据最新截图判断与操作。"
     )
     instructions = {
         "axis": (
@@ -279,15 +298,15 @@ def make_worker_class(
 
         def _navigation_url(self) -> str:
             if dual:
-                return f"{self.base_url}dual/index.html?task={scene}"
-            page_url = f"{self.base_url}index.html"
+                return f"{self.base_url}dual/index.html?{urlencode({'task': scene})}"
+            params = {"task": scene}
             if compact_ui:
-                return page_url + "?control=numeric#sim"
-            if self.control in ("axis", "numeric"):
+                params["control"] = "numeric"
+            elif self.control in ("axis", "numeric"):
                 # URLSearchParams reads location.search, so the query must
                 # precede the fragment for the simulator to preselect axis.
-                return page_url + "?control=axis#sim"
-            return page_url + "#sim"
+                params["control"] = "axis"
+            return f"{self.base_url}index.html?{urlencode(params)}#sim"
 
         def _serve(self, route: Any) -> None:
             if route.request.url.startswith(
@@ -473,37 +492,36 @@ async def main(argv: list[str] | None = None) -> int:
         raise RuntimeError(f"本地仿真网页不存在: {web_root / 'index.html'}")
     if args.scene in DUAL_SCENES:
         goal = DUAL_SCENES[args.scene]
-        finish_rule = (
-            "对比抬锅前后的锅体位置、锅底与阴影间隙、双爪开度和高度。"
-            "确认水平悬空即保持夹紧并结束，不要放下或重抓。"
-            if args.scene == "lift_pot"
-            else "放置后松开双爪并退开，从终图确认积木稳定在目标位置后再结束。"
-        )
         instructions = (
             "只用仿真页可见的 XYZ 增量框、夹爪、同步与坐标系控件。"
             "默认使用两臂共用的世界系：画面向右 +X，向远处 +Y，上升 +Z。"
             '平移一轮连发三行：click x y 选对应输入框，type "0 0 5" 输入增量毫米，press Enter。'
             "相邻独立动作可同轮执行；开启同步后，操作一侧会带动另一侧。"
-            f"抓取前和抬起后均须看新图。{finish_rule}不读取源码、物体状态或调用其他应用。"
+            "若需抓取，抓取前和抬起后均须看新图。不读取源码、物体状态或调用其他应用。"
         )
     else:
         goal = SCENES[args.scene]
         instructions = control_instructions(
             "target" if args.target_xyz else args.control
         )
+    instructions += (
+        "从新图和夹爪读数确认物体稳定悬空后保持夹紧，不要放下或重抓。"
+        if args.scene in HOLD_SCENES
+        else "若有夹持，放置后松开夹爪。退开后看图确认目标稳定在指定位置再结束。"
+    )
     if args.batch_xyz:
         instructions += (
             "\n只用增量，输入框有蓝边且为空时直接 type 和 press Enter。标准俯视抓取，"
             "腕部画面向上为基座 +X，向左为 +Y。按最新图像估计位移，合并 XYZ。"
             "一轮可输出多条命令，每条独占一行；短距离无碰撞运动可以连做。"
-            "例如闭合后垂直提起再看图，确认抓牢后平移再下降，张开后垂直退回再看图。"
-            "抓取前、提起后、释放前和最终须看图确认；若没抓到，根据实际偏差调整。"
+            "例如闭合后垂直提起再看图，确认抓牢后再平移；若没抓到，根据实际偏差调整。"
+            "在抓取前、提起后、释放前等关键节点和结束时看图确认。"
         )
     if args.compact_ui and args.batch_xyz:
         instructions += (
             " 这个界面启动和点击夹爪后自动聚焦增量框，看到蓝色边框直接输入。"
             "一次接近可同时水平对齐与下降到物体上方，注意周围遮挡；"
-            "在目标上方再垂直下放，接触即停。保持易倒物体直立。"
+            "需要放置时在目标上方垂直下放，接触即停。保持易倒物体直立。"
         )
     if args.group_xyz:
         instructions += (
