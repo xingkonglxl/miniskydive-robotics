@@ -1543,7 +1543,6 @@ body:not(.axis-mode) #gizmo,
 .axis-mode .scene-list {
   left: 0;
   top: calc(100% + 5px);
-  width: min(380px, calc(100vw - 34px));
 }
 .axis-mode .scene-choice {
   height: 34px;

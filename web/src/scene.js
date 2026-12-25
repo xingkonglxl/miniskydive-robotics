@@ -284,8 +284,6 @@
 
     function addShadows(root, objects) {
       for (const o of objects) {
-        o.pos = o.node.position.toArray();
-        o.quat = o.node.quaternion.toArray();
         const extent = new T.Box3().setFromObject(o.node).getSize(vec());
         o.shade = ao(root, 0, 0, extent.x * 1.82, extent.y * 1.82, 0.46, 0.0004);
       }
@@ -302,7 +300,11 @@
         ctx, config,
       );
       const root = group(scene);
-      for (const o of objects) root.attach(o.node);
+      for (const o of objects) {
+        root.attach(o.node);
+        o.pos = o.node.position.toArray();
+        o.quat = o.node.quaternion.toArray();
+      }
       addShadows(root, objects);
       root.add(content.decor);
       return { objects, root };
