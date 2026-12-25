@@ -126,9 +126,11 @@
     if (!state || s.sceneId !== state.sceneId) {
       $('#sceneTitle').textContent = s.sceneTitle;
       $('#instruction').textContent = s.instruction;
-      for (const opt of $('#sceneList').children) {
-        opt.setAttribute('aria-pressed', opt.dataset.id === s.sceneId);
-        if (opt.dataset.id === s.sceneId) $('#sceneRef').textContent = opt.dataset.ref;
+      $('#sceneChoice').title = s.instruction;
+      for (const opt of $('#sceneOptions').querySelectorAll('button')) {
+        const selected = opt.dataset.id === s.sceneId;
+        opt.setAttribute('aria-pressed', selected);
+        if (selected) $('#sceneRef').textContent = opt.dataset.ref;
       }
     }
     for (const [key, panel, title] of [
@@ -249,33 +251,82 @@
     if (document.hidden) manual.stop();
   });
   const choices = $('#sceneList'),
-    trigger = $('#sceneChoice');
+    trigger = $('#sceneChoice'),
+    sceneOptions = $('#sceneOptions'),
+    sceneSearch = $('#sceneSearch'),
+    sceneCategory = $('#sceneCategory');
+  const normalize = (value) => value.normalize('NFKC').toLowerCase();
+  const groups = new Map();
+  const tasks = api.listScenes();
+  for (const { id, title, ref, instruction } of tasks) {
+    const category = ref.replace(/\s+\d+$/, '');
+    if (!groups.has(category)) {
+      const group = document.createElement('div');
+      group.className = 'scene-group';
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', category);
+      group.innerHTML = '<div class="scene-group-title"></div>';
+      groups.set(category, group);
+      sceneOptions.append(group);
+    }
+    const option = document.createElement('button');
+    option.dataset.id = id;
+    option.dataset.ref = ref.startsWith('LIBERO') ? '参考 ' + ref : ref;
+    option.dataset.search = normalize([id, title, instruction, ref].join(' '));
+    option.title = instruction;
+    option.setAttribute('aria-label', title + '：' + instruction);
+    option.setAttribute('aria-pressed', id === state.sceneId);
+    option.innerHTML = '<span></span><small></small>' + icon('check');
+    option.firstElementChild.textContent = title;
+    option.querySelector('small').textContent = option.dataset.ref;
+    option.onclick = () => {
+      menu(false);
+      trigger.focus();
+      if (id === state.sceneId) return focusVector();
+      command(() => {
+        api.selectScene(id);
+        swap(false);
+        focusVector();
+      });
+    };
+    groups.get(category).append(option);
+    if (id === state.sceneId) $('#sceneRef').textContent = option.dataset.ref;
+  }
+  for (const [category, group] of groups) {
+    const label = category + ' · ' + group.querySelectorAll('button').length;
+    group.firstElementChild.textContent = label;
+    sceneCategory.add(new Option(label, category));
+  }
+  sceneCategory.options[0].textContent = '全部类别 · ' + tasks.length;
+  function filterScenes() {
+    const query = normalize(sceneSearch.value.trim());
+    let count = 0;
+    for (const [category, group] of groups) {
+      const excluded = sceneCategory.value && category !== sceneCategory.value;
+      let matches = 0;
+      for (const option of group.querySelectorAll('button')) {
+        option.hidden = excluded || !option.dataset.search.includes(query);
+        if (!option.hidden) matches++;
+      }
+      group.hidden = !matches;
+      count += matches;
+    }
+    sceneOptions.scrollTop = 0;
+    $('#sceneCount').textContent = count + ' / ' + tasks.length;
+    $('#sceneEmpty').hidden = count > 0;
+  }
+  sceneSearch.oninput = sceneCategory.onchange = filterScenes;
   function menu(open) {
     choices.hidden = !open;
     trigger.setAttribute('aria-expanded', open);
     inputs.stop();
     gizmo.stop();
-    if (open) choices.querySelector('[aria-pressed=true]')?.focus();
-  }
-  for (const task of api.listScenes()) {
-    const option = document.createElement('button');
-    option.dataset.id = task.id;
-    option.dataset.ref = task.ref.startsWith('LIBERO') ? '参考 ' + task.ref : task.ref;
-    option.setAttribute('aria-pressed', task.id === state.sceneId);
-    option.innerHTML =
-      '<span>' + task.title + '</span><small>' + option.dataset.ref + '</small>' + icon('check');
-    option.onclick = () => {
-      menu(false);
-      trigger.focus();
-      if (task.id === state.sceneId) return focusVector();
-      command(() => {
-        api.selectScene(task.id);
-        swap(false);
-        focusVector();
-      });
-    };
-    choices.append(option);
-    if (task.id === state.sceneId) $('#sceneRef').textContent = option.dataset.ref;
+    if (open) {
+      sceneSearch.value = sceneCategory.value = '';
+      filterScenes();
+      choices.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center' });
+      sceneSearch.focus({ preventScroll: true });
+    }
   }
   trigger.onclick = () => menu(choices.hidden);
   document.addEventListener(
@@ -290,15 +341,24 @@
     if (!choices.hidden && !choices.contains(e.target) && !trigger.contains(e.target)) menu(false);
   });
   document.addEventListener('keydown', (e) => {
-    if (choices.hidden) return;
+    if (choices.hidden || e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Escape') {
+      e.preventDefault();
       menu(false);
       trigger.focus();
+      return;
+    }
+    if (e.target === sceneCategory) return;
+    if (e.target === sceneSearch && e.key === 'Enter') {
+      e.preventDefault();
+      if (!e.repeat) sceneOptions.querySelector('button:not([hidden])')?.click();
     }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const arr = [...choices.children];
-      const current = arr.indexOf(document.activeElement);
-      arr[(current + arr.length + (e.key === 'ArrowUp' ? -1 : 1)) % arr.length].focus();
+      const options = [...sceneOptions.querySelectorAll('button:not([hidden])')];
+      if (!options.length) return;
+      const current = options.indexOf(document.activeElement);
+      const next = e.key === 'ArrowUp' ? Math.max(current, 0) - 1 : current + 1;
+      options[(next + options.length) % options.length].focus();
       e.preventDefault();
     }
   });

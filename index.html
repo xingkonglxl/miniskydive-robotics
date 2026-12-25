@@ -11,7 +11,7 @@
 body{margin:0;background:#f5f7fb;color:#152442;font:16px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft Yahei",sans-serif}
 main{max-width:1040px;padding:32px 32px 48px;margin:0 auto}
 a{color:inherit;text-decoration:none}
-a:focus-visible{outline:3px solid #185deb;outline-offset:4px}
+:focus-visible{outline:3px solid #185deb;outline-offset:3px}
 a:hover{color:#1554d9}
 header,footer{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
 header{margin-bottom:26px}
@@ -23,7 +23,7 @@ header a,footer{font-size:14px;color:#546783}
 .hero:before{background-image:radial-gradient(#83a9df 1px,transparent 1px);background-size:17px 17px;opacity:.6;mask-image:linear-gradient(90deg,transparent 33%,black)}
 .hero:after{inset:9% 4% auto auto;width:35%;aspect-ratio:1;background:#ffffff85;border-radius:50%;border:1px solid #a3bfea77}
 .hero img{position:absolute;z-index:-1;right:1%;top:0;width:42%;height:100%;object-fit:contain;filter:drop-shadow(0 14px 12px #5578ae29)}
-.eyebrow{display:flex;align-items:center;gap:9px;color:#2456a1;font-weight:650;font-size:14px;letter-spacing:.07em}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;color:#2456a1;font-weight:650;font-size:14px;letter-spacing:.07em}
 .eyebrow:before{content:"";width:8px;height:8px;border-radius:50%;background:#188664;box-shadow:0 0 0 4px #d7f1e9}
 h1{font-size:clamp(38px,5.6vw,60px);line-height:1.15;letter-spacing:-.03em;margin:17px 0 12px}
 p{margin:0;color:#455e7c}
@@ -39,6 +39,18 @@ svg{display:block;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.8;s
 .card b{font-size:21px;display:block;margin-bottom:4px}
 .card span{flex:1}
 .card small{color:#516685;display:block;font-size:15px}
+.filters{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+h2{font-size:22px;margin:0 auto 0 0}
+output{font-size:14px;color:#546783;font-weight:500;margin-left:10px}
+input,select{min-width:0;border:1px solid #cbd8eb;background:white;color:inherit;font:inherit;padding:8px 12px;border-radius:12px}
+input{width:310px;max-width:100%}
+#scenes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:10px;max-height:60vh;overflow:auto;padding:6px;margin:-6px -6px 20px}
+#scenes a{border:1px solid #dce4ef;background:white;padding:14px 16px;border-radius:14px}
+#scenes a:hover{border-color:#9cb9ed}
+#scenes small{float:right;font-size:12px;padding:2px 7px;color:#1554c7;background:#eef4ff;border-radius:7px}
+#scenes .dual small{color:#02766e;background:#e9f7f4}
+#scenes p{clear:both;margin-top:6px;font-size:14px}
+#empty{margin:16px 0 28px}
 footer{padding:0 4px}
 footer a{white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:810px){
@@ -52,6 +64,7 @@ footer a{white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
   h1{font-size:clamp(30px,7vw,40px);max-width:52%}h1 span{display:block}
   .hero p{font-size:16px;max-width:100%;margin-top:56px}
   .primary{gap:8px;padding-inline:14px;margin-top:20px;font-size:15px;white-space:nowrap;justify-content:space-between;width:100%}
+  .filters{gap:8px}h2{width:100%}input{flex:1}
 }
 </style>
 <main>
@@ -61,7 +74,7 @@ footer a{white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
   </header>
   <section class="hero">
     <img src="./web/assets/panda-star.webp" alt="">
-    <div class="eyebrow">7 个单臂任务 · 3 个双臂任务</div>
+    <a class="eyebrow" href="#catalog">浏览任务 ↓</a>
     <h1>机械臂<span>仿真台</span></h1>
     <p>对照主视角和腕部画面，输入 XYZ 后按回车移动夹爪。可随时切换增量或目标坐标。</p>
     <a class="primary" id="numeric" href="./web/index.html?control=numeric#focus">单臂数值专注版
@@ -80,6 +93,57 @@ footer a{white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
     </a>
   </section>
+  <section id="catalog" aria-label="任务场景">
+    <div class="filters">
+      <h2>选择场景<output id="count" aria-live="polite"></output></h2>
+      <select id="arm" aria-label="机械臂类型">
+        <option value="">全部类型</option>
+        <option value="single">单臂</option>
+        <option value="dual">双臂</option>
+      </select>
+      <input type="search" id="search" placeholder="搜索场景、类别或指令" aria-label="搜索场景" autocomplete="off">
+    </div>
+    <div id="scenes"></div>
+    <p id="empty" hidden>没有匹配的场景，请更换关键词或切换机械臂类型。</p>
+  </section>
   <footer><span>请用电脑浏览器操作 · 物理仿真在浏览器本地运行。</span><span>基于 <a href="https://github.com/619lyz/skydive-in-robotics" target="_blank" rel="noopener noreferrer">619lyz / Skydive in Robotics</a>　<a href="./LICENSE.txt">MIT 许可</a></span></footer>
 </main>
+<script src="./web/src/catalog.js"></script>
+<script>
+  const { single, dual } = window.RobotScenes;
+  document.querySelector('.eyebrow').textContent = `${single.length} 个单臂任务 · ${dual.length} 个双臂任务 ↓`;
+  const scenes = document.querySelector('#scenes');
+  const search = document.querySelector('#search');
+  const arm = document.querySelector('#arm');
+  const normalize = text => text.normalize('NFKC').toLowerCase();
+  for (const [mode, label, tasks] of [['single', '单臂', single], ['dual', '双臂', dual]]) {
+    for (const { id, title, ref, instruction } of tasks) {
+      const link = document.createElement('a');
+      const task = encodeURIComponent(id);
+      link.href = mode === 'single'
+        ? `./web/index.html?task=${task}&control=axis#sim`
+        : `./web/dual/index.html?task=${task}`;
+      link.className = mode;
+      link.dataset.search = normalize([id, title, ref, instruction].join(' '));
+      link.innerHTML = '<small></small><b></b><p></p>';
+      link.querySelector('small').textContent = label + ' · ' + ref;
+      link.querySelector('b').textContent = title;
+      link.querySelector('p').textContent = instruction;
+      scenes.append(link);
+    }
+  }
+  function filterScenes() {
+    const query = normalize(search.value.trim());
+    let count = 0;
+    for (const link of scenes.children) {
+      link.hidden = (arm.value && arm.value !== link.className) || !link.dataset.search.includes(query);
+      if (!link.hidden) count++;
+    }
+    scenes.scrollTop = 0;
+    document.querySelector('#count').textContent = count + ' / ' + scenes.childElementCount;
+    document.querySelector('#empty').hidden = count > 0;
+  }
+  search.oninput = arm.onchange = filterScenes;
+  filterScenes();
+</script>
 </html>

@@ -31,7 +31,7 @@ Third-party notices are in licenses/.
     <meta name="theme-color" content="#f4f6fa" />
     <link rel="icon" href="assets/star.svg" type="image/svg+xml" />
     <title>MiniSkydive · 单臂与双臂</title>
-    <link rel="stylesheet" href="src/style.css?v=3" />
+    <link rel="stylesheet" href="src/style.css?v=4" />
     <link rel="stylesheet" href="src/welcome.css?v=6" />
     <link rel="stylesheet" href="src/focus.css?v=4" />
     <link rel="stylesheet" href="src/tcp.css" />
@@ -93,7 +93,7 @@ Third-party notices are in licenses/.
               Skydive <span>in Robotics</span>
             </h2>
             <p class="welcome-question">
-              平移、旋转、开合夹爪，<br />从单臂抓取到双臂协作，一共 10 个任务。
+              平移、旋转、开合夹爪，<br />单臂与双臂各 50 个任务。
             </p>
           </div>
           <div class="welcome-art" aria-hidden="true">
@@ -130,7 +130,7 @@ Third-party notices are in licenses/.
                 单臂仿真
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
               </a>
-              <a id="enterDual" class="launch" href="dual/index.html" title="双臂抬锅与积木堆叠">
+              <a id="enterDual" class="launch" href="dual/index.html" title="50 个双臂协作与桌面任务">
                 双臂仿真
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
               </a>
@@ -242,7 +242,30 @@ Third-party notices are in licenses/.
                 hidden
                 role="group"
                 aria-label="选择任务场景"
-              ></div>
+              >
+                <div class="scene-filters">
+                  <input
+                    id="sceneSearch"
+                    type="search"
+                    placeholder="搜索场景、物件或指令"
+                    aria-label="搜索任务场景"
+                    enterkeyhint="go"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <select id="sceneCategory" aria-label="按任务类别筛选">
+                    <option value="">全部类别</option>
+                  </select>
+                  <span id="sceneCount" class="scene-count" aria-live="polite"></span>
+                </div>
+                <div
+                  id="sceneOptions"
+                  class="scene-options"
+                  role="group"
+                  aria-label="任务列表"
+                ></div>
+                <p id="sceneEmpty" class="scene-empty" role="status" hidden>没有匹配的场景</p>
+              </div>
               <h2 id="instruction"></h2>
               <span class="model" id="sceneRef"></span>
             </div>
@@ -570,16 +593,19 @@ Third-party notices are in licenses/.
       <script src="src/kinematics.js"></script>
       <script src="src/props.js"></script>
       <script src="src/kitchen.js"></script>
-      <script src="src/scene.js?v=2"></script>
+      <script src="src/catalog.js"></script>
+      <script src="assets/food.js"></script>
+      <script src="src/tabletop.js"></script>
+      <script src="src/scene.js?v=3"></script>
       <script src="vendor/mujoco.js"></script>
       <script src="src/robot-shapes.js"></script>
       <script src="src/physics.js"></script>
-      <script src="src/simulation.js?v=2"></script>
+      <script src="src/simulation.js?v=3"></script>
       <script src="src/input.js?v=3"></script>
       <script src="src/gizmo.js"></script>
       <script src="src/xyz.js"></script>
       <script src="src/tcp.js"></script>
-      <script src="src/ui.js?v=7"></script>
+      <script src="src/ui.js?v=8"></script>
       <script src="src/bridge.js"></script>
     </template>
     <script src="src/welcome.js?v=5"></script>

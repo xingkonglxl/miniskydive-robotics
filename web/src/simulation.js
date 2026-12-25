@@ -5,64 +5,8 @@
     T = THREE,
     rad = Math.PI / 180;
   const quat = (q) => new T.Quaternion().fromArray(q);
-  const tasks = [
-    {
-      id: 'spatial03',
-      title: '桌面取碗',
-      ref: 'LIBERO-Spatial 03',
-      instruction: '将桌面中央的黑碗放到白盘上',
-      start: [0.448, 0, 0],
-      goal: [0.526, 0.205, 0.006],
-    },
-    {
-      id: 'spatial06',
-      title: '叠碗分离',
-      ref: 'LIBERO-Spatial 06',
-      instruction: '将白色烤盅上的黑碗放到白盘上',
-      start: [0.398, -0.095, 0.041],
-      goal: [0.55, 0.16, 0.006],
-    },
-    {
-      id: 'block',
-      title: '积木归位',
-      ref: '桌面训练 01',
-      instruction: '把红色积木放进红色方框内',
-      start: [0.42, -0.085, 0],
-      goal: [0.55, 0.15, 0.004],
-    },
-    {
-      id: 'can',
-      title: '饮料收纳',
-      ref: '桌面训练 02',
-      instruction: '将黄色饮料罐放入蓝绿色收纳篮',
-      start: [0.46, 0.055, 0],
-      goal: [0.395, -0.205, 0.009],
-    },
-    {
-      id: 'ring',
-      title: '圆环套柱',
-      ref: '桌面训练 03',
-      instruction: '将蓝色圆环套到橙色立柱上',
-      start: [0.405, 0.09, 0],
-      goal: [0.56, -0.115, 0.012],
-    },
-    {
-      id: 'stack',
-      title: '字母叠塔',
-      ref: '桌面训练 04',
-      instruction: '将红色 A 积木叠在蓝色 B 积木上',
-      start: [0.425, 0.06, 0],
-      goal: [0.52, -0.138, 0.072],
-    },
-    {
-      id: 'serve',
-      title: '饮料出篮',
-      ref: '桌面训练 05',
-      instruction: '将篮中的黄色饮料罐直立放在紫色圆杯垫上',
-      start: [0.445, -0.065, 0.009],
-      goal: [0.408, 0.149, 0.008],
-    },
-  ];
+  const tasks = window.RobotScenes.single;
+
   const vector = (a, n) => {
     if (
       !(Array.isArray(a) || ArrayBuffer.isView(a)) ||
@@ -106,7 +50,8 @@
   }
 
   window.createSimulation = function (mj, onState, onInterrupt = () => {}) {
-    let config = tasks[0],
+    const requested = new URLSearchParams(window.location?.search).get('task');
+    let config = tasks.find((task) => task.id === requested) || tasks[0],
       controls = { joint: false, ee: true };
     const view = SkyViewport(config);
     let physics = buildPhysics(mj, view.objects());
@@ -265,11 +210,13 @@
         fresh = buildPhysics(mj, view.objects());
       } catch (err) {
         view.changeScene(config);
+        view.commitScene(config.id);
         throw err;
       }
       physics.dispose();
       physics = fresh;
       config = next;
+      view.commitScene(next.id);
       return restart();
     }
     function setControls(flags) {

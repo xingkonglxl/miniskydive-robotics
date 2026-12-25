@@ -9,6 +9,20 @@
     linked = false,
     frame = 'world',
     timer;
+  const task = $('task');
+  const groups = new Map();
+  for (const { id, title, instruction, ref } of window.RobotScenes.dual) {
+    const category = ref.replace(/\s+\d+$/, '');
+    if (!groups.has(category)) {
+      const group = document.createElement('optgroup');
+      group.label = category;
+      groups.set(category, group);
+      task.append(group);
+    }
+    const option = new Option(title, id);
+    option.title = instruction;
+    groups.get(category).append(option);
+  }
   function warn(error) {
     clearTimeout(timer);
     $('message').textContent = error.message || String(error);
@@ -258,9 +272,15 @@
     }
     $('panels').append(panel);
   }
+  let shownScene;
   function render(state) {
-    $('task').value = state.sceneId;
-    $('task').title = state.instruction;
+    if (state.sceneId !== shownScene || task.value !== state.sceneId) {
+      shownScene = state.sceneId;
+      task.value = state.sceneId;
+      task.title = state.instruction;
+      $('instruction').textContent = state.instruction;
+      $('sceneRef').textContent = task.selectedOptions[0].parentNode.label;
+    }
     for (const side of sides) {
       const width = state[side].gripperMm;
       const { slider, out, sliding, position } = indicators[side];
@@ -301,7 +321,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') sync(false);
   });
-  $('task').onchange = () => change(() => api.selectScene($('task').value));
+  task.onchange = () => change(() => api.selectScene(task.value));
   $('reset').onclick = () => change(() => api.reset());
   $('shuffleTask').onclick = () => change(() => api.randomize());
   function fatal(e) {

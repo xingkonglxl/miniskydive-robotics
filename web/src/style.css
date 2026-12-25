@@ -199,14 +199,19 @@ main {
   border-radius: 0 0 14px 14px;
 }
 .scene-header {
-  height: clamp(52px, 6.6vh, 66px);
-  padding: 0 var(--pad);
+  min-height: clamp(52px, 6.6vh, 66px);
+  height: auto;
+  padding: 7px var(--pad);
   flex-shrink: 0;
   gap: 14px;
 }
 .scene-header h2 {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 14px;
   font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
   color: #364256;
   gap: 14px;
 }
@@ -214,9 +219,11 @@ main {
   content: '';
   width: 1px;
   height: 15px;
+  flex: none;
   background: var(--line);
 }
 .model {
+  flex: none;
   margin-left: auto;
   color: #65748b;
   gap: 7px;
@@ -870,6 +877,7 @@ pre {
   z-index: 3;
 }
 .scene-choice {
+  flex: none;
   padding: 0 10px;
   height: 33px;
   color: #1959d8;
@@ -892,25 +900,103 @@ pre {
   position: absolute;
   left: var(--pad);
   top: calc(100% - 5px);
-  width: min(300px, 90%);
-  padding: 6px;
+  width: min(380px, calc(100vw - 34px));
+  max-height: min(500px, calc(100dvh - var(--bar) - 80px));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  overflow: hidden;
   background: white;
   border: 1px solid #dae3ef;
   border-radius: 12px;
   box-shadow: 0 10px 30px #0e253e26;
   z-index: 5;
 }
+.scene-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px;
+  gap: 5px 6px;
+  flex: none;
+  padding: 1px 1px 3px;
+}
+.scene-filters input,
+.scene-filters select {
+  min-width: 0;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid #d7e0ed;
+  border-radius: 8px;
+  background: #f8faff;
+  color: var(--ink);
+  font-size: 13px;
+}
+.scene-filters input::placeholder {
+  color: #8290a4;
+}
+.scene-filters input:focus,
+.scene-filters select:focus {
+  border-color: #89aefa;
+  background: white;
+  outline: 2px solid #cfe0ff;
+  outline-offset: 0;
+}
+.scene-count {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font: 500 11px/1.1 var(--numeric);
+  text-align: right;
+}
+.scene-options {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+  scrollbar-gutter: stable;
+}
+.scene-group + .scene-group {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid #e8edf4;
+}
+.scene-group-title {
+  position: sticky;
+  top: -2px;
+  z-index: 1;
+  padding: 4px 7px 5px;
+  background: white;
+  color: #728097;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
 .scene-list button {
   width: 100%;
-  font-size: 14px;
+  min-height: 39px;
+  font-size: 13px;
   justify-content: flex-start;
-  gap: 12px;
-  padding: 11px 12px;
+  gap: 9px;
+  padding: 8px 10px;
   border: 0;
+  border-radius: 7px;
+  white-space: normal;
+  text-align: left;
+}
+.scene-list button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
 }
 .scene-list small {
   color: var(--muted);
   margin-left: auto;
+  max-width: 47%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
 }
 .scene-list button svg {
@@ -925,6 +1011,18 @@ pre {
 }
 .scene-list button:hover {
   background: #f1f5fc;
+}
+.scene-list button[aria-pressed='true']:hover {
+  background: var(--tint);
+}
+.scene-list button:focus-visible {
+  outline-offset: -2px;
+}
+.scene-empty {
+  margin: 20px 8px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
 }
 .model {
   font: 500 12px var(--numeric);
@@ -1060,7 +1158,8 @@ button[data-motion].held {
     padding: 5px 0 8px;
   }
   .scene-header {
-    height: 48px;
+    min-height: 48px;
+    height: auto;
   }
   .pose .head {
     height: 21%;
@@ -1219,7 +1318,8 @@ button[data-motion].held {
     max-height: 65vh;
   }
   .scene-header {
-    height: 50px;
+    min-height: 50px;
+    height: auto;
   }
   .control-column:not(.joint-hidden):not(.ee-hidden) {
     grid-template-columns: 1fr 1fr;
@@ -1436,12 +1536,14 @@ body:not(.axis-mode) #gizmo,
 }
 .axis-mode .scene-header {
   grid-column: 1/-1;
-  height: 35px;
-  padding: 0 1px;
+  min-height: 35px;
+  height: auto;
+  padding: 4px 1px;
 }
 .axis-mode .scene-list {
   left: 0;
   top: calc(100% + 5px);
+  width: min(380px, calc(100vw - 34px));
 }
 .axis-mode .scene-choice {
   height: 34px;
