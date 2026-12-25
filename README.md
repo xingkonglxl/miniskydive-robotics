@@ -96,7 +96,6 @@ stdio MCP 的四个工具操作全部 10 个场景：用 `reset` 选场景，`ac
 - `performance/`：本地浏览器中的闭环、截图、模型首字、Claude Code MCP 与报告生成工具。详细用法见 `performance/BENCHMARK.md`、`performance/claude_sim_mcp.md` 和 `performance/REPORTS.md`。
 - `integrations/valen/`：只监听回环地址的 Responses API 桥接与自测。令牌由本机外部文件提供，仓库不保存真实值。
 - `asr-test/transcribe.py`、`verify_installed.py`、`verify_models.py`：本机语音、WebSocket 与模型联调脚本，仅使用合成图片和合成语音。
-- `MiniSkydive 语音点击自测.html`：离线语音点击计时页，不调用麦克风或网络。
 
 ## MiniSkydive
 
