@@ -16,16 +16,18 @@ The upstream licenses cover the imported trees and their derived files. Original
 code and documentation added to this repository by MiniSkydive Robotics Lab
 (xingkonglxl) are licensed under the Apache License 2.0 in the repository-root
 `LICENSE` (included as `LICENSE-APACHE.txt` in offline simulator packages). The
-28 recordings and 28 poster images under `skydive-in-robotics/web/demos/` are
-licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
+recordings and poster images under `skydive-in-robotics/web/demos/`, plus
+the six looping previews under `docs/previews/`, are licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
 attribution: MiniSkydive Robotics Lab (xingkonglxl),
 https://github.com/xingkonglxl/miniskydive-robotics. Third-party components and
 assets retain their separate terms and notices.
 
-The real-time replay collection includes 20 GPT-6.3 Astra · low recordings and
-8 self-hosted DeepSeek V4.1 Flash (1214) · OFF recordings. The
-[benchmark report](https://github.com/xingkonglxl/miniskydive-robotics/tree/main/performance/results/deepseek-20261229/)
-lists the 19 formal closed-loop trials separately.
+The real-time replay collection includes GPT-6.3 Astra · low recordings and
+self-hosted DeepSeek V4.1 Flash (1214) · OFF recordings. The replay page
+highlights complex multi-stage tasks by default and keeps simpler historical
+samples accessible from the
+[benchmark report](https://github.com/xingkonglxl/miniskydive-robotics/tree/main/performance/results/deepseek-20261229/).
 
 ## MiniSkydive selective sync
 

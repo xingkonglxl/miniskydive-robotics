@@ -96,12 +96,12 @@ footer{margin-top:24px;padding-top:18px;border-top:1px solid var(--line);color:v
   </nav>
   <div class="intro">
     <h1>实时操作回放</h1>
-    <p>真实视觉闭环 · 原速无剪辑，保留模型等待与结果复核。</p>
+    <p>真实视觉闭环 · 自动静音播放 · 原速无剪辑，保留模型等待与结果复核。</p>
   </div>
   <div class="groups" role="group" aria-label="模型与推理条件"></div>
   <div class="reel">
     <section aria-label="当前录像">
-      <video controls playsinline preload="none" aria-labelledby="demoTitle"></video>
+      <video controls autoplay muted playsinline preload="metadata" aria-labelledby="demoTitle"></video>
       <p id="error" role="alert" hidden>无法播放此录像，请确认已完整解压，或换用支持 MP4 的浏览器重试。</p>
       <div class="now">
         <h2 aria-live="polite"><span id="demoTitle"></span><span id="demoTime"></span></h2>
@@ -129,12 +129,12 @@ footer{margin-top:24px;padding-top:18px;border-top:1px solid var(--line);color:v
     </aside>
   </div>
   <footer>
-    <p>回放案例与全量统计分开呈现，正式实验数据见性能报告。</p>
+    <p>点击「打开原布局」，在仿真台上试试同一个场景。</p>
     <span>录像与封面 · CC BY 4.0 · MiniSkydive Robotics Lab (xingkonglxl)</span>
   </footer>
 </main>
 <script src="../src/catalog.js?v=2"></script>
-<script src="index.js?v=2"></script>
+<script src="index.js?v=4"></script>
 <script>
   const player = document.querySelector('video');
   const errorMessage = document.querySelector('#error');
@@ -147,15 +147,18 @@ footer{margin-top:24px;padding-top:18px;border-top:1px solid var(--line);color:v
     for (const {id, instruction} of scenes) catalog.set(id, {mode, instruction});
   }
   const requestedClip = params.get('clip');
+  const showArchive = params.get('all') === '1';
   const byModel = new Map();
   let requested;
   for (const demo of window.RobotDemos) {
+    const clip = demo.clip || demo.id;
+    if (demo.archive && !showArchive && clip !== requestedClip) continue;
     const {mode, instruction} = catalog.get(demo.id);
     const model = demo.model || 'GPT-6.3 Astra';
     const name = [demo.deployment, model].filter(Boolean).join(' ');
     const effort = demo.effort || (model === 'GPT-6.3 Astra' ? 'low' : '');
     const label = [name, effort].filter(Boolean).join(' · ');
-    const entry = {...demo, mode, instruction, model, label, clip: demo.clip || demo.id};
+    const entry = {...demo, mode, instruction, model, label, clip};
     if (!byModel.has(label)) byModel.set(label, []);
     byModel.get(label).push(entry);
     if (entry.clip === requestedClip) requested = entry;
@@ -169,6 +172,7 @@ footer{margin-top:24px;padding-top:18px;border-top:1px solid var(--line);color:v
     if (current === demo && !player.error) return;
     current = demo;
     errorMessage.hidden = true;
+    player.muted = true;
     player.poster = demo.clip + '.jpg';
     player.src = demo.clip + '.mp4';
     player.playbackRate = 1;
@@ -185,7 +189,7 @@ footer{margin-top:24px;padding-top:18px;border-top:1px solid var(--line);color:v
       : '场景目标：' + demo.instruction;
     document.querySelector('#demoModel').textContent = demo.label + ' · 原速 ×1';
     document.querySelector('#demoSettings').textContent =
-      '模型根据完整界面截图，通过 Responses / MCP 操作 XYZ 增量与夹爪。图像历史采用 adaptive，' +
+      '模型通过 Responses / MCP 操作界面中的 XYZ 增量与夹爪。图像历史采用 adaptive，' +
       (isDual ? '双臂使用 raw 视图。' : '单臂使用 compact 视图。');
     document.querySelector('#demoNote').textContent = [
       demo.note,
@@ -200,7 +204,8 @@ footer{margin-top:24px;padding-top:18px;border-top:1px solid var(--line);color:v
     button.innerHTML = '<img alt=""><b><span></span><small></small></b><time></time>';
     button.querySelector('img').src = demo.clip + '.jpg';
     button.querySelector('span').textContent = demo.title;
-    button.querySelector('small').textContent = demo.mode === 'dual' ? '双臂' : '单臂';
+    button.querySelector('small').textContent =
+      (demo.archive ? '历史样本 · ' : '') + (demo.mode === 'dual' ? '双臂' : '单臂');
     const time = button.querySelector('time');
     time.dateTime = 'PT' + demo.seconds + 'S';
     time.textContent = demo.seconds.toFixed(1) + ' 秒';
