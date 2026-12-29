@@ -155,7 +155,7 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 
 ### 实时操作回放
 
-[自部署 DeepSeek V4.1 Flash (1214) · OFF](../skydive-in-robotics/web/demos/index.html?model=deepseek)
+[自部署 DeepSeek V4.1 Flash (1214) · OFF](../skydive-in-robotics/web/demos/index.html?model=deepseek&all=1)
 的 8 条录像以原速呈现从观察到执行的完整过程。单臂夹起苹果、柠檬、鸡蛋、橙色齿轮与双臂抬托盘采用自定义目标，两次双臂抬锅采用目录目标。
 
 录像保留完整界面（`full`）和模型等待。历史策略为 `adaptive`，单臂使用 `compact` 视图，

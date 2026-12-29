@@ -48,7 +48,7 @@
 
 ## 实时操作回放
 
-[自部署 DeepSeek V4.1 Flash (1214) · OFF](../../../skydive-in-robotics/web/demos/index.html?model=deepseek) 的 8 条录像以 ×1 原速呈现完整操作，保留模型等待和 4 秒保持复核。7 条动作段为 3.1–6.1 秒，橙色齿轮经历 3 次回看和多次修正，用时 20.9 秒。[实验说明](README.md#自部署-off-闭环与补录条件)列出补录设置与全部尝试分布。
+[自部署 DeepSeek V4.1 Flash (1214) · OFF](../../../skydive-in-robotics/web/demos/index.html?model=deepseek&all=1) 的 8 条录像以 ×1 原速呈现完整操作，保留模型等待和 4 秒保持复核。7 条动作段为 3.1–6.1 秒，橙色齿轮经历 3 次回看和多次修正，用时 20.9 秒。[实验说明](README.md#自部署-off-闭环与补录条件)列出补录设置与全部尝试分布。
 
 | 场景 | 目标 | 动作段（秒） | 片长（秒） | 回放 |
 | --- | --- | ---: | ---: | --- |

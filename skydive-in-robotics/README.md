@@ -8,15 +8,11 @@ Control one or two simulated arms in your browser, or let MiniSkydive use the ca
 
 ## Simulator demos · 仿真演示
 
-Open `web/demos/index.html` locally to browse 28 real-time recordings by model and arm type. The eight self-hosted DeepSeek V4.1 Flash (1214) · OFF runs show both single-arm grasps and coordinated lifts. Seven action sequences take 3.1–6.1 seconds. The 20.9-second gear lift shows how the model corrects its approach.
+[Watch six full-length replays · 六段原速回放](../docs/previews/README.md) — GPT-6.3 Astra · low · ×1
 
-在本地打开 `web/demos/index.html`，按模型和臂型浏览 28 条原速录像。自部署 DeepSeek V4.1 Flash (1214) · OFF 的 8 条录像覆盖单臂抓取和双臂协同抬升，7 条动作段用时 3.1–6.1 秒。橙色齿轮用时 20.9 秒，可以看到模型如何多次修正抓取位置。
+Open `web/demos/index.html` locally to watch the recordings and filter by model or arm type. Select **打开原布局** to try the same scene.
 
-The two GIFs below run at 3× speed. 下方两张动图以 3 倍速展示主视角、腕部相机和操控台。
-
-| Bowl on plate · 黑碗放上白盘 | Ring on peg · 圆环套入立柱 |
-| :---: | :---: |
-| ![The gripper moves the black bowl onto the white plate · 夹爪将黑碗放到白盘上](docs/demos/bowl-on-plate.gif) | ![The gripper lowers the blue ring over the peg · 夹爪将蓝色圆环套入立柱](docs/demos/ring-on-peg.gif) |
+在本地打开 `web/demos/index.html`，录像会自动静音播放。按模型或臂型筛选，点击「打开原布局」即可进入对应场景。
 
 ## Try it · 开始实验
 
@@ -32,9 +28,9 @@ Open `web/dual/index.html` locally for 50 tasks grouped in the task menu. The or
 
 打开本地 `web/dual/index.html`，任务下拉框按类别提供 50 项练习，原有双臂抬锅、积木堆叠和[双色分拣](docs/dual-scenes.zh-CN.md)三项完整保留。选中任务后，其说明会显示在画面上方。用主视角观察双臂配合，用左右腕相机分别对准夹爪。默认独立控制，开启「双臂同步」后可同时移动或开合，按 Esc 取消同步。任务下拉框使用浏览器原生键盘选择。[操作示例与 JavaScript 接口 · Dual-arm guide](docs/dual.md)
 
-Drag the arrows or rotation rings on either side, switch to buttons, or enter XYZ values. Use the pencil to edit the goal without resetting the scene. The [pot lift replay](web/demos/lift_pot.mp4?raw=true) shows XYZ numeric input and gripper controls.
+Drag the arrows or rotation rings on either side, switch to buttons, or enter XYZ values. Use the pencil to edit the goal without resetting the scene. The [complex-task previews](../README.md#实时操作回放) show XYZ numeric input and gripper controls.
 
-两臂各有平移箭头与旋转环，支持同步拖动、Shift 精细控制、按钮和数值输入。点击目标旁的铅笔即可原地换目标。[双臂抬锅回放](web/demos/lift_pot.mp4?raw=true)展示了如何通过 XYZ 数值输入框与夹爪按钮操作。
+两臂各有平移箭头与旋转环，支持同步拖动、Shift 精细控制、按钮和数值输入。点击目标旁的铅笔即可原地换目标。[复杂任务原速预览](../README.md#实时操作回放)展示了如何通过 XYZ 数值输入框与夹爪按钮操作。
 
 ### [Single arm · 单臂仿真](docs/guide.zh-CN.md#单臂仿真)
 
@@ -162,6 +158,6 @@ See the [standalone site build and deployment guide · 独立站点构建与部�
 
 ## License · 许可
 
-Original upstream code and files derived from it remain under the [MIT License](LICENSE). Original code and documentation added by MiniSkydive Robotics Lab (xingkonglxl) are licensed under the root [Apache-2.0 License](../LICENSE). The 28 recordings and 28 poster images under `web/demos/` are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); attribution: MiniSkydive Robotics Lab (xingkonglxl), https://github.com/xingkonglxl/miniskydive-robotics. The RoboTwin task adaptations, MuJoCo, the Panda model, Three.js, the GitHub Octicon, the wood texture and the 28-model Kenney Food Kit subset retain their [upstream licenses and notices](web/licenses/); food conversion details are in [`food.txt`](web/licenses/food.txt).
+Original upstream code and files derived from it remain under the [MIT License](LICENSE). Original code and documentation added by MiniSkydive Robotics Lab (xingkonglxl) are licensed under the root [Apache-2.0 License](../LICENSE). The recordings and poster images under `web/demos/`, together with the six looping previews in [`docs/previews/`](../docs/previews/), are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); attribution: MiniSkydive Robotics Lab (xingkonglxl), https://github.com/xingkonglxl/miniskydive-robotics. The RoboTwin task adaptations, MuJoCo, the Panda model, Three.js, the GitHub Octicon, the wood texture and the 28-model Kenney Food Kit subset retain their [upstream licenses and notices](web/licenses/); food conversion details are in [`food.txt`](web/licenses/food.txt).
 
-上游原创代码及其派生文件沿用 MIT 许可证。MiniSkydive Robotics Lab (xingkonglxl) 新增的原创代码与文档采用根目录 [Apache-2.0 许可证](../LICENSE)。`web/demos/` 下的 28 条录像与 28 张封面采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，署名 MiniSkydive Robotics Lab (xingkonglxl)，来源 [MiniSkydive Robotics Lab](https://github.com/xingkonglxl/miniskydive-robotics)。[RoboTwin 任务移植](web/licenses/RoboTwin-LICENSE.txt)、物理引擎、机械臂模型、渲染库、GitHub 图标、木纹贴图及 Kenney Food Kit 2.0 食物模型子集遵循各自的许可条款，食物模型转换说明见 [`food.txt`](web/licenses/food.txt)。
+上游原创代码及其派生文件沿用 MIT 许可证。MiniSkydive Robotics Lab (xingkonglxl) 新增的原创代码与文档采用根目录 [Apache-2.0 许可证](../LICENSE)。`web/demos/` 下的录像与封面，以及 [`docs/previews/`](../docs/previews/) 下的六张循环预览采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，署名 MiniSkydive Robotics Lab (xingkonglxl)，来源 [MiniSkydive Robotics Lab](https://github.com/xingkonglxl/miniskydive-robotics)。[RoboTwin 任务移植](web/licenses/RoboTwin-LICENSE.txt)、物理引擎、机械臂模型、渲染库、GitHub 图标、木纹贴图及 Kenney Food Kit 2.0 食物模型子集遵循各自的许可条款，食物模型转换说明见 [`food.txt`](web/licenses/food.txt)。

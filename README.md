@@ -3,32 +3,39 @@
 从单臂抓取到双臂协同，在浏览器里观察视觉模型如何根据画面调整机械臂动作。
 可直接手动操作，也可连接 MiniSkydive 桌面助手和视觉模型服务，复现屏幕操作实验。
 
-**[如何观看全部 28 条录像](#立即体验)** · [实测报告](performance/results/deepseek-20261229/) · [桌面助手](#miniskydive)
+**[实时操作回放](#实时操作回放)** · [立即体验](#立即体验) · [实测报告](performance/results/deepseek-20261229/) · [桌面助手](#miniskydive)
 
 ## 实时操作回放
 
-**点击封面打开原速 MP4。** 标注的是从首帧到末次观测的动作段，包含模型等待。完整录像还保留了片尾复核。
+**GPT-6.3 Astra · low · ×1 原速**　点击画面放大，查看各任务的动作批次和完成结果。
+下方用时从首帧算到最后一次动作观测，包含模型等待。每段循环播放到松爪后的复核画面。
 
-| 自部署 DeepSeek V4.1 Flash (1214) · OFF | GPT-6.3 Astra · low |
+| 单臂操作 | 双臂协作 |
 | :---: | :---: |
-| [![单臂夹起红苹果，动作段 3.6 秒](skydive-in-robotics/web/demos/deepseek-local-off-apple_dish-1.jpg)](skydive-in-robotics/web/demos/deepseek-local-off-apple_dish-1.mp4?raw=true) | [![单臂桌面取碗，动作段 16.0 秒](skydive-in-robotics/web/demos/spatial03.jpg)](skydive-in-robotics/web/demos/spatial03.mp4?raw=true) |
-| **单臂 · 夹起红苹果**　3.6 秒 | **单臂 · 桌面取碗**　16.0 秒 |
-| [![双臂水平抬锅，动作段 6.1 秒](skydive-in-robotics/web/demos/deepseek-local-off-lift_pot-1.jpg)](skydive-in-robotics/web/demos/deepseek-local-off-lift_pot-1.mp4?raw=true) | [![双臂长板平举，动作段 11.4 秒](skydive-in-robotics/web/demos/pallet.jpg)](skydive-in-robotics/web/demos/pallet.mp4?raw=true) |
-| **双臂 · 水平抬锅**　6.1 秒 | **双臂 · 长板平举**　11.4 秒 |
+| [![单臂 · 横梁架桥](docs/previews/arch_beam.webp)](docs/previews/README.md#arch-beam)<br>**单臂 · 横梁架桥　13.9 秒** | [![双臂 · 满载托盘入框](docs/previews/loaded_tray.webp)](docs/previews/README.md#loaded-tray)<br>**双臂 · 满载托盘入框　30.8 秒** |
+| [![单臂 · 叠碗分离](docs/previews/spatial06.webp)](docs/previews/README.md#spatial06)<br>**单臂 · 叠碗分离　19.3 秒** | [![双臂 · 越障搬梁](docs/previews/barrier.webp)](docs/previews/README.md#barrier)<br>**双臂 · 越障搬梁　28.4 秒** |
+| [![单臂 · 圆环套柱](docs/previews/ring.webp)](docs/previews/README.md#ring)<br>**单臂 · 圆环套柱　22.7 秒** | [![双臂 · 摆放书挡](docs/previews/bookends.webp)](docs/previews/README.md#bookends)<br>**双臂 · 摆放书挡　33.2 秒** |
 
-DeepSeek 的 8 条录像中，7 条动作段为 3.1–6.1 秒。抬起橙色齿轮用时 20.9 秒，完整保留了 3 次回看和多次修正。
-[正式闭环试验](performance/results/deepseek-20261229/closed-loop-summary.md)另列 19 次运行的耗时与物理核验结果。
+[六段大图回放](docs/previews/README.md) · [DeepSeek 与 GPT 实测报告](performance/results/deepseek-20261229/closed-loop-summary.md)
 
-这 28 条录像及对应 28 张封面采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，
+录像、封面及 `docs/previews/` 预览采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，
 署名 **MiniSkydive Robotics Lab (xingkonglxl)**，来源
 [MiniSkydive Robotics Lab](https://github.com/xingkonglxl/miniskydive-robotics)。
 
 ## 立即体验
 
-[下载离线版（ZIP）](https://github.com/xingkonglxl/miniskydive-robotics/archive/refs/heads/gh-pages.zip) · [独立站点分支](https://github.com/xingkonglxl/miniskydive-robotics/tree/gh-pages) · [回放页源码](skydive-in-robotics/web/demos/index.html)
+在本地仓库打开 `skydive-in-robotics/web/demos/index.html`，即可按模型或臂型切换录像。
+回放会自动静音播放，支持暂停、拖动进度和全屏。点击「打开原布局」可动手尝试同一任务。
 
-解压后双击根目录的 `index.html`，选择「实时操作回放」，即可按模型和臂型浏览 8 条 DeepSeek 与 20 条 GPT 录像。
-也可直接打开离线版的 `web/demos/index.html`。
+<details>
+<summary>可选：下载整个离线包（仿真器 + 全部录像）</summary>
+
+[下载离线版（ZIP）](https://github.com/xingkonglxl/miniskydive-robotics/archive/refs/heads/gh-pages.zip) · [浏览独立站点分支](https://github.com/xingkonglxl/miniskydive-robotics/tree/gh-pages)
+
+解压后双击根目录的 `index.html` 即可进入仿真器与回放页。也可直接打开离线版的
+`web/demos/index.html`。
+
+</details>
 
 手动操作无需登录、密钥或桌面助手。从首页进入单臂数值专注版、
 拖拽控制台、点按控制或双臂协同。离线目录中的 50 个单臂、50 个双臂任务保留了

@@ -89,124 +89,148 @@ def test_demos(page, home):
     check_layout(page)
     assert page.locator("video").count() == 0
     page.click("#watch")
-    page.wait_for_url("**/web/demos/index.html")
-    demos = page.evaluate("RobotDemos")
-    assert len({demo.get("clip", demo["id"]) for demo in demos}) == len(demos) == 28
+    gallery = urljoin(home, "./web/demos/index.html")
+    page.wait_for_url(gallery)
+    assert page.locator("#home").evaluate("link => link.href") == urljoin(
+        home, "./web/index.html"
+    )
+
     scenes = page.evaluate(
         """() => Object.fromEntries(Object.entries(RobotScenes).flatMap(([mode, rows]) =>
             rows.map(s => [s.id, [mode, s.instruction]])))"""
     )
-    gpt = [d for d in demos if d.get("model") in (None, "", "GPT-6.3 Astra")]
-    deepseek = [d for d in demos if d.get("model") == "DeepSeek V4.1 Flash (1214)"]
-    assert len({d["id"] for d in gpt}) == len(gpt) == 20
-    assert sum(scenes[d["id"]][0] == "single" for d in gpt) == 10
-    assert len(deepseek) == 8
-    assert sum(scenes[d["id"]][0] == "single" for d in deepseek) == 5
-    assert all(d["deployment"] == "自部署" and d["effort"] == "OFF" for d in deepseek)
-    assert page.locator("#home").evaluate(
-        "link => link.href"
-    ) == urljoin(home, "./web/index.html")
+    labels = {
+        "gpt": "GPT-6.3 Astra · low",
+        "deepseek": "自部署 DeepSeek V4.1 Flash (1214) · OFF",
+    }
+    groups = {key: [] for key in labels}
+    for demo in page.evaluate("RobotDemos"):
+        demo["clip"] = demo.get("clip", demo["id"])
+        demo["mode"], demo["instruction"] = scenes[demo["id"]]
+        key = "deepseek" if demo.get("model", "").startswith("DeepSeek") else "gpt"
+        groups[key].append(demo)
+    assert page.locator(".groups button").count() == len(groups)
+    assert len(groups["deepseek"]) == 8  # Linked from the benchmark report.
+    assert all(
+        d["deployment"] == "自部署" and d["effort"] == "OFF" for d in groups["deepseek"]
+    )
     video = page.locator("video")
-    assert video.count() == 1
-    assert page.locator(".groups button").count() == 2
-    for key, label, group in (
-        ("gpt", "GPT-6.3 Astra · low", gpt),
-        ("deepseek", "自部署 DeepSeek V4.1 Flash (1214) · OFF", deepseek),
-    ):
-        model = page.locator(f'.groups button[data-model="{key}"]')
-        assert label in model.inner_text()
-        model.click()
-        clips = page.locator("#clips button")
-        assert clips.count() == len(group)
+    buttons = page.locator("#clips button")
+    selected = page.locator('#clips button[aria-pressed="true"]')
+
+    def check_playing(clip):
+        # A seek or a paused first frame must not count as autoplay.
+        source, start = video.evaluate("v => [new URL(v.src).pathname, v.currentTime]")
+        assert source.endswith(f"/{clip}.mp4"), source
         page.wait_for_function(
-            """() => [...document.querySelectorAll('#clips img')].every(
-                image => image.complete && image.naturalWidth > 0
-            )"""
+            """start => {
+                const v = document.querySelector('video');
+                return v.currentSrc === v.src && !v.paused && !v.seeking &&
+                    v.videoWidth && v.currentTime > start + 0.08;
+            }""",
+            arg=start,
         )
-        for arm, expected in (
-            ("single", sum(scenes[d["id"]][0] == "single" for d in group)),
-            ("dual", sum(scenes[d["id"]][0] == "dual" for d in group)),
-            ("all", len(group)),
-        ):
+        assert video.evaluate(
+            "v => v.muted && v.controls && v.playsInline && v.playbackRate === 1"
+        ), clip
+        assert page.locator("#error").is_hidden()
+
+    def check_list(group):
+        posters = buttons.evaluate_all(
+            """buttons => buttons.map(b =>
+                new URL(b.querySelector('img').src).pathname.split('/').pop())"""
+        )
+        assert sorted(posters) == sorted(d["clip"] + ".jpg" for d in group), posters
+        active = selected.locator("img").evaluate(
+            "img => new URL(img.src).pathname.split('/').pop()"
+        )
+        check_playing(active.removesuffix(".jpg"))
+
+    def check_demo(demo, label):
+        clip, mode = demo["clip"], demo["mode"]
+        text = selected.inner_text()
+        assert ("双臂" if mode == "dual" else "单臂") in text
+        seconds = f"{demo['seconds']:.1f} 秒"
+        assert demo["title"] in text and seconds in text
+        assert demo["title"] == page.inner_text("#demoTitle")
+        assert seconds in page.inner_text("#demoTime")
+        assert (demo.get("goal") or demo["instruction"]) in page.inner_text("#demoGoal")
+        assert label + " · 原速 ×1" == page.inner_text("#demoModel")
+        settings = page.locator("#demoSettings").text_content()
+        assert (
+            "adaptive" in settings
+            and ("raw" if mode == "dual" else "compact") in settings
+        )
+        note = page.locator("#demoNote").text_content()
+        assert ("OFF" in note) == (demo.get("effort") == "OFF")
+        if demo.get("note"):
+            assert demo["note"] in note
+        assert page.locator("#tryScene").evaluate("a => a.href") == urljoin(
+            home, scene_path(mode, demo["id"])
+        )
+        assert selected.locator("img").evaluate(
+            """(img, clip) => img.complete && img.naturalWidth > 0 &&
+                new URL(img.src).pathname.endsWith('/' + clip + '.jpg')""",
+            clip,
+        )
+        poster, top, bottom, height = video.evaluate(
+            """async v => {
+                v.pause();
+                v.currentTime = v.duration - 0.1;
+                const image = new Image();
+                image.src = v.poster;
+                await image.decode();
+                const box = v.getBoundingClientRect();
+                return [new URL(v.poster).pathname, box.top, box.bottom, innerHeight];
+            }"""
+        )
+        assert poster.endswith(f"/{clip}.jpg"), poster
+        # Scrolling snaps to device pixels; layout edges may be fractional.
+        assert round(top) >= 0 and round(bottom) <= height, (clip, top, bottom, height)
+        page.wait_for_function(
+            """() => {
+                const v = document.querySelector('video');
+                return !v.seeking && !v.error && v.readyState >= 2 &&
+                    Math.abs(v.duration - v.currentTime - 0.1) < 0.05;
+            }"""
+        )
+
+    for key, group in groups.items():
+        model = page.locator(f'.groups button[data-model="{key}"]')
+        label = labels[key]
+        assert label in model.inner_text()
+        featured = [d for d in group if not d.get("archive")]
+        if key == "deepseek":
+            model.click()
+        assert model.get_attribute("aria-pressed") == "true"
+        check_list(featured)
+        for arm in ("single", "dual", "all"):
             page.locator(f'.arms button[data-arm="{arm}"]').click()
-            assert clips.count() == expected
+            check_list([d for d in featured if arm == "all" or d["mode"] == arm])
         check_layout(page)
         page.set_viewport_size({"width": 390, "height": 828})
-        for index, demo in enumerate(group):
-            scene = demo["id"]
-            clip = demo.get("clip", scene)
-            mode, instruction = scenes[scene]
-            button = clips.nth(index)
-            button.click()
-            text = button.inner_text()
-            assert ("双臂" if mode == "dual" else "单臂") in text
-            assert demo["title"] in text and f"{demo['seconds']:.1f} 秒" in text
-            page.wait_for_function(
-                """id => {
-                    const v = document.querySelector('video');
-                    return v.currentSrc.endsWith('/' + id + '.mp4') &&
-                           v.videoWidth && v.currentTime > 0 && v.playbackRate === 1;
-                }""",
-                arg=clip,
-            )
-            poster, top, bottom, height = video.evaluate(
-                """async v => {
-                    v.pause();
-                    v.currentTime = v.duration - 0.1;
-                    const image = new Image();
-                    image.src = v.poster;
-                    await image.decode();
-                    const box = v.getBoundingClientRect();
-                    return [v.poster, box.top, box.bottom, innerHeight];
-                }"""
-            )
-            assert poster.endswith(f"/{clip}.jpg"), poster
-            # Scrolling snaps to device pixels; layout edges may be fractional.
-            assert round(top) >= 0 and round(bottom) <= height, (
-                clip,
-                top,
-                bottom,
-                height,
-            )
-            page.wait_for_function(
-                """() => {
-                    const v = document.querySelector('video');
-                    return !v.seeking && !v.error && v.readyState >= 2;
-                }"""
-            )
-            assert demo["title"] in page.inner_text("#demoTitle")
-            assert (demo.get("goal") or instruction) in page.inner_text("#demoGoal")
-            assert label + " · 原速 ×1" == page.inner_text("#demoModel")
-            settings = page.locator("#demoSettings").text_content()
-            assert (
-                "adaptive" in settings
-                and ("raw" if mode == "dual" else "compact") in settings
-            )
-            note = page.locator("#demoNote").text_content()
-            assert ("OFF" in note) == (key == "deepseek")
-            if scene == "gear_fit":
-                assert "多次修正" in note
-            assert page.locator("#tryScene").get_attribute("href") == urljoin(
-                home, scene_path(mode, scene)
-            )
-    page.goto(urljoin(home, "./web/demos/index.html?model=deepseek"))
-    assert page.locator('.groups button[data-model="deepseek"]').get_attribute(
-        "aria-pressed"
-    ) == "true"
-    assert page.locator("#clips button").count() == 8
-    page.goto(
-        urljoin(
-            home,
-            "./web/demos/index.html?clip=deepseek-local-off-egg_cradle-1",
-        )
-    )
-    assert page.locator('.groups button[data-model="deepseek"]').get_attribute(
-        "aria-pressed"
-    ) == "true"
-    assert page.locator("#demoTitle").inner_text() == "夹起鸡蛋"
-    assert "4.2" in page.inner_text("#demoTime")
+        for index, demo in enumerate(featured):
+            buttons.nth(index).click()
+            check_playing(demo["clip"])
+            check_demo(demo, label)
+        for demo in group:
+            if not demo.get("archive"):
+                continue
+            page.goto(gallery + "?clip=" + demo["clip"])
+            assert model.get_attribute("aria-pressed") == "true"
+            check_list([*featured, demo])
+            check_demo(demo, label)
+        if key == "deepseek":
+            page.goto(gallery + "?model=deepseek")
+            assert model.get_attribute("aria-pressed") == "true"
+            check_list(featured)
+            page.goto(gallery + "?model=deepseek&all=1")
+            assert model.get_attribute("aria-pressed") == "true"
+            check_list(group)
     page.set_viewport_size({"width": 1280, "height": 828})
-    print(f"PASS: {len(demos)} offline videos, posters, conditions and scene links")
+    print(
+        f"PASS: {sum(map(len, groups.values()))} offline videos, posters, controls and scene links"
+    )
 
 
 def test(page, home):

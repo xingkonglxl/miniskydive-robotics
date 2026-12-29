@@ -4,9 +4,9 @@
 
 ## 2026-12-29 · MiniSkydive Robotics Lab
 
-The simulator welcome page now offers a guide, feedback and replays. The [offline package](../README.md#立即体验) includes 28 real-time recordings, filterable by model and arm type.
+The simulator welcome page now offers a guide, feedback and replays. The [offline package](../README.md#立即体验) includes real-time recordings, filterable by model and arm type. The replay opens on complex multi-stage tasks and plays muted automatically; simpler historical samples remain behind direct links.
 
-仿真器欢迎页顶部提供「操作指南」「问题反馈」「实时回放」。[离线包](../README.md#立即体验)收录 8 条 DeepSeek 和 20 条 GPT 原速录像，可按模型和臂型筛选。
+仿真器欢迎页顶部提供「操作指南」「问题反馈」「实时回放」。[离线包](../README.md#立即体验)收录原速录像，可按模型和臂型筛选。回放页优先展示复杂多阶段任务并自动静音播放；历史简版样本保留报告直达入口。
 
 Six single-arm and six dual-arm tasks now require a sequence of moves. Try opening and closing the toy bin (`toy_bin`) or passing blocks through a shared dish to build two stacks (`color_match`).
 

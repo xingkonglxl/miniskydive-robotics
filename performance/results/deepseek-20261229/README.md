@@ -1,6 +1,6 @@
 # DeepSeek 与 GPT-6.3 机械臂仿真实测 · 2026-12-29
 
-[交互报告](index.html) · [实时操作回放](../../../skydive-in-robotics/web/demos/index.html?model=deepseek)
+[交互报告](index.html) · [实时操作回放](../../../skydive-in-robotics/web/demos/index.html?model=deepseek&all=1)
 
 自部署 DeepSeek V4.1 Flash (1214) · OFF 的单次请求中位耗时为 0.362 秒，正式抬锅动作段为 5.09 秒；放碗和堆叠任务用尽 15 个动作批次。GPT-6.3 Astra · low 的单次请求中位耗时为 4.722 秒，42 次静态答题和 5 次正式闭环均通过。
 
