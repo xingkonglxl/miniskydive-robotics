@@ -49,6 +49,7 @@ aside{display:flex;flex-direction:column;min-height:0;border-radius:16px;backgro
 .arms{background:#0b121c;border-radius:10px;padding:3px}
 .arms button{color:var(--dim);border-radius:8px;min-width:46px;padding:6px 9px;font-size:13px}
 .arms button[aria-pressed=true]{color:#fff;background:#324258}
+.arms button:disabled{opacity:.38;cursor:not-allowed}
 #clips{flex:1 1 0;overflow:auto;min-height:0;scrollbar-color:#425266 transparent;scrollbar-width:thin}
 #clips button{width:100%;text-align:left;gap:12px;border-radius:11px;padding:10px}
 #clips button:focus-visible{outline-offset:-3px}
@@ -130,11 +131,11 @@ footer{margin-top:24px;padding-top:18px;border-top:1px solid var(--line);color:v
   </div>
   <footer>
     <p>点击「打开原布局」，在仿真台上试试同一个场景。</p>
-    <span>录像与封面 · CC BY 4.0 · MiniSkydive Robotics Lab (xingkonglxl)</span>
+    <span>录像与封面 · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/xingkonglxl/miniskydive-robotics">MiniSkydive Robotics Lab (xingkonglxl)</a></span>
   </footer>
 </main>
-<script src="../src/catalog.js?v=2"></script>
-<script src="index.js?v=4"></script>
+<script src="../src/catalog.js?v=3"></script>
+<script src="index.js?v=5"></script>
 <script>
   const player = document.querySelector('video');
   const errorMessage = document.querySelector('#error');
@@ -219,11 +220,17 @@ footer{margin-top:24px;padding-top:18px;border-top:1px solid var(--line);color:v
     return button;
   }
   function showList(modelButton, armButton, preferred) {
+    const available = byModel.get(modelButton.dataset.label);
+    for (const button of arms.children) {
+      const arm = button.dataset.arm;
+      const usable = arm === 'all' || available.some(demo => demo.mode === arm);
+      button.disabled = !usable;
+      if (!usable && button === armButton) armButton = arms.firstElementChild;
+    }
     markSelected(groups, modelButton);
     markSelected(arms, armButton);
     const mode = armButton.dataset.arm;
-    const list = byModel.get(modelButton.dataset.label).filter(demo =>
-      mode === 'all' || demo.mode === mode);
+    const list = available.filter(demo => mode === 'all' || demo.mode === mode);
     clips.replaceChildren(...list.map(makeClip));
     const index = Math.max(0, list.indexOf(preferred));
     const button = clips.children[index];
