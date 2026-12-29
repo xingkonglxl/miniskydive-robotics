@@ -273,6 +273,22 @@ def test_voice_changed_initial_frame_reuses_candidate_once(tmp_path):
     assert prepared.jpeg_bytes == candidate.jpeg_bytes
 
 
+def test_action_uses_the_frame_sent_before_the_screen_changed(tmp_path):
+    class MovingScene(_ScriptLLM):
+        async def stream_fast_action(self, messages):
+            rt._latest_frame = ScreenFrame(_scene(150), 320, 180, display_id=22)
+            async for chunk in super().stream_fast_action(messages):
+                yield chunk
+
+    execute = AsyncMock(side_effect=lambda cmd, frame: ActionResult(command=cmd))
+    rt, _ = _make_runtime(tmp_path, MovingScene(["click 100 70"]), None, execute=execute)
+    shown = ScreenFrame(_scene(100), 320, 180, display_id=11)
+    rt._latest_frame = shown
+    result = asyncio.run(rt.submit_text("点击目标", wait=True))
+    assert result["status"] == "completed"
+    assert [call.args[1].display_id for call in execute.await_args_list] == [11, 22]
+
+
 def test_failed_fast_stream_cancels_capture_before_interrupt_log(tmp_path):
     capture_started = asyncio.Event()
     order = []

@@ -17,7 +17,7 @@ import re
 import shlex
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -357,15 +357,7 @@ class HistoryStore:
             height=frame.height,
             file=rel,
         )
-        return ScreenFrame(
-            jpeg_bytes=frame.jpeg_bytes,
-            width=frame.width,
-            height=frame.height,
-            seq=frame.seq,
-            ts=frame.ts,
-            mime_type=frame.mime_type,
-            saved_path=str(fpath),
-        )
+        return replace(frame, saved_path=str(fpath))
 
     def log_user_input(self, text: str, *, source: str, ts: float | None = None) -> None:
         self._append_line(f"[{format_ts(ts)}] [USER:{source}] {text}")
@@ -655,12 +647,16 @@ class HistoryStore:
             return None
         raw = fpath.read_bytes()
         mime = "image/png" if fpath.suffix.lower() == ".png" else "image/jpeg"
+        try:
+            ts_val = dt.timestamp()
+        except (OSError, OverflowError, ValueError):
+            ts_val = 0.0
         return ScreenFrame(
             jpeg_bytes=raw,
             width=w,
             height=h,
             seq=seq,
-            ts=dt.timestamp(),
+            ts=ts_val,
             mime_type=mime,
             saved_path=str(fpath),
         )

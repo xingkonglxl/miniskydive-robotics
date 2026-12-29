@@ -199,7 +199,7 @@ def create_app(
     if force_dry_run:
         rt.set_mode(dry_run=True)
         rt.cfg.agent.allow_slow_bash = False
-        rt.memory.system_prompt = system_prompt(False)
+        rt.memory.system_prompt = system_prompt(False, coord_space=rt.cfg.agent.coord_space)
     effort_settings = EffortSettings(rt.cfg.llm)
     _apply_effort_to_runtime(rt, effort_settings)
     sessions = SessionManager(rt, effort_settings)

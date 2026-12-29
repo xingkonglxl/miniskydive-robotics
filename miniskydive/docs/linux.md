@@ -1,16 +1,16 @@
 # MiniSkydive for Linux (x86_64)
 
-> Modified by MiniSkydive Robotics Lab from [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5` ([Apache-2.0](../LICENSE)); local changes and selective `dcd095a` syncs are listed in [`UPSTREAMS.md`](../../UPSTREAMS.md). This repository publishes no prebuilt installer; upstream `.run`/`.tar.gz` builds do not contain these changes.
+> Modified by MiniSkydive Robotics Lab from [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5` ([Apache-2.0](../LICENSE)); local changes and selective syncs are listed in [`UPSTREAMS.md`](../../UPSTREAMS.md). This repository publishes no prebuilt installer; upstream `.run`/`.tar.gz` builds do not contain these changes.
 
 ## Run from source
 
-Requires Linux `x86_64` (X11, Wayland, or Xvfb), `curl`, and network access when dependencies or models are not cached. The installer uses Python 3.11+ with `venv` when present, otherwise it bootstraps `uv`. On Ubuntu/Debian:
+Requires Linux `x86_64` (X11, Wayland, or Xvfb) and network access when dependencies or models are not cached. Install Python 3.11+ with `venv` or install `uv` before running the script. The installer prefers system Python. On Ubuntu/Debian:
 
 ```bash
 # X11
-sudo apt install -y python3 python3-venv python3-tk xdotool xclip libportaudio2 curl
+sudo apt install -y python3 python3-venv python3-tk xdotool xclip libportaudio2
 # Wayland
-sudo apt install -y python3 python3-venv python3-tk ydotool wtype wl-clipboard grim libportaudio2 curl
+sudo apt install -y python3 python3-venv python3-tk ydotool wtype wl-clipboard grim libportaudio2
 ```
 
 Wayland also requires compositor screen-capture permission and a configured `ydotool`/uinput backend; mixed XWayland windows may have limited input or capture support.

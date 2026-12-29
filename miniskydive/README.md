@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="https://miniskydive.github.io"><img src="assets/banner.png" width="100%" alt="MiniSkydive — An Open-Source Exploration of OpenAI's Skydive" /></a>
+  <a href="https://github.com/xingkonglxl/miniskydive-robotics"><img src="assets/banner.png" width="100%" alt="MiniSkydive — An Open-Source Exploration of OpenAI's Skydive" /></a>
   <p><strong>You Speak, I Act</strong> — An open-source Skydive style desktop agent</p>
   <p><strong>macOS · Windows · Linux · Android Phone · MCP/Skill</strong></p>
   <p>
@@ -20,13 +20,13 @@
 
 > **Modified by MiniSkydive Robotics Lab:** This `miniskydive/` directory is based on
 > [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5`
-> ([Apache-2.0](LICENSE)), with local modifications and selective syncs from upstream
-> `dcd095a` ([`UPSTREAMS.md`](../UPSTREAMS.md)). This repository publishes no signed or
+> ([Apache-2.0](LICENSE)), with local modifications and selective upstream fixes through
+> `3c226be` ([`UPSTREAMS.md`](../UPSTREAMS.md)). This repository publishes no signed or
 > prebuilt desktop/Android binaries; upstream binaries and demo assets do not include these
 > changes.
 
 <p align="center">
-  [<a href="https://miniskydive.github.io">🌐 Project Homepage</a>] &nbsp;|&nbsp; [<a href="https://youtu.be/8TUHeB0NAtU">📽️ Demo Video (English)</a>] &nbsp;|&nbsp; [<a href="https://youtu.be/d3icdHYXgNI">📽️ 演示视频（中文）</a>]
+  <a href="https://github.com/xingkonglxl/miniskydive-robotics">This repository</a> &nbsp;|&nbsp; <a href="https://miniskydive.github.io">Upstream homepage</a> &nbsp;|&nbsp; <a href="https://youtu.be/8TUHeB0NAtU">Upstream demo (English)</a> &nbsp;|&nbsp; <a href="https://youtu.be/d3icdHYXgNI">Upstream demo (Chinese)</a>
 </p>
 <p align="center">
   
@@ -221,6 +221,9 @@ Windows uses `%LOCALAPPDATA%\MiniSkydive\settings.json`, and Linux uses
 Changing the service URL requires entering the key again; legacy macOS entries that were
 not bound to an endpoint also require one-time re-entry. API keys may instead come from
 the environment, `.env.local`, or a bridge token file outside the repository.
+
+The `[agent]` option `allow_slow_bash` defaults to `false`. Setting it to `true` allows the
+slow planner/verifier model to run Bash commands with the local user’s privileges and no sandbox.
 
 Session history, captured frames, and controlled benchmark records stay under the configured
 `runs_dir` or `--out-dir`. The native macOS launcher also writes backend output to

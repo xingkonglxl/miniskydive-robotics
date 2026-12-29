@@ -13,19 +13,19 @@
 
 ### 自部署 DeepSeek V4.1 Flash (1214) · OFF
 
-| 单臂 · 抓取纠偏 | 双臂 · 载物平衡 |
+| 双臂 · 抬锅 | 双臂 · 载物平衡 |
 | :---: | :---: |
-| [![单臂重新对准并夹起橙色齿轮](docs/previews/deepseek_gear.webp)](docs/previews/README.md#deepseek-gear)<br>**重新定位后夹起齿轮　20.9 秒** | [![双臂抬起装有玻璃杯和奶盒的托盘](docs/previews/deepseek_tray.webp)](docs/previews/README.md#deepseek-tray)<br>**同步抬起载物托盘　5.8 秒** |
+| [![双臂夹住两侧锅柄并水平抬锅](docs/previews/deepseek_lift_pot.webp)](docs/previews/README.md#deepseek-lift-pot)<br>**双臂抬锅　5.3 秒** | [![双臂抬起装有玻璃杯和奶盒的托盘](docs/previews/deepseek_tray.webp)](docs/previews/README.md#deepseek-tray)<br>**同步抬起载物托盘　5.8 秒** |
 
 ### GPT-6.3 Astra · low
 
 | 单臂操作 | 双臂协作 |
 | :---: | :---: |
-| [![单臂 · 横梁架桥](docs/previews/arch_beam.webp)](docs/previews/README.md#arch-beam)<br>**单臂 · 横梁架桥　13.9 秒** | [![双臂 · 满载托盘入框](docs/previews/loaded_tray.webp)](docs/previews/README.md#loaded-tray)<br>**双臂 · 满载托盘入框　30.8 秒** |
-| [![单臂 · 叠碗分离](docs/previews/spatial06.webp)](docs/previews/README.md#spatial06)<br>**单臂 · 叠碗分离　19.3 秒** | [![双臂 · 越障搬梁](docs/previews/barrier.webp)](docs/previews/README.md#barrier)<br>**双臂 · 越障搬梁　28.4 秒** |
-| [![单臂 · 圆环套柱](docs/previews/ring.webp)](docs/previews/README.md#ring)<br>**单臂 · 圆环套柱　22.7 秒** | [![双臂 · 摆放书挡](docs/previews/bookends.webp)](docs/previews/README.md#bookends)<br>**双臂 · 摆放书挡　33.2 秒** |
+| [![单臂 · 横梁架桥](docs/previews/arch_beam.webp)](docs/previews/README.md#arch-beam)<br>**单臂 · 横梁架桥　13.9 秒** | [![双臂 · 腾台换展](docs/previews/stage_clear.webp)](docs/previews/README.md#stage-clear)<br>**双臂 · 腾台换展　43.1 秒** |
+| [![单臂 · 黑碗放上白盘](docs/previews/spatial06.webp)](docs/previews/README.md#spatial06)<br>**单臂 · 黑碗放上白盘　28.3 秒** | [![双臂 · 果盘接力](docs/previews/fruit_dispatch.webp)](docs/previews/README.md#fruit-dispatch)<br>**双臂 · 果盘接力　47.3 秒** |
+| [![单臂 · 圆环套柱](docs/previews/ring.webp)](docs/previews/README.md#ring)<br>**单臂 · 圆环套柱　22.7 秒** | [![双臂 · 越障搬梁](docs/previews/barrier.webp)](docs/previews/README.md#barrier)<br>**双臂 · 越障搬梁　28.4 秒** |
 
-[八段大图回放](docs/previews/README.md) · [DeepSeek 与 GPT 实测报告](performance/results/deepseek-20261229/closed-loop-summary.md)
+[十段大图回放](docs/previews/README.md) · [DeepSeek 与 GPT 实测报告](performance/results/deepseek-20261229/closed-loop-summary.md)
 
 录像、封面及 `docs/previews/` 预览采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，
 署名 **MiniSkydive Robotics Lab (xingkonglxl)**，来源
@@ -47,8 +47,8 @@
 </details>
 
 手动操作无需登录、密钥或桌面助手。从首页进入单臂数值专注版、
-拖拽控制台、点按控制或双臂协同。离线目录中的 50 个单臂、50 个双臂任务保留了
-7 个单臂和 3 个双臂原有布局，其余 43 个单臂和 47 个双臂任务采用参数化桌面布局。
+拖拽控制台、点按控制或双臂协同。离线目录共 110 个任务：50 个单臂、60 个双臂，
+其中包括 10 个[非对称协作任务](skydive-in-robotics/docs/dual.md#非对称协作)。
 首页可搜索场景、类别或任务说明，按单臂或双臂筛选；
 每个场景卡片都显示任务目标。MuJoCo WebAssembly、Three.js、28 种 Kenney CC0 食物模型及
 其余模型、材质和源文件均已打包，断网也能运行。浏览器需支持 WebGL、WebAssembly 和
@@ -67,7 +67,7 @@
 
 ## 独立站点部署
 
-`gh-pages` 分支用于发布同一份静态站点：部署后的根目录 `index.html` 是含 100 个任务的
+`gh-pages` 分支用于发布同一份静态站点：部署后的根目录 `index.html` 是含 110 个任务的
 离线目录，`web/` 保存单臂与双臂仿真器、模型、许可和依赖；当前尚未启用托管，可直接从
 该分支或下方离线包脚本获取同一份资源。
 启用 GitHub Pages 时，在 **Settings → Pages → Deploy from a branch** 选择
@@ -77,7 +77,7 @@
 
 在仓库根目录构建和验证与独立站点同结构的离线包。构建仅需 Python 3；断网验证还需
 Playwright 和 Chrome，请先按[下方说明](#miniskydive)创建根目录 `.venv` 并安装
-`performance/requirements.txt`。`check_package.py` 会检查 100 个场景入口、搜索与臂型
+`performance/requirements.txt`。`check_package.py` 会检查 110 个场景入口、搜索与臂型
 筛选、四条主入口、真实动作和录像播放：
 
 ```sh
@@ -119,19 +119,26 @@ MiniSkydive 每轮把点击输入框、输入 XYZ、按回车放在同一段回�
 
 ## 内置场景
 
-### 单臂：50 个场景（保留原有 7 个）
+### 单臂：50 个场景
+
+下表前 5 项来自上游 `619lyz/skydive-in-robotics`，字母叠塔、饮料出篮由本仓库新增。
 
 | 场景 | ID | 目标 |
 | --- | --- | --- |
 | 桌面取碗 | `spatial03` | 将桌面中央的黑碗放到白盘上 |
-| 叠碗分离 | `spatial06` | 将白色烤盅上的黑碗取下并放到白盘上 |
+| 黑碗放上白盘 | `spatial06` | 将白色烤盅上的黑碗取下并放到白盘上 |
 | 积木归位 | `block` | 将红色 A 积木放进红色方框内 |
 | 饮料收纳 | `can` | 将黄色饮料罐放入蓝绿色收纳篮 |
 | 圆环套柱 | `ring` | 将蓝色圆环套到橙色立柱上 |
 | 字母叠塔 | `stack` | 将红色 A 积木叠在蓝色 B 积木上 |
 | 饮料出篮 | `serve` | 将篮中的黄色饮料罐直立放在紫色圆杯垫上 |
 
-### 双臂：50 个场景（保留原有 3 个）
+其余 43 项为本仓库新增的参数化桌面任务，包括「鲜果市集」12 项、「厨房餐点」13 项、
+「工坊装配」15 项和「日常收纳」3 项。
+
+### 双臂：60 个场景
+
+下表的双臂抬锅、积木堆叠来自同一上游，双色分拣由本仓库新增。
 
 | 场景 | ID | 目标 |
 | --- | --- | --- |
@@ -139,16 +146,16 @@ MiniSkydive 每轮把点击输入框、输入 XYZ、按回车放在同一段回�
 | 积木堆叠 | `stack_blocks_two` | 左右臂配合，将绿色积木叠在红色积木上 |
 | 双色分拣 | `sort_blocks_two` | 左右臂分别将红色单点积木和绿色双点积木放入对应标记框 |
 
-新单臂任务包括「鲜果市集」12 项、「厨房餐点」13 项、「工坊装配」15 项和「日常收纳」3 项；
-新双臂任务包括「餐厨料理」7 项、「日常收纳」3 项、「桌面整理」1 项、「装配维护」4 项、
-「桌面布置」4 项、「堆叠搭建」8 项、「协同搬运」11 项、「中央接力」6 项和「双臂分拣」3 项。
+其余 57 项为本仓库新增的参数化桌面任务，包括「餐厨料理」7 项、「日常收纳」3 项、「桌面整理」1 项、
+「装配维护」4 项、「桌面布置」4 项、「堆叠搭建」8 项、「协同搬运」11 项、「中央接力」6 项、
+「双臂分拣」3 项和「非对称协作」10 项。
 完整 ID、名称和目标可在首页场景目录或仿真器菜单中选择；打开菜单即可看到任务说明。
 
 仿真使用 Franka Panda，夹爪最大开度为 80 mm。MCP 只操作 XYZ 增量和夹爪，单臂采用基座系，
 双臂采用共享世界系。这里的动作和碰撞均为简化仿真，不能直接用于通用真机控制。
 
-所有场景都使用本地 MuJoCo WebAssembly 物理与本地材质资源。原有 10 个场景保留各自模型与
-碰撞形状；新增桌面场景使用 28 种 Kenney Food Kit 2.0 CC0 食物模型和其他本地物件。食物外观
+所有场景都使用本地 MuJoCo WebAssembly 物理与本地材质资源。上面两张表中的 10 个场景使用各自的模型与
+碰撞形状；参数化桌面场景使用 28 种 Kenney Food Kit 2.0 CC0 食物模型和其他本地物件。食物外观
 是完整视觉网格，碰撞采用扁底、简化圆柱或盒体等近似几何，桌盘、篮筐、立柱和孔座也使用近似
 盒体、圆柱、分段环形凸体或组合体，不能当作精确的 CAD 碰撞模型。单臂页面切换场景会重置
 机械臂和道具；双臂页面还支持带种子的随机布局和同步控制。
@@ -156,7 +163,7 @@ MiniSkydive 每轮把点击输入框、输入 XYZ、按回车放在同一段回�
 ## 用 Claude Code / MCP 操作仿真
 
 [Claude Code MCP 使用与验证文档](performance/claude_sim_mcp.md) 介绍如何用本地
-stdio MCP 的五个工具操作全部 100 个单臂和双臂场景：用 `reset` 选场景，`set_goal` 原地换目标，`act` 执行数值增量与
+stdio MCP 的五个工具操作全部 110 个单臂和双臂场景：用 `reset` 选场景，`set_goal` 原地换目标，`act` 执行数值增量与
 夹爪动作，`observe` 刷新画面，`recall` 对照本轮较早的 1–2 张图。原生 Claude Code
 启动器交互选场景时单臂默认 `compact`，指定场景时默认 `metric`，双臂始终为 `raw`。
 启动器每轮目标限 15 批动作或 180 秒，结束时汇总模型与速度档回执。
@@ -179,14 +186,16 @@ stdio MCP 的五个工具操作全部 100 个单臂和双臂场景：用 `reset`
 - 命令行可用环境变量或 `.env.local` 配置密钥；桥接令牌单独保存在仓库外。
   打包脚本使用仓库中的无凭据模板 `miniskydive/config.example.toml`，不会打包本机的
   `config.toml`、`.env.local` 或桥接令牌。
+- `[agent]` 下的 `allow_slow_bash` 默认关闭。显式设为 `true` 后，慢推理/反思阶段的模型可调用 Bash 工具，
+  命令以本机当前用户权限执行，没有沙箱隔离。
 - 会话历史、屏幕帧与受控基准日志保存在本机配置的 `runs_dir` 或命令指定的
   `--out-dir` 中；独立 MCP 仅在指定 `--record-dir` 时落盘证据。分享前请检查视频、日志
   和证据中的个人信息。
 
 ## 目录
 
-- `miniskydive/`：基于 MiG-NJU/MiniSkydive `19013b5` 的桌面端与 Python 运行时，并按 [`UPSTREAMS.md`](UPSTREAMS.md) 的选择性同步范围纳入上游主线 `dcd095a` 的本地兼容修复；不宣称完整重基，未纳入的 Windows UI 重写、Skydive-Arena 和 macOS 13 兼容组仍仅在上游。包含本机 GPT/DeepSeek 推理强度设置、GPT 快速闭环、实时帧控制、桌面控制及对应测试。
-- `skydive-in-robotics/`：基于 619lyz/skydive-in-robotics `5ec0550` 的浏览器仿真器。包含 50 个单臂与 50 个双臂离线场景、场景搜索与筛选、任务说明、键盘导航、28 种 Kenney CC0 食物模型、近似桌面碰撞、基座系 XYZ 增量/目标输入、单轴微调，以及 `packaging/` 中的离线包构建与验证脚本。
+- `miniskydive/`：基于 MiG-NJU/MiniSkydive `19013b5` 的桌面端与 Python 运行时，选择性同步至上游主线 [`3c226be`](UPSTREAMS.md)。包含本机 GPT/DeepSeek 推理强度设置、GPT 快速闭环、实时帧控制、桌面控制及对应测试。
+- `skydive-in-robotics/`：基于 619lyz/skydive-in-robotics `5ec0550` 的浏览器仿真器。包含 50 个单臂与 60 个双臂离线场景、场景搜索与筛选、任务说明、键盘导航、28 种 Kenney CC0 食物模型、近似桌面碰撞、基座系 XYZ 增量/目标输入、单轴微调，以及 `packaging/` 中的离线包构建与验证脚本。
 - `performance/`：本地浏览器中的闭环、截图、模型首字、Claude Code MCP 与报告生成工具。详细用法见 `performance/BENCHMARK.md`、`performance/claude_sim_mcp.md` 和 `performance/REPORTS.md`。
 - `integrations/valen/`：只监听回环地址的 Responses API 桥接与自测。令牌由本机外部文件提供，仓库不保存真实值。
 - `asr-test/transcribe.py`、`verify_installed.py`、`verify_models.py`：本机语音、WebSocket 与模型联调脚本，仅使用合成图片和合成语音。
@@ -280,7 +289,7 @@ npm --prefix integrations/valen test
 ## 上游与许可
 
 上游版本与许可证见 `UPSTREAMS.md`。修改保留各上游原有的 `LICENSE` 文件。
-MiniSkydive 主线 `dcd095a` 是选择性同步，具体纳入与排除范围以 `UPSTREAMS.md` 为准；
+MiniSkydive 选择性同步至上游主线 `3c226be`，具体纳入与排除范围以 `UPSTREAMS.md` 为准；
 仿真器新增的 Kenney Food Kit 2.0 食物模型采用 CC0，改编与来源说明见
 `skydive-in-robotics/web/licenses/food.txt`。
 

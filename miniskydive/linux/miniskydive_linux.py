@@ -47,6 +47,7 @@ from skydive_agent.actions.client_safety import (
     sync_protocol_defaults,
 )
 from skydive_agent.api.skydive_session import resample_pcm16
+from skydive_agent.audio.mic import enqueue_audio_chunk
 from skydive_agent.media_protocol import MEDIA_HEADER, FramePublisher
 
 
@@ -912,7 +913,7 @@ class MiniSkydiveLinuxClient(ClientTransportMixin):
                             def cb(indata: Any, _frames: int, _time_info: Any, _status: Any) -> None:
                                 if self.live_on and not self.stop_flag.is_set():
                                     try:
-                                        loop.call_soon_threadsafe(audio_q.put_nowait, bytes(indata))
+                                        loop.call_soon_threadsafe(enqueue_audio_chunk, audio_q, bytes(indata))
                                     except Exception:
                                         pass
 

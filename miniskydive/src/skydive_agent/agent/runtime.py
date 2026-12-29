@@ -13,6 +13,7 @@ import io
 import math
 import sys
 import time
+from dataclasses import replace
 from typing import Any, Awaitable, Callable
 
 from PIL import Image, ImageChops, ImageDraw, ImageStat
@@ -86,7 +87,10 @@ class SkyDiveRuntime:
         self._custom_executor = executor is not None
         self.executor: ActionExecutor = executor or self._build_default_executor()
         self.vad: StreamingVAD = make_vad(self.cfg.vad)
-        self.memory = SharedKVCacheMemory32K(system_prompt(self.cfg.agent.allow_slow_bash), self.cfg.context)
+        self.memory = SharedKVCacheMemory32K(
+            system_prompt(self.cfg.agent.allow_slow_bash, coord_space=self.cfg.agent.coord_space),
+            self.cfg.context,
+        )
         self.reflector = PostActionReflector(self.llm)
         self._frame_provider = frame_provider
         self._fresh_frame_provider = fresh_frame_provider
@@ -151,6 +155,8 @@ class SkyDiveRuntime:
             return None, None
         pt: tuple[int, int] | None = None
         for r in reversed(step_results):
+            if not r.ok:
+                continue
             v = r.command.verb.lower()
             a = r.command.args
             if v in ("click", "double_click", "right_click", "move", "scroll") and "x" in a and "y" in a:
@@ -220,13 +226,13 @@ class SkyDiveRuntime:
                     draw.ellipse((cx_i - 3, cy_i - 3, cx_i + 3, cy_i + 3), fill=(255, 32, 32))
                 buf = io.BytesIO()
                 im.save(buf, format="JPEG", quality=65)
-                return ScreenFrame(
+                return replace(
+                    frame,
                     jpeg_bytes=buf.getvalue(),
                     width=w,
                     height=h,
-                    seq=frame.seq,
-                    ts=frame.ts,
                     mime_type="image/jpeg",
+                    saved_path=None,
                 ), pt
         except Exception:
             return frame, pt
@@ -245,13 +251,13 @@ class SkyDiveRuntime:
                 im = im.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
                 buf = io.BytesIO()
                 im.save(buf, format="JPEG", quality=jpeg_quality)
-                return ScreenFrame(
+                return replace(
+                    frame,
                     jpeg_bytes=buf.getvalue(),
                     width=im.width,
                     height=im.height,
-                    seq=frame.seq,
-                    ts=frame.ts,
                     mime_type="image/jpeg",
+                    saved_path=None,
                 )
         except Exception:
             return frame
@@ -447,14 +453,7 @@ class SkyDiveRuntime:
     def _store_captured_frame(self, frame: ScreenFrame, label: str) -> ScreenFrame:
         """Sequence, archive, and publish a frame obtained from a pull/fresh capture source."""
         self._frame_seq += 1
-        sequenced = ScreenFrame(
-            jpeg_bytes=frame.jpeg_bytes,
-            width=frame.width,
-            height=frame.height,
-            seq=self._frame_seq,
-            ts=frame.ts,
-            mime_type=frame.mime_type,
-        )
+        sequenced = replace(frame, seq=self._frame_seq)
         saved = self.history.save_frame(sequenced, label=label)
         self._latest_frame = saved
         self._notify_frame_sync(saved, label)
@@ -772,17 +771,10 @@ class SkyDiveRuntime:
     def _ingest_live_frame(self, frame: ScreenFrame, *, label: str) -> ScreenFrame:
         """Downscale, deduplicate, sequence, and archive a live stream frame consistently."""
         compact = self._downscale_frame(frame, self.cfg.agent.watch_max_edge)
-        if self._latest_frame is not None and compact.jpeg_bytes == self._latest_frame.jpeg_bytes:
+        if self._latest_frame is not None and compact.same_image(self._latest_frame):
             return self._latest_frame
         self._frame_seq += 1
-        sequenced = ScreenFrame(
-            jpeg_bytes=compact.jpeg_bytes,
-            width=compact.width,
-            height=compact.height,
-            seq=self._frame_seq,
-            ts=compact.ts,
-            mime_type=compact.mime_type,
-        )
+        sequenced = replace(compact, seq=self._frame_seq)
         saved = self.history.save_frame(sequenced, label=label)
         self._latest_frame = saved
         return saved
@@ -812,7 +804,7 @@ class SkyDiveRuntime:
     ) -> tuple[ScreenFrame | None, list[ScreenFrame]]:
         """Select up to `max_frames` chronological frames (`primary`, `extras`) for temporal motion grounding.
 
-        Intermediate trajectory frames are compacted to 768px max-edge to minimize token overhead while
+        Intermediate trajectory frames are compacted to 640px max-edge to minimize token overhead while
         keeping the final live frame at full resolution for exact pixel coordinate grounding.
         """
         if not frames:
@@ -834,17 +826,7 @@ class SkyDiveRuntime:
         compacted: list[ScreenFrame] = []
         for fr in picked[:-1]:
             c = cls._downscale_frame(fr, 640, jpeg_quality=50)
-            compacted.append(
-                ScreenFrame(
-                    jpeg_bytes=c.jpeg_bytes,
-                    width=c.width,
-                    height=c.height,
-                    seq=fr.seq,
-                    ts=fr.ts,
-                    mime_type=c.mime_type,
-                    saved_path=fr.saved_path,
-                )
-            )
+            compacted.append(replace(c, saved_path=fr.saved_path))
         compacted.append(picked[-1])
         return compacted[0], compacted[1:]
 
@@ -862,7 +844,7 @@ class SkyDiveRuntime:
             self._live_speech_event.set()
             updated = True
         if frame is not None:
-            if not self._live_stream_frames or frame.jpeg_bytes != self._live_stream_frames[-1].jpeg_bytes:
+            if not self._live_stream_frames or not frame.same_image(self._live_stream_frames[-1]):
                 self._live_stream_frames.append(frame)
                 if len(self._live_stream_frames) > 24:
                     self._live_stream_frames = self._live_stream_frames[-24:]
@@ -968,7 +950,8 @@ class SkyDiveRuntime:
     def _changed_around_fixed_control(before: ScreenFrame, after: ScreenFrame, x: int, y: int) -> bool:
         """A modest scene change away from a stationary control is evidence for another
         visual decision, never evidence that the requested task has succeeded."""
-        if ((before.width, before.height) != (after.width, after.height)
+        if ((before.display_id, before.width, before.height)
+                != (after.display_id, after.width, after.height)
                 or after.ts <= before.ts or before.jpeg_bytes == after.jpeg_bytes):
             return False
         if not (12 <= x < before.width - 12 and 12 <= y < before.height - 12):

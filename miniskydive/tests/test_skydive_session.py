@@ -4,6 +4,7 @@ import json
 import math
 
 import numpy as np
+import pytest
 from PIL import Image
 from starlette.testclient import TestClient
 
@@ -144,10 +145,12 @@ def test_macos_helpers_and_skydive_command_translation():
     assert abs(len(pcm16) - 1600 * 2) <= 4
 
 
-def test_skydive_session_text_and_live_vad_asr_roundtrip(tmp_path):
+@pytest.mark.parametrize(("coord_space", "click"), [("pixel", "click 400 250"), ("normalized", "click 320 125")])
+def test_skydive_session_text_and_live_vad_asr_roundtrip(tmp_path, coord_space, click):
     llm = StubDualModeLLM()
     asr = MockASR("Click center and type test")
     cfg = AppConfig(vad=VADConfig(backend="energy", start_ms=60, hangover_ms=150, speech_dbfs=-30.0))
+    cfg.agent.coord_space = coord_space
     cfg.context.runs_dir = str(tmp_path)
     rt = SkyDiveRuntime(cfg, llm=llm, asr=asr, history=HistoryStore(tmp_path, session_id="ff-base"))
     app = create_app(runtime=rt)
@@ -202,7 +205,7 @@ def test_skydive_session_text_and_live_vad_asr_roundtrip(tmp_path):
                 if ev["type"] == "task.updated" and ev["data"]["state"] == "done":
                     break
 
-            assert seen_cmds == ["click 400 250", 'type "hi"', 'done "typed"']
+            assert seen_cmds == [click, 'type "hi"', 'done "typed"']
             assert "clock.report" in seen_types
 
             # Verify 100% KV-cache prefix equality between fast call and reflect call!
@@ -210,6 +213,16 @@ def test_skydive_session_text_and_live_vad_asr_roundtrip(tmp_path):
             fast_msgs = llm.calls[0][1]
             reflect_msgs = llm.calls[1][1]
             assert reflect_msgs[: len(fast_msgs)] == fast_msgs
+            prompt = fast_msgs[0]["content"]
+            assert "run_bash" not in prompt and "Shell execution is disabled" in prompt
+            reflect_turn = str(reflect_msgs[-1]["content"])
+            if coord_space == "normalized":
+                assert "1000 1000" in prompt and "0..1000, 0..1000" in prompt
+                assert "pixel coordinates" not in prompt + reflect_turn
+                assert "normalized coordinates (0..1000 on each axis)" in reflect_turn
+            else:
+                assert "exact screenshot pixel coordinates" in prompt
+                assert "exact pixel coordinates" in reflect_turn
 
             # 4. Live mode: 24kHz PCM16 -> local VAD -> remote ASR -> live.transcript + auto task
             ws.send_json({"type": "live.start", "id": "e3", "ts": 1.0, "data": {"provider": "skydive:silero-vad+qwen3-asr"}})

@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Local 7x24 microphone & WAV streaming client for Skydive-Agent."""
 from __future__ import annotations
 
@@ -36,6 +37,14 @@ async def iter_wav_pcm16(wav_path: str | Path, *, chunk_ms: int = 30, realtime: 
             await asyncio.sleep(chunk_ms / 1000.0)
 
 
+def enqueue_audio_chunk(q: asyncio.Queue[bytes], chunk: bytes) -> None:
+    """Queue microphone audio on the event loop, dropping chunks when the consumer falls behind."""
+    try:
+        q.put_nowait(chunk)
+    except asyncio.QueueFull:
+        pass
+
+
 async def iter_microphone_pcm16(*, sample_rate: int = 16000, chunk_ms: int = 30, device: int | str | None = None) -> AsyncIterator[bytes]:
     blocksize = int(sample_rate * chunk_ms / 1000)
     try:
@@ -46,7 +55,7 @@ async def iter_microphone_pcm16(*, sample_rate: int = 16000, chunk_ms: int = 30,
 
         def cb(indata, frames, time_info, status) -> None:
             try:
-                loop.call_soon_threadsafe(q.put_nowait, bytes(indata))
+                loop.call_soon_threadsafe(enqueue_audio_chunk, q, bytes(indata))
             except Exception:
                 pass
 

@@ -48,10 +48,14 @@ def test_catalog(page, home):
     for mode in ("single", "dual"):
         page.goto(home)
         links = page.locator("#scenes a:visible")
-        assert links.count() == 100
+        assert links.count() == 110
         page.select_option("#arm", mode)
+        if mode == "dual":
+            page.fill("#search", "非对称协作")
+            assert links.count() == 10
+            page.fill("#search", "")
         ids = page.evaluate("mode => RobotScenes[mode].map(t => t.id)", mode)
-        assert len(set(ids)) == len(ids) == 50
+        assert len(set(ids)) == len(ids) == (50 if mode == "single" else 60)
         assert links.evaluate_all(
             "links => links.map(link => link.getAttribute('href'))"
         ) == [scene_path(mode, scene) for scene in ids]
@@ -201,12 +205,19 @@ def test_demos(page, home):
         assert label in model.inner_text()
         featured = [d for d in group if not d.get("archive")]
         if key == "deepseek":
+            # The active GPT single-arm filter has no matches under DeepSeek.
+            page.locator('.arms button[data-arm="single"]').click()
             model.click()
+            assert page.locator('.arms button[data-arm="all"][aria-pressed="true"]').count() == 1
         assert model.get_attribute("aria-pressed") == "true"
         check_list(featured)
         for arm in ("single", "dual", "all"):
-            page.locator(f'.arms button[data-arm="{arm}"]').click()
-            check_list([d for d in featured if arm == "all" or d["mode"] == arm])
+            button = page.locator(f'.arms button[data-arm="{arm}"]')
+            matching = [d for d in featured if arm == "all" or d["mode"] == arm]
+            assert button.is_disabled() == (not matching)
+            if matching:
+                button.click()
+                check_list(matching)
         check_layout(page)
         page.set_viewport_size({"width": 390, "height": 828})
         for index, demo in enumerate(featured):
@@ -344,7 +355,7 @@ if __name__ == "__main__":
             test(page, home)
             assert not errors, errors
             print(
-                "PASS: offline ZIP, 100-task catalog, 4 routes, direct task links, real movements, no network or runtime errors"
+                "PASS: offline ZIP, 110-task catalog, 4 routes, direct task links, real movements, no network or runtime errors"
             )
         finally:
             browser.close()

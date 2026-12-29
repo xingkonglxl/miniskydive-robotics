@@ -1,6 +1,6 @@
 # MiniSkydive for Windows 10/11 (x64)
 
-> Modified by MiniSkydive Robotics Lab from [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5` ([Apache-2.0](../LICENSE)); local changes and selective `dcd095a` syncs are listed in [`UPSTREAMS.md`](../../UPSTREAMS.md). This repository publishes no prebuilt Windows installers; upstream `.exe`/`.zip` downloads do not contain these changes.
+> Modified by MiniSkydive Robotics Lab from [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5` ([Apache-2.0](../LICENSE)); local changes and selective syncs are listed in [`UPSTREAMS.md`](../../UPSTREAMS.md). This repository publishes no prebuilt Windows installers; upstream `.exe`/`.zip` downloads do not contain these changes.
 
 ## Run from source
 

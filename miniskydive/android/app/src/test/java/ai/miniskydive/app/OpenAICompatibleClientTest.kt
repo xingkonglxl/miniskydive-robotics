@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 package ai.miniskydive.app
 
 import ai.miniskydive.app.brain.AgentSettings
@@ -13,6 +14,18 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OpenAICompatibleClientTest {
+    @Test
+    fun transcribeWavStripsAsrMetadataFromJsonAndPlainText() {
+        val responses = listOf(
+            """{"text":"language Chinese<asr_text>打开终端</asr_text>"}""",
+            "<|zh|><|NEUTRAL|><|Speech|><|woitn|>打开终端",
+        )
+        for (body in responses) {
+            val client = OpenAICompatibleClient(recordingHttpClient(mutableListOf(), body))
+            assertEquals("打开终端", client.transcribeWav(AgentSettings(), byteArrayOf(1, 2, 3)))
+        }
+    }
+
     @Test
     fun transcribeWavUsesOnlyIndependentAsrKey() {
         val requests = mutableListOf<Request>()
@@ -46,7 +59,7 @@ class OpenAICompatibleClientTest {
         assertNull(requests.single().header("Authorization"))
     }
 
-    private fun recordingHttpClient(requests: MutableList<Request>): OkHttpClient =
+    private fun recordingHttpClient(requests: MutableList<Request>, body: String = """{"text":"ok"}"""): OkHttpClient =
         OkHttpClient.Builder()
             .addInterceptor { chain ->
                 requests.add(chain.request())
@@ -55,7 +68,7 @@ class OpenAICompatibleClientTest {
                     .protocol(Protocol.HTTP_1_1)
                     .code(200)
                     .message("OK")
-                    .body("{\"text\":\"ok\"}".toResponseBody("application/json".toMediaType()))
+                    .body(body.toResponseBody("application/json".toMediaType()))
                     .build()
             }
             .build()

@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 module miniskydive/linuxlauncher
 
 go 1.22

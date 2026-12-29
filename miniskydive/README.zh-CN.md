@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="https://miniskydive.github.io"><img src="assets/banner.png" width="100%" alt="MiniSkydive — 对 OpenAI Skydive 的开源探索" /></a>
+  <a href="https://github.com/xingkonglxl/miniskydive-robotics"><img src="assets/banner.png" width="100%" alt="MiniSkydive — 对 OpenAI Skydive 的开源探索" /></a>
   <p><strong>You Speak, I Act</strong> — 开源的 Skydive 风格桌面 Agent</p>
   <p><strong>macOS · Windows · Linux · Android Phone · MCP/Skill</strong></p>
   <p>
@@ -20,12 +20,12 @@
 
 > **MiniSkydive Robotics Lab 修改说明：** 当前 `miniskydive/` 目录基于
 > [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5`
-> （[Apache-2.0](LICENSE)），包含本地改动及对上游 `dcd095a` 的选择性同步；具体范围见
+> （[Apache-2.0](LICENSE)），包含本地改动，选择性同步至上游 `3c226be`；具体范围见
 > [`UPSTREAMS.md`](../UPSTREAMS.md)。本仓库不发布已签名或预编译的桌面端/Android 安装包，
 > 上游二进制和演示素材也不包含这些改动。
 
 <p align="center">
-  [<a href="https://miniskydive.github.io">🌐 项目主页</a>] &nbsp;|&nbsp; [<a href="https://youtu.be/d3icdHYXgNI">📽️ 演示视频（中文）</a>] &nbsp;|&nbsp; [<a href="https://youtu.be/8TUHeB0NAtU">📽️ Demo Video (English)</a>]
+  <a href="https://github.com/xingkonglxl/miniskydive-robotics">当前仓库</a> &nbsp;|&nbsp; <a href="https://miniskydive.github.io">上游主页</a> &nbsp;|&nbsp; <a href="https://youtu.be/d3icdHYXgNI">上游演示视频（中文）</a> &nbsp;|&nbsp; <a href="https://youtu.be/8TUHeB0NAtU">上游演示视频（英文）</a>
 </p>
 <p align="center">
   
@@ -212,6 +212,9 @@ macOS 脚本会创建并使用当前目录自己的 `.venv`（仓库检出中即
 `$XDG_CONFIG_HOME/miniskydive/settings.json`（默认 `~/.config/miniskydive/settings.json`）。
 更换服务 URL 后需重新输入密钥；macOS 旧版未绑定服务地址的密钥也需重新输入一次。
 也可通过环境变量、`.env.local` 或仓库外的桥接令牌文件提供密钥。
+
+`[agent]` 下的 `allow_slow_bash` 默认关闭。显式设为 `true` 后，慢推理/反思阶段的模型可调用 Bash 工具，
+命令以本机当前用户权限执行，没有沙箱隔离。
 
 会话历史、屏幕帧与受控基准记录保存在本机配置的 `runs_dir` 或 `--out-dir` 中。macOS
 原生启动器还会把后端输出写入 `~/Library/Logs/Skydive-Agent/brain.log`（可用

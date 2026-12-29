@@ -1,6 +1,6 @@
 # MiniSkydive 手机端使用指南（Android 源码构建与 ADB 控屏）
 
-> 本指南由 MiniSkydive Robotics Lab 基于 [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5`（[Apache-2.0](../LICENSE)）修改；改动及选择性 `dcd095a` 同步范围见 [`UPSTREAMS.md`](../../UPSTREAMS.md)。本仓库不发布 APK，上游 APK 不包含这些改动。
+> 本指南由 MiniSkydive Robotics Lab 基于 [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5`（[Apache-2.0](../LICENSE)）修改；改动及选择性同步范围见 [`UPSTREAMS.md`](../../UPSTREAMS.md)。本仓库不发布 APK，上游 APK 不包含这些改动。
 
 ## 从源码构建独立 Android App
 

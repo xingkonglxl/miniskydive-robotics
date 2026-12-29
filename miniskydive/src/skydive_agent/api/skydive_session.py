@@ -19,6 +19,7 @@ import re
 import sys
 import time
 import uuid
+from dataclasses import replace
 from io import BytesIO
 from typing import Any, Callable
 
@@ -53,6 +54,11 @@ _INCOMPLETE_PARTIAL_PREFIXES = {
     "帮我", "帮我把", "帮我看", "帮我看看", "请帮我", "请帮我把", "请问", "我说的是", "我说", "我想", "那个", "就是",
 }
 _CJK_OR_LATIN_RE = re.compile(r"[A-Za-z0-9\u4e00-\u9fff]")
+_DISPLAY_INDEPENDENT_VERBS = frozenset(
+    {
+        "say", "done", "wait", "open_app", "open_url", "mouse_up", "clear", "caption",
+    }
+)
 
 
 def _is_voice_filler(text: str) -> bool:
@@ -96,6 +102,12 @@ def _frame_size(frame: ScreenFrame | None) -> tuple[int, int]:
 def _pixel(value: float, size: int, coord_space: str) -> int:
     px = value if coord_space == "pixel" else value / 1000.0 * (size - 1)
     return max(0, min(size - 1, round(px)))
+
+
+def _valid_display_id(value: Any) -> int | None:
+    if type(value) is int and 0 < value <= 0xFFFFFFFF:
+        return value
+    return None
 
 
 def _ink_payload(
@@ -333,10 +345,36 @@ class _SkydiveWireExecutor:
         if verb in ("noop", "escalate"):
             return ActionResult(command=cmd, ok=True, elapsed_ms=0.0, simulated=(self._session.mode == "dry-run"))
 
+        is_android = self._session._resolved_target() == "android"
+        app_frame = None if is_android else self._session.latest_app_frame
+        use_frame = app_frame or frame
+        target_display = self._session.display_id or (
+            app_frame.display_id if app_frame is not None else 0
+        )
+        display_bound = not is_android and verb not in _DISPLAY_INDEPENDENT_VERBS
+
+        def display_changed() -> bool:
+            latest = self._session.latest_app_frame
+            current = self._session.display_id or (
+                latest.display_id if latest is not None else 0
+            )
+            return (
+                bool(display_bound and target_display and current)
+                and target_display != current
+            )
+
+        if (
+            display_bound
+            and frame
+            and frame.display_id
+            and target_display
+            and frame.display_id != target_display
+        ):
+            return ActionResult(command=cmd, ok=False, error="stale_display_target")
+
         # Visual-only commands never wait for an OS command acknowledgement,
         # even in dry-run or before the first ScreenCaptureKit frame.
         if verb in _OVERLAY_VERBS:
-            use_frame = self._session.latest_app_frame or frame
             payload = _ink_payload(cmd, use_frame, self._session.runtime.cfg.agent.coord_space, model_frame=frame)
             await self._session.emit("ink.draw", **payload)
             if verb == "caption":
@@ -360,8 +398,6 @@ class _SkydiveWireExecutor:
             return await self._local_executor().execute(cmd, frame)
 
         if verb in ("stroke", "circle", "ellipse", "mouse_down", "mouse_up"):
-            is_android = self._session._resolved_target() == "android"
-            use_frame = frame if is_android else (self._session.latest_app_frame or frame)
             if verb in ("stroke", "circle", "ellipse") and not is_android:
                 pts, color, fw, fh = _build_ink_stroke(
                     cmd,
@@ -382,7 +418,7 @@ class _SkydiveWireExecutor:
                             nx=round(min(1.0, max(0.0, float(end_pt[0]) / max(1.0, float(fw)))), 4),
                             ny=round(min(1.0, max(0.0, float(end_pt[1]) / max(1.0, float(fh)))), 4),
                             verb=verb,
-                            display=self._session.display_id,
+                            display=target_display,
                         )
                     await self._session.emit(
                         "ink.draw",
@@ -393,12 +429,11 @@ class _SkydiveWireExecutor:
                     )
             if self._session.mode == "dry-run":
                 return ActionResult(command=cmd, ok=True, elapsed_ms=(time.perf_counter() - t0) * 1000.0, simulated=True)
-            return await self._local_executor().execute(cmd, use_frame)
+            return await self._local_executor().execute(cmd, frame or use_frame)
 
         # Android phone target (ADB) or headless/WebConsole session without an App ScreenCaptureKit stream:
         # execute touch/GUI/keyboard/wait actions directly via the resolved target executor.
-        target_kind = self._session._resolved_target()
-        if (target_kind == "android" or self._session.latest_app_frame is None) and (
+        if app_frame is None and (
             verb == "done"
             or (
                 self._session.mode != "dry-run"
@@ -423,11 +458,11 @@ class _SkydiveWireExecutor:
                     )
             return await self._local_executor().execute(cmd, frame)
 
-        use_frame = self._session.latest_app_frame or frame
+        frame_seq = self._session.latest_app_seq
         wire_line, target = translate_command_to_skydive(
             cmd,
             use_frame,
-            display_id=self._session.display_id,
+            display_id=target_display,
             coord_space=self._session.runtime.cfg.agent.coord_space,
             model_frame=frame,
         )
@@ -444,12 +479,14 @@ class _SkydiveWireExecutor:
             reason="skydive-agent fast action",
         )
         await self._session.set_label("Working", detail="Action")
+        if display_changed():
+            return ActionResult(command=cmd, ok=False, error="stale_display_target")
 
         item: dict[str, Any] = {
             "cmd_id": cmd_id,
             "line": wire_line,
-            "seq": self._session.latest_app_seq,
-            "frame_seq": self._session.latest_app_seq,
+            "seq": frame_seq,
+            "frame_seq": frame_seq,
             "mode": self._session.mode,
         }
         if target is not None:
@@ -457,7 +494,7 @@ class _SkydiveWireExecutor:
             if (
                 self._session.runtime.cfg.agent.virtual_cursor
                 and "virtual_cursor" in self._session.client_capabilities
-                and self._session._resolved_target() != "android"
+                and not is_android
             ):
                 fw, fh = _frame_size(use_frame)
                 tx = int(target.get("x", 0))
@@ -469,9 +506,12 @@ class _SkydiveWireExecutor:
                     nx=round(min(1.0, max(0.0, float(tx) / max(1.0, float(fw)))), 4),
                     ny=round(min(1.0, max(0.0, float(ty) / max(1.0, float(fh)))), 4),
                     verb=verb,
-                    display=self._session.display_id,
+                    display=target_display,
                 )
 
+        # Safety notifications and cursor previews yield to incoming frame metadata.
+        if display_changed():
+            return ActionResult(command=cmd, ok=False, error="stale_display_target")
         t_dispatch = time.perf_counter()
         reply = await self._session.request_cmd(cmd_id, item, timeout=30.0)
         ack_ms = round((time.perf_counter() - t_dispatch) * 1000.0, 1)
@@ -634,7 +674,9 @@ class SkydiveAppSession:
         self.runtime.set_mode(dry_run=not enabled)
         allow_bash = enabled and self.base_runtime.cfg.agent.allow_slow_bash
         self.runtime.cfg.agent.allow_slow_bash = allow_bash
-        self.runtime.memory.system_prompt = system_prompt(allow_bash)
+        self.runtime.memory.system_prompt = system_prompt(
+            allow_bash, coord_space=self.runtime.cfg.agent.coord_space
+        )
 
     def _now(self) -> float:
         return round(time.monotonic() - self._t0, 6)
@@ -705,16 +747,9 @@ class SkydiveAppSession:
         quality = getattr(self.runtime.cfg.agent, "jpeg_quality", 48)
         target = self._resolved_target()
         if target != "android" and self.latest_app_frame is not None:
-            f = self.latest_app_frame
-            f = SkyDiveRuntime._downscale_frame(f, max_edge)
-            return ScreenFrame(
-                jpeg_bytes=f.jpeg_bytes,
-                width=f.width,
-                height=f.height,
-                seq=seq,
-                ts=f.ts,
-                mime_type=f.mime_type,
-            )
+            frame = self.latest_app_frame
+            compact = SkyDiveRuntime._downscale_frame(frame, max_edge)
+            return replace(compact, seq=seq)
         can_local = (
             (target == "android")
             or (target == "macos" and sys.platform == "darwin")
@@ -1253,6 +1288,21 @@ class SkydiveAppSession:
                 if len(self._ptt_audio) + len(payload) <= 24000 * 2 * 120:
                     self._ptt_audio.extend(payload)
 
+    def _bind_frame_display(self, frame: ScreenFrame, display: Any) -> ScreenFrame:
+        # Ported from upstream MiG-NJU/MiniSkydive 9460d70: late metadata must not
+        # redirect commands; only the newest frame updates the session display.
+        display = _valid_display_id(display)
+        if display is None:
+            return frame
+        if frame.display_id != display:
+            frame = replace(frame, display_id=display)
+        if frame.seq in self._app_frames_by_seq:
+            self._app_frames_by_seq[frame.seq] = frame
+        if frame.seq == self.latest_app_seq:
+            self.display_id = display
+            self.latest_app_frame = frame
+        return frame
+
     async def handle_json(self, raw_text: str) -> None:
         try:
             event = json.loads(raw_text)
@@ -1284,8 +1334,10 @@ class SkydiveAppSession:
                     "but do not claim it happened. The pointer overlay does not change the desktop.\n"
                 )
             displays = d.get("displays") or []
-            if isinstance(displays, list) and displays and isinstance(displays[0], dict) and isinstance(displays[0].get("id"), int):
-                self.display_id = displays[0]["id"]
+            if isinstance(displays, list) and displays and isinstance(displays[0], dict):
+                display_id = _valid_display_id(displays[0].get("id"))
+                if display_id is not None:
+                    self.display_id = display_id
             target = d.get("target_app")
             self.target_app = target.strip() if isinstance(target, str) and target.strip() else None
             caps = d.get("capabilities")
@@ -1312,11 +1364,12 @@ class SkydiveAppSession:
             if self._resolved_target() == "android":
                 return
             seq = d.get("seq")
-            frame = self._app_frames_by_seq.get(seq) if type(seq) is int else self.latest_app_frame
+            if seq is not None and type(seq) is not int:
+                return
+            frame = self._app_frames_by_seq.get(seq) if seq is not None else self.latest_app_frame
             if frame is None:
                 return
-            if isinstance(d.get("display"), int):
-                self.display_id = d["display"]
+            frame = self._bind_frame_display(frame, d.get("display"))
             if self._realtime_active():
                 if self.live_on:
                     await self._ensure_realtime_bridge().push_frame(
@@ -1330,13 +1383,18 @@ class SkydiveAppSession:
         if etype == "media.frame.result":
             req_id = d.get("request_id")
             fut = self._fresh_frame_futures.get(req_id) if isinstance(req_id, str) else None
-            if fut is not None and not fut.done():
-                seq_num = d.get("seq")
-                frame: ScreenFrame | None = None
-                if d.get("ok") is True and isinstance(seq_num, int):
+            pending = fut is not None and not fut.done()
+            seq_num = d.get("seq")
+            frame: ScreenFrame | None = None
+            if d.get("ok") is True and type(seq_num) is int:
+                if pending:
                     frame = self._app_frames_by_seq.pop(seq_num, None)
-                    if frame is None and self.latest_app_seq == seq_num:
-                        frame = self.latest_app_frame
+                # Upstream 496abeb: even a timed-out request can identify the newest frame.
+                if frame is None and seq_num == self.latest_app_seq:
+                    frame = self.latest_app_frame
+                if frame is not None:
+                    frame = self._bind_frame_display(frame, d.get("display"))
+            if pending:
                 fut.set_result(frame)
             return
 
@@ -1499,14 +1557,7 @@ class SkydiveAppSession:
                 self._last_bg_archive_at = now
                 compact = SkyDiveRuntime._downscale_frame(watch_frame, ag.watch_max_edge)
                 self.runtime._frame_seq += 1
-                archived = ScreenFrame(
-                    jpeg_bytes=compact.jpeg_bytes,
-                    width=compact.width,
-                    height=compact.height,
-                    seq=self.runtime._frame_seq,
-                    ts=compact.ts,
-                    mime_type=compact.mime_type,
-                )
+                archived = replace(compact, seq=self.runtime._frame_seq)
                 try:
                     await asyncio.to_thread(self.runtime.history.save_frame, archived, label="background_observe")
                 except OSError as exc:

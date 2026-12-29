@@ -1,6 +1,6 @@
 # MiniSkydive Phone Control (Android Source Build & ADB)
 
-> Modified by MiniSkydive Robotics Lab from [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5` ([Apache-2.0](../LICENSE)); local changes and selective `dcd095a` syncs are listed in [`UPSTREAMS.md`](../../UPSTREAMS.md). This repository publishes no APK; upstream APKs do not contain these changes.
+> Modified by MiniSkydive Robotics Lab from [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5` ([Apache-2.0](../LICENSE)); local changes and selective syncs are listed in [`UPSTREAMS.md`](../../UPSTREAMS.md). This repository publishes no APK; upstream APKs do not contain these changes.
 
 ## Build the standalone Android app
 

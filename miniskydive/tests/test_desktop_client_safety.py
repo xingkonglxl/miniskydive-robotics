@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Safety regressions for native Linux and Windows companion clients."""
 
 from __future__ import annotations
@@ -23,6 +24,47 @@ CLIENT_CASES = (
     (miniskydive_win, miniskydive_win.MiniSkydiveWindowsClient, "win"),
 )
 CLIENTS = tuple(client_cls for _, client_cls, _ in CLIENT_CASES)
+
+
+@pytest.mark.parametrize("client_cls", CLIENTS)
+def test_invalid_wire_commands_do_not_interrupt_the_batch(client_cls):
+    client = client_cls.__new__(client_cls)
+    client.drive_consent = True
+    client.ui_queue = queue.Queue()
+    client._set_session({"session": "active", "mode": "drive", "drive_locked": False})
+    calls = []
+
+    class Executor:
+        async def execute(self, command, frame):
+            calls.append(command.raw)
+            return SimpleNamespace(ok=True, error=None)
+
+    client.executor = Executor()
+    batch = [
+        None,
+        {"line": "click bad 360"},
+        {"line": "click 1e999 2"},
+        {"line": "press +"},
+        {"line": '{"verb":"click","x":1,"y":2}'},
+        {"line": "click 1 2", "target": "malformed"},
+        {"line": 'open_app "Terminal"'},
+        {"line": 'done ""'},
+        {"line": 'type "double check"'},
+    ]
+
+    async def run():
+        return [
+            await client._handle_computer_command(
+                {"mode": "drive", "cmd_id": str(index), **item} if item is not None else None, None
+            )
+            for index, item in enumerate(batch)
+        ]
+
+    results = asyncio.run(run())
+    assert all(not r["ok"] and r["error"] == "invalid_computer_command" for r in results[:-2])
+    assert all(r["ok"] for r in results[-2:])
+    assert results[-1]["cmd_id"] == str(len(batch) - 1)
+    assert calls == ['type "double check"']
 
 
 @pytest.mark.parametrize("client_cls", CLIENTS)

@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Safety and transport helpers shared by the native desktop clients."""
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from typing import Any
 
 from ..config import LLMConfig, sanitize_ascii_field
 from ..llm.realtime_bridge import is_loopback_url, llm_auth_scope, validate_llm_base_url
+from ..types import ActionCommand
 from .parser import parse_action_line
 
 NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -35,6 +37,26 @@ LLM_PROTOCOL_CHOICES = (
     ("Gemini Live", "gemini_live"),
 )
 DEVICE_TARGET_CHOICES = ("auto", "macos", "windows", "linux", "android")
+
+_WIRE_ACTIONS = {
+    "move", "click", "double_click", "right_click", "drag", "scroll", "mouse_down", "mouse_up",
+    "type", "press", "hotkey", "wait", "done", "noop",
+}
+
+
+def _parse_wire_action(line: str, target: Any) -> ActionCommand | None:
+    # The native protocol accepts plain commands, not model-only JSON or tool calls.
+    if not line or line.split(maxsplit=1)[0] not in _WIRE_ACTIONS:
+        return None
+    if target is not None and not isinstance(target, dict):
+        return None
+    try:
+        parsed = parse_action_line(line)
+    except (ValueError, OverflowError):
+        return None
+    if parsed is not None and parsed.verb in ("press", "hotkey") and not parsed.args.get("keys"):
+        return None
+    return parsed
 
 
 def desktop_argument_parser(platform: str) -> argparse.ArgumentParser:
@@ -430,7 +452,7 @@ class ClientTransportMixin:
 
     async def _handle_computer_command(self, item: dict[str, Any], frame: Any) -> dict[str, Any]:
         """Parse and run one native command, acknowledging rehearsal commands without side effects."""
-        cmd_id = str(item.get("cmd_id") or "")
+        cmd_id = str(item.get("cmd_id") or "") if isinstance(item, dict) else ""
         started = time.perf_counter()
 
         def finish(ok: bool, error: str | None) -> dict[str, Any]:
@@ -442,18 +464,22 @@ class ClientTransportMixin:
                 "at": time.time(),
             }
 
+        if not isinstance(item, dict):
+            return finish(False, "invalid_computer_command")
         wire_norm = str(item.get("line") or "").strip()
+        if wire_norm == 'done ""':
+            return finish(True, None)
         if wire_norm.startswith("double "):
             wire_norm = "double_click " + wire_norm[7:]
         elif wire_norm.startswith("click ") and wire_norm.endswith(" right"):
             wire_norm = "right_click " + wire_norm[6:-6].strip()
-        parsed = parse_action_line(wire_norm)
+        target = item.get("target")
+        parsed = _parse_wire_action(wire_norm, target)
         if parsed is None:
             if item.get("mode") == "drive":
                 return finish(False, "invalid_computer_command")
             return finish(True, None)
 
-        target = item.get("target")
         if (
             isinstance(target, dict)
             and frame

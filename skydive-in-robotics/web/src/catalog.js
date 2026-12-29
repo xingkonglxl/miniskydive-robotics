@@ -1,7 +1,7 @@
 window.RobotScenes = {
   "single": [
     {"id":"spatial03","title":"桌面取碗","ref":"LIBERO-Spatial 03","instruction":"将桌面中央的黑碗放到白盘上","start":[0.448,0,0],"goal":[0.526,0.205,0.006]},
-    {"id":"spatial06","title":"叠碗分离","ref":"LIBERO-Spatial 06","instruction":"将白色烤盅上的黑碗放到白盘上","start":[0.398,-0.095,0.041],"goal":[0.55,0.16,0.006]},
+    {"id":"spatial06","title":"黑碗放上白盘","ref":"LIBERO-Spatial 06","instruction":"将白色烤盅上的黑碗放到白盘上","start":[0.398,-0.095,0.041],"goal":[0.55,0.16,0.006]},
     {"id":"block","title":"积木归位","ref":"桌面训练 01","instruction":"把红色积木放进红色方框内","start":[0.42,-0.085,0],"goal":[0.55,0.15,0.004]},
     {"id":"can","title":"饮料收纳","ref":"桌面训练 02","instruction":"将黄色饮料罐放入蓝绿色收纳篮","start":[0.46,0.055,0],"goal":[0.395,-0.205,0.009]},
     {"id":"ring","title":"圆环套柱","ref":"桌面训练 03","instruction":"将蓝色圆环套到橙色立柱上","start":[0.405,0.09,0],"goal":[0.56,-0.115,0.012]},
@@ -101,6 +101,16 @@ window.RobotScenes = {
     {"id":"pallet","title":"上层码盘","ref":"协同搬运","instruction":"双爪各夹长板一端，将长板水平架到木托盘两侧边框上，下层托盘不得移动。","items":[["tray",0,-100],["plank",0,145],["cone",-311,-43],["cone",317,-59]]},
     {"id":"bookends","title":"书挡夹列","ref":"桌面布置","instruction":"左右臂各取一块方挡，分别放到两本书左右两端，书本保持原位。","items":[["book",-68,-80],["book",68,-80],["block",-220,120],["block",220,120]]},
     {"id":"double_load","title":"双端装货","ref":"协同搬运","instruction":"左右臂先把饮料罐与黄块放到长托两端，再同步夹住两侧手柄将长托水平抬起并保持四秒。","items":[["longTray",0,25],["soda-can",-220,135],["yellow",220,135],["pineapple",-318,-125],["apple",322,-112]],"hold":true},
-    {"id":"service","title":"双人送餐","ref":"协同搬运","instruction":"左臂把杯放到长托左端，右臂把三明治放到右端，随后双爪同步夹住两侧手柄，将长托送入目标框并放下。","items":[["longTray",0,62],["cup",-225,177,0,180],["sandwich",220,175],["landing",0,-121]]}
+    {"id":"service","title":"双人送餐","ref":"协同搬运","instruction":"左臂把杯放到长托左端，右臂把三明治放到右端，随后双爪同步夹住两侧手柄，将长托送入目标框并放下。","items":[["longTray",0,62],["cup",-225,177,0,180],["sandwich",220,175],["landing",0,-121]]},
+    {"id":"stage_clear","title":"腾台换展","ref":"非对称协作","instruction":"左臂把中央高台上的蓝块移进左侧木托盘并退开，右臂再把红块放上腾空的高台，松开双爪。","items":[["podium",0,25],["blue",0,25,62],["tray",-220,-95],["red",200,105],["cone",270,-117]]},
+    {"id":"dock_shift","title":"卸货装台","ref":"非对称协作","instruction":"左臂把矮台上的黄块放进左前绿框，右臂把右前红块搬到右后高台，松开双爪。","items":[["step",-200,75],["yellow",-200,75,30],["greenMark",-155,-120],["red",240,-85],["podium",145,105],["cone",0,0]]},
+    {"id":"fruit_dispatch","title":"果盘接力","ref":"非对称协作","instruction":"右臂从木板上取下红苹果，放到中央矮台后退开。左臂再把苹果从矮台放到左侧白盘中央。","items":[["board",208,-92],["apple",208,-92,12],["step",0,50],["dish",-202,-45],["pear",-235,109]]},
+    {"id":"book_return","title":"书台归车","ref":"非对称协作","instruction":"左臂先把中央蓝书上的黄块放进左侧蓝筐并退开，右臂把玩具车放到腾空的蓝书上。","items":[["book",0,-68],["yellow",0,-68,27],["basket",-188,93],["toy",221,-24],["red",270,132]]},
+    {"id":"sample_swap","title":"工件换座","ref":"非对称协作","instruction":"右臂把高台上的金色电芯直立放入右侧木托盘，左臂把蓝块从左侧白盘移上空高台。","items":[["podium",0,-50],["battery",0,-50,62],["tray",201,100],["dish",-233,48],["blue",-233,48,6],["cone",-157,-136]]},
+    {"id":"lid_assist","title":"悬盖装箱","ref":"非对称协作","instruction":"左臂夹住黄盖的圆钮，揭盖并移到左侧琥珀框上方悬停。右臂将红块放入绿箱并退开，左臂再盖好箱盖。","items":[["bin",0,45],["lid",0,45,75],["amberMark",-218,-91],["red",208,-72],["blue",265,105]]},
+    {"id":"snack_relay","title":"分层配餐","ref":"非对称协作","instruction":"左臂将木板上的麦芬放入中央白盘后退开，右臂再把奶盒直立放到白盘右侧的蓝垫上。","items":[["board",-211,40],["muffin",-211,40,12],["dish",0,-95],["carton",248,-71],["bluePad",152,106],["lemon",-245,-133]]},
+    {"id":"rack_rebuild","title":"拆塔补位","ref":"非对称协作","instruction":"右臂把中央积木垛顶端的黄块移上右侧矮台并退开，左臂取下层蓝块，叠在左前红块上。","items":[["blue",0,61],["yellow",0,61,50],["step",183,-100],["red",-214,-18],["pillar",-247,139]]},
+    {"id":"spool_gauge","title":"取轴验件","ref":"非对称协作","instruction":"左臂从左侧木柱取下红线轴，放到中央蓝框并退开。右臂将线轴套到右侧蓝柱底座。","items":[["pin",-217,-39],["spoolR",-217,-39,10],["blueMark",0,76],["bluePin",173,-99],["bolt",278,106]]},
+    {"id":"crate_reload","title":"换筐补货","ref":"非对称协作","instruction":"右臂从中央蓝筐取出奶盒，立到右侧木板上并退开；左臂再把左侧矮台上的红苹果放入空筐。","items":[["basket",0,35],["carton",0,35,8],["board",178,-118],["step",-209,-56],["apple",-209,-56,30],["pear",-274,120]]}
   ]
 };

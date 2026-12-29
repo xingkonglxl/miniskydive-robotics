@@ -293,10 +293,10 @@ function connectWS(allowed = false) {
       driveConsent.checked = d.mode === "drive";
       driveConsent.disabled = d.drive_locked === true;
     } else if (t === "computer.label.updated") {
-      const lbl = d.detail || d.label || "Listening";
-      statusText.textContent = lbl.toUpperCase();
-      const working = ["working", "action", "thinking"].includes(lbl.toLowerCase());
-      statusDot.className = "dot" + (working ? " working" : (lbl.toLowerCase() === "paused" ? " paused" : ""));
+      const label = d.label || d.detail || "Listening";
+      statusText.textContent = (d.detail || label).toUpperCase();
+      const working = ["working", "action", "thinking"].includes(label.toLowerCase());
+      statusDot.className = "dot" + (working ? " working" : (label.toLowerCase() === "paused" ? " paused" : ""));
       stopBtn.style.display = working ? "" : "none";
     } else if (t === "ink.draw") {
       drawInk(d);
@@ -306,8 +306,8 @@ function connectWS(allowed = false) {
     } else if (t === "say") {
       showCaption(d.text, 7000);
       addLog("say", d.text);
-    } else if (t === "input.speech.final" || t === "asr.final") {
-      addLog("user", d.text);
+    } else if (t === "live.transcript") {
+      if (d.role === "user" && d.final) addLog("user", d.text);
     } else if (t === "task.updated" && d.summary) {
       refreshScreen();
     } else if (t === "error") {

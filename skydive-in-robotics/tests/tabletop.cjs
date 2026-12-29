@@ -291,17 +291,20 @@ function checkDisposed(loaded, where) {
 async function main() {
   assert.deepEqual(Object.keys(RobotScenes).sort(), ['dual', 'single']);
   assert.equal(RobotScenes.single.length, 50, 'single catalog must contain 50 tasks');
-  assert.equal(RobotScenes.dual.length, 50, 'dual catalog must contain 50 tasks');
+  assert.equal(RobotScenes.dual.length, 60, 'dual catalog must contain 60 tasks');
   for (const [mode, tasks] of Object.entries(RobotScenes)) {
     assert(Array.isArray(tasks), `${mode} catalog must be an array`);
-    const ids = tasks.map(({ id }) => id);
-    assert.equal(new Set(ids).size, 50, `${mode} catalog ids must be unique`);
     for (const task of tasks) validateTask(mode, task);
   }
   const allIds = Object.values(RobotScenes)
     .flat()
     .map(({ id }) => id);
-  assert.equal(new Set(allIds).size, 100, 'catalog ids must be unique across both modes');
+  assert.equal(new Set(allIds).size, allIds.length, 'catalog ids must be unique');
+  assert.equal(
+    RobotScenes.dual.filter(task => task.ref === '非对称协作').length,
+    10,
+    'dual catalog must contain 10 asymmetric collaboration tasks',
+  );
 
   const mj = await loadPhysicsEngine();
   const stats = { layouts: 0, bodies: 0, maxDrift: 0, marks: 0, landings: 0 };
@@ -322,7 +325,7 @@ async function main() {
   assert(stats.marks > 0, 'catalog must exercise colored mark targets');
   assert(stats.landings > 0, 'catalog must exercise landing targets');
   console.log(
-    `PASS 50+50 catalog, ${stats.layouts} layouts / ${stats.bodies} rigid bodies, ` +
+    `PASS 50+60 catalog, ${stats.layouts} layouts / ${stats.bodies} rigid bodies, ` +
       `${stats.marks} marks + ${stats.landings} landings, max drift ` +
       `${(stats.maxDrift * 1000).toFixed(3)} mm`,
   );

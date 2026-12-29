@@ -1,16 +1,16 @@
 # MiniSkydive Linux (x86_64) 使用指南
 
-> 本指南由 MiniSkydive Robotics Lab 基于 [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5`（[Apache-2.0](../LICENSE)）修改；改动及选择性 `dcd095a` 同步范围见 [`UPSTREAMS.md`](../../UPSTREAMS.md)。本仓库不发布预编译 Linux 安装包，上游 `.run`/`.tar.gz` 不包含这些改动。
+> 本指南由 MiniSkydive Robotics Lab 基于 [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5`（[Apache-2.0](../LICENSE)）修改；改动及选择性同步范围见 [`UPSTREAMS.md`](../../UPSTREAMS.md)。本仓库不发布预编译 Linux 安装包，上游 `.run`/`.tar.gz` 不包含这些改动。
 
 ## 从源码运行
 
-需要 Linux `x86_64`（X11、Wayland 或 Xvfb）、`curl`，依赖或模型无缓存时还需联网。安装脚本优先使用 Python 3.11+ 与 `venv`，否则自动引导 `uv`。Ubuntu/Debian 依赖：
+需要 Linux `x86_64`（X11、Wayland 或 Xvfb），依赖或模型无缓存时还需联网。请先安装 Python 3.11+ 和 `venv`，或自行安装 `uv`。安装脚本优先使用系统 Python。Ubuntu/Debian 依赖：
 
 ```bash
 # X11
-sudo apt install -y python3 python3-venv python3-tk xdotool xclip libportaudio2 curl
+sudo apt install -y python3 python3-venv python3-tk xdotool xclip libportaudio2
 # Wayland
-sudo apt install -y python3 python3-venv python3-tk ydotool wtype wl-clipboard grim libportaudio2 curl
+sudo apt install -y python3 python3-venv python3-tk ydotool wtype wl-clipboard grim libportaudio2
 ```
 
 Wayland 还需授予桌面截屏权限并配置 `ydotool`/uinput；XWayland 混合窗口的输入与截图能力可能受限。

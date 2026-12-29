@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import io
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -44,7 +45,7 @@ def test_dynamic_asr_hot_switches_between_local_and_remote_http() -> None:
 
     def handler(req: httpx.Request) -> httpx.Response:
         seen_auth.append(req.headers.get("authorization"))
-        return httpx.Response(200, json={"text": "remote api ok"})
+        return httpx.Response(200, json={"text": "language Chinese<asr_text>remote api ok</asr_text>"})
 
     async def _run() -> None:
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
@@ -119,6 +120,19 @@ def test_real_local_sensevoice_if_model_cached() -> None:
     # 0.5s silence returns empty string without error and verifies ONNX session loads cleanly
     ev = asyncio.run(asr.transcribe(b"\x00\x00" * 8000, 16000))
     assert isinstance(ev.text, str) and ev.elapsed_ms < 5000.0
+
+
+def test_local_asr_cleans_recognizer_metadata(monkeypatch) -> None:
+    class Stream:
+        result = SimpleNamespace(text="<|zh|><|NEUTRAL|><|Speech|>打开设置")
+
+        def accept_waveform(self, *_args):
+            pass
+
+    recognizer = SimpleNamespace(create_stream=Stream, decode_stream=lambda _stream: None)
+    asr = LocalSenseVoiceASR(ASRConfig(mode="local"), auto_download=False)
+    monkeypatch.setattr(asr, "_ensure_loaded_sync", lambda: recognizer)
+    assert asr._transcribe_sync(b"\x00\x01" * 160, 16000) == "打开设置"
 
 
 def test_app_bundle_config_redirects_runs_dir_outside_readonly_bundle(tmp_path: Path) -> None:

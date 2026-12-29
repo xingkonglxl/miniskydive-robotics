@@ -2,7 +2,7 @@
 
 `sim_bench.py`、`loop_bench.py` 和 `numeric_bench.py` 复用 MiniSkydive 的
 `SkyDiveRuntime`，在独立无头 Chrome 中操作 `skydive-in-robotics/web` 的机器人
-仿真页面。当前场景目录包含 50 个单臂场景和 50 个双臂场景，任务 ID、标题、
+仿真页面。当前场景目录包含 50 个单臂场景和 60 个双臂场景，任务 ID、标题、
 分类和指令统一来自 `skydive-in-robotics/web/src/catalog.js`。模型依据页面截图选择坐标，
 执行器只接受当前模式允许的网页控件；不调用系统鼠标、剪贴板、终端或应用。
 
@@ -68,8 +68,8 @@ Playwright 路由：`https://simulator.invalid/miniskydive-robotics/web/#sim` �
 
 ### 场景与选项
 
-`--scene` 接受场景目录 `single` 或 `dual` 数组中的任一 `id`，原有十个
-场景 ID 继续保留。运行 `.venv/bin/python performance/launch_claude_sim.py --list-scenes`
+`--scene` 接受场景目录 `single` 或 `dual` 数组中的任一 `id`，已有场景的 ID 保持不变。
+运行 `.venv/bin/python performance/launch_claude_sim.py --list-scenes`
 可查看每个 ID 对应的任务，无需安装 Claude。双臂示例：
 
 ```bash
@@ -102,7 +102,7 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 本机 `user` 设置；只有网关放行非交互带图请求时才会产生有效结果。结果同时记录
 `fast_requested` 与网关实际返回的 `fast_mode_state`、`speed`，避免把标准模式
 误报成 Fast。需要由原生 Claude Code 自主看图调度工具时，使用
-[Claude Code MCP](claude_sim_mcp.md)，它读取同一份 50＋50 场景目录。
+[Claude Code MCP](claude_sim_mcp.md)，它读取同一份 50＋60 场景目录。
 
 ## 受控 Responses 闭环
 

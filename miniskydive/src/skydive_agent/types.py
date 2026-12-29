@@ -27,10 +27,14 @@ class ScreenFrame:
     ts: float = field(default_factory=time.time)
     mime_type: str = "image/jpeg"
     saved_path: str | None = None
+    display_id: int | None = None
 
     @property
     def ts_str(self) -> str:
         return format_ts(self.ts)
+
+    def same_image(self, other: ScreenFrame) -> bool:
+        return self.display_id == other.display_id and self.jpeg_bytes == other.jpeg_bytes
 
     def data_url(self) -> str:
         b64 = base64.b64encode(self.jpeg_bytes).decode("ascii")

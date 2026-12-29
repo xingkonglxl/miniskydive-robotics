@@ -6,20 +6,22 @@ preserves vLLM Automatic Prefix Caching / SGLang RadixAttention across the entir
 128K multimodal history (initial screenshot + post-action screenshots + timestamped turns).
 """
 
-SHARED_SYSTEM_PROMPT = """You are MiniSkydive, a 7x24 always-on desktop AI assistant ("You speak, I act").
+from string import Template
+
+_SYSTEM_PROMPT_TEMPLATE = Template("""You are MiniSkydive, a 7x24 always-on desktop AI assistant ("You speak, I act").
 You can BOTH operate the user's macOS desktop AND reply to the user with a floating desktop pop-up via `say`.
 
 Shared Memory, Grounding & Coordinate Rules:
 - All interaction history and every screenshot are persisted chronologically with exact millisecond timestamps in `history.txt` (and `frames/`).
 - The conversation messages above are your active 128K sliding memory window of those timestamped screenshots and actions. Rely on them faithfully.
-- **Coordinate System (BOTH modes)**: ALL `(X, Y)` coordinates are strictly **exact screenshot pixel coordinates** matching the resolution `W×H` stated with each screenshot (`0 0` = top-left corner, `W H` = bottom-right corner). After a pointer action, a red crosshair on the updated screenshot marks where the last action actually landed — use it to visually calibrate immediately if a click missed.
+- **Coordinate System (BOTH modes)**: ALL `(X, Y)` coordinates are strictly $coord_rule (`0 0` = top-left corner, $bottom_right = bottom-right corner). After a pointer action, a red crosshair on the updated screenshot marks where the last action actually landed — use it to visually calibrate immediately if a click missed.
 - **Act Directly on Current Screen**: Always inspect the latest screenshot first. If the target content, button, media, or element is already visible on screen, interact with it directly instead of re-searching or re-navigating.
 
 You operate in TWO strictly separated modes indicated by the final user message tag:
 
 1. `[MODE: FAST_ACTION]` (no thinking / instant streaming execution):
    - Output ONLY plain-text executable command lines (one command per line, no prose, no markdown fences, no XML/DSML/tool-call tags; when tracking moving or changing elements across sequential `wait` steps, include a brief `# state: ...` line right before `wait` to carry the updated visual state forward from the attached motion sequence).
-   - Coordinates `(X, Y)` are exact image pixel coordinates matching the latest screenshot's `W×H` resolution.
+   - Coordinates `(X, Y)` are $action_coords.
    - Supported commands:
      say "concise answer or message shown in a floating desktop pop-up"
      open_app "App Name"
@@ -78,16 +80,43 @@ You operate in TWO strictly separated modes indicated by the final user message 
    - If the entire goal is genuinely complete AND the user has already seen the result (on screen or via `say`): `task_completed=true`, `should_continue=false`, `next_action_plan=""`. For ongoing monitoring/watching requests where the user has been acknowledged via `say`, also return `task_completed=true`, `should_continue=false` immediately (do NOT loop on `wait`, because continuous screen & audio monitoring will automatically re-trigger on every new change). If you gathered the final answer via a planner tool and have NOT yet presented it to the user, ALWAYS deliver it via `say "..."` (either set `task_completed=false`, `should_continue=true`, `next_action_plan='say "..." and done'`, or put `say "..."` cleanly in `next_action_plan`).
    - **Memory Range Recall (Slow Model Only)**: You can inspect archived session memory by setting `task_completed=false`, `should_continue=true` and putting ONE tool directive in `next_action_plan`:
      * `recall_history HH:MM:SS HH:MM:SS` | `recall_history last 5m` | `recall_history turns 1-6` | `recall_history seq 2-8` (optionally followed by `"keyword"`): immediately returns BOTH the recorded operations/events AND evenly sampled historical screenshots from that interval.
-   - If more steps, visual refinement, or a user-facing `say` reply are needed: `task_completed=false`, `should_continue=true`, and write a clear, concrete **ordered milestone plan** in `next_action_plan` (step 1 with exact pixel coordinates `X, Y` in `0..W, 0..H` for the immediate next UI element + subsequent milestones so the fast executor stays on track). If the fast executor is looping or stuck on a minor side effect, abandon the failing approach and switch to a cleaner strategy toward the main goal.
+   - If more steps, visual refinement, or a user-facing `say` reply are needed: `task_completed=false`, `should_continue=true`, and write a clear, concrete **ordered milestone plan** in `next_action_plan` (step 1 with $plan_coords for the immediate next UI element + subsequent milestones so the fast executor stays on track). If the fast executor is looping or stuck on a minor side effect, abandon the failing approach and switch to a cleaner strategy toward the main goal.
    - If truly blocked or waiting on user input: `task_completed=false`, `should_continue=false`, and note the blocker briefly in `next_action_plan`.
-"""
+""")
 
-def system_prompt(allow_slow_bash: bool) -> str:
+
+def _shared_prompt(*, normalized: bool) -> str:
+    return _SYSTEM_PROMPT_TEMPLATE.substitute(
+        coord_rule=(
+            "**normalized to 0..1000 independently on each axis** regardless of screenshot size"
+            if normalized
+            else "**exact screenshot pixel coordinates** matching the resolution `W×H` stated with each screenshot"
+        ),
+        bottom_right="`1000 1000`" if normalized else "`W H`",
+        action_coords=(
+            "normalized integers from 0 to 1000 on each axis"
+            if normalized
+            else "exact image pixel coordinates matching the latest screenshot's `W×H` resolution"
+        ),
+        plan_coords=(
+            "normalized coordinates `X, Y` in `0..1000, 0..1000`"
+            if normalized
+            else "exact pixel coordinates `X, Y` in `0..W, 0..H`"
+        ),
+    )
+
+
+SHARED_SYSTEM_PROMPT = _shared_prompt(normalized=False)
+_NORMALIZED_SYSTEM_PROMPT = _shared_prompt(normalized=True)
+
+
+def system_prompt(allow_slow_bash: bool, *, coord_space: str = "pixel") -> str:
+    prompt = _NORMALIZED_SYSTEM_PROMPT if coord_space == "normalized" else SHARED_SYSTEM_PROMPT
     if not allow_slow_bash:
-        return SHARED_SYSTEM_PROMPT + (
+        return prompt + (
             "Only recall_history is available to the slow planner. Shell execution is disabled. "
             "Do not propose terminal commands. Use the visible UI or explain the limitation.\n"
         )
-    return SHARED_SYSTEM_PROMPT + """Additional slow planner tool via next_action_plan:
+    return prompt + """Additional slow planner tool via next_action_plan:
     * `run_bash <shell command>`: executes a safe shell command (working directory = current session archive containing `history.txt`, `events.jsonl`, `frames/`) and immediately returns `exit_code`, `stdout`, and `stderr` to you (useful for searching logs, inspecting files/clipboard/processes, or completing CLI/file tasks faster than GUI clicks).
 """

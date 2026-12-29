@@ -587,8 +587,11 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
         case "cursor.move":
             if let nx = (d["nx"] as? NSNumber)?.doubleValue,
                let ny = (d["ny"] as? NSNumber)?.doubleValue {
-                let dispId = (d["display"] as? NSNumber).map { CGDirectDisplayID($0.intValue) } ?? screenCapture.activeDisplayId
-                let bounds = CGDisplayBounds(dispId)
+                if QuartzActionExecutor.targetDisplayError(
+                    commandDisplayId: (d["display"] as? NSNumber)?.intValue,
+                    activeDisplayId: screenCapture.activeDisplayId
+                ) != nil { return }
+                let bounds = CGDisplayBounds(screenCapture.activeDisplayId)
                 let pt = CGPoint(
                     x: bounds.origin.x + CGFloat(min(max(0.0, nx), 1.0)) * bounds.width,
                     y: bounds.origin.y + CGFloat(min(max(0.0, ny), 1.0)) * bounds.height
@@ -627,6 +630,7 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
                         "request_id": requestId,
                         "ok": true,
                         "seq": Int(meta.sequence),
+                        "display": meta.displayId,
                     ])
                 }
             }
@@ -636,7 +640,7 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
             let cmds: [IncomingCommand] = cmdsRaw.compactMap { item in
                 guard let cmdId = item["cmd_id"] as? String,
                       let line = item["line"] as? String else { return nil }
-                let seq = UInt32((item["frame_seq"] as? NSNumber)?.intValue ?? 0)
+                let seq = UInt32(exactly: (item["frame_seq"] as? NSNumber)?.intValue ?? 0) ?? 0
                 let mode = (item["mode"] as? String) ?? "dry-run"
                 let target = item["target"] as? [String: Any]
                 let disp = (target?["display"] as? NSNumber)?.intValue
@@ -658,8 +662,19 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
                     }
                     let frameSz = self.screenCapture.latestFrameSize
                     let dispId = self.screenCapture.activeDisplayId
+                    if let error = QuartzActionExecutor.targetDisplayError(
+                        commandDisplayId: cmd.displayId,
+                        activeDisplayId: dispId
+                    ) {
+                        results.append([
+                            "cmd_id": cmd.cmdId,
+                            "ok": false,
+                            "error": error,
+                        ])
+                        continue
+                    }
                     if let parsed = QuartzActionExecutor.parse(line: cmd.line) {
-                        let bounds = CGDisplayBounds(cmd.displayId.map { CGDirectDisplayID($0) } ?? dispId)
+                        let bounds = CGDisplayBounds(dispId)
                         let pointerInfo: (pt: CGPoint, isClick: Bool, verb: String)? = {
                             switch parsed {
                             case .move(let x, let y):

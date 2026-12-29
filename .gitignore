@@ -10,6 +10,12 @@ venv/
 .env.local
 .env.*
 !**/.env.example
+credentials.json
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
 
 # Local model weights, build products and packaging artifacts
 miniskydive/models

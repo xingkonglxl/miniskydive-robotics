@@ -184,7 +184,7 @@ class AgentConfig:
     early_action_min_chars: int = 3
     early_action_max_per_utterance: int = 5
     # Slow-model memory recall & controlled bash tool loop
-    allow_slow_bash: bool = True
+    allow_slow_bash: bool = False
     slow_bash_timeout_s: float = 30.0
     slow_max_tool_rounds: int = 12
 

@@ -4,6 +4,10 @@
 
 ## 2026-12-29 · MiniSkydive Robotics Lab
 
+This repository adds 10 [asymmetric cooperation tasks](docs/dual.md#非对称协作), bringing the catalog to 50 single-arm and 60 dual-arm tasks. The title of `spatial06` is now **黑碗放上白盘**. Its goal is unchanged: move the black bowl from the white ramekin to the white plate.
+
+本仓库新增 10 项[非对称协作](docs/dual.md#非对称协作)任务，目录现有 50 项单臂和 60 项双臂任务，共 110 项。`spatial06` 的展示标题改为「黑碗放上白盘」，目标仍是从白色烤盅上取下黑碗，放到白盘上。
+
 The simulator welcome page now offers a guide, feedback and replays. The [offline package](../README.md#立即体验) includes real-time recordings, filterable by model and arm type. The replay opens on complex multi-stage tasks and plays muted automatically; simpler historical samples remain behind direct links.
 
 仿真器欢迎页顶部提供「操作指南」「问题反馈」「实时回放」。[离线包](../README.md#立即体验)收录原速录像，可按模型和臂型筛选。回放页优先展示复杂多阶段任务并自动静音播放；历史简版样本保留报告直达入口。

@@ -11,7 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 from skydive_agent.agent.runtime import SkyDiveRuntime
 from skydive_agent.api.server import create_app
 from skydive_agent.audio.asr import MockASR
-from skydive_agent.config import AgentConfig, AppConfig, ServerConfig, VADConfig
+from skydive_agent.config import AgentConfig, AppConfig, ServerConfig, VADConfig, load_config
 from skydive_agent.context.history_store import HistoryStore
 
 BRAIN = "http://127.0.0.1:8790"
@@ -69,7 +69,7 @@ def test_session_mode_requires_explicit_negotiation_and_revocation_is_one_way(
 ):
     cfg = AppConfig(
         vad=VADConfig(backend="energy"),
-        agent=AgentConfig(dry_run=False),
+        agent=AgentConfig(dry_run=False, allow_slow_bash=True),
     )
     app, _ = _app(tmp_path, cfg, force_dry_run=force_dry_run)
     with TestClient(app, base_url=BRAIN) as client:
@@ -94,6 +94,20 @@ def test_session_mode_requires_explicit_negotiation_and_revocation_is_one_way(
                 pass
             assert session.mode == "dry-run"
             assert session.runtime.cfg.agent.dry_run is True
+            assert session.runtime.cfg.agent.allow_slow_bash is False
+
+
+def test_drive_does_not_enable_shell_by_default(tmp_path):
+    cfg = load_config(None)
+    cfg.vad.backend = "energy"
+    cfg.agent.dry_run = False
+    assert cfg.agent.allow_slow_bash is False
+    app, _ = _app(tmp_path, cfg)
+    with TestClient(app, base_url=BRAIN) as client:
+        with client.websocket_connect(WS_SESSION) as ws:
+            ws.send_json({"type": "session.create", "data": {"mode": "drive", "drive_consent": True}})
+            assert ws.receive_json()["data"]["mode"] == "drive"
+            session, = app.state.sessions._app_sessions.values()
             assert session.runtime.cfg.agent.allow_slow_bash is False
 
 

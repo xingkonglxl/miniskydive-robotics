@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 from ..actions.bash_tool import parse_bash_directive, run_safe_bash
@@ -76,6 +76,10 @@ class _FastPrompt:
     attach_extra_frames: list[ScreenFrame]
     pin_turn: bool
     ephemeral_probe: bool
+
+    @property
+    def latest_frame(self) -> ScreenFrame | None:
+        return self.attach_extra_frames[-1] if self.attach_extra_frames else self.attach_frame
 
 
 @dataclass
@@ -184,6 +188,7 @@ class GoalRunner:
                     prior_open=self.prior_open
                     if self.instant_shortcut and self.state.step == 1
                     else None,
+                    model_frame=prompt.latest_frame or before_action,
                 )
                 try:
                     outcome = await self._run_fast_step(
@@ -260,14 +265,7 @@ class GoalRunner:
         if self.proactive_watch and self.watch_frame is not None:
             compact = rt._downscale_frame(self.watch_frame, rt.cfg.agent.watch_max_edge)
             rt._frame_seq += 1
-            compact = ScreenFrame(
-                jpeg_bytes=compact.jpeg_bytes,
-                width=compact.width,
-                height=compact.height,
-                seq=rt._frame_seq,
-                ts=compact.ts,
-                mime_type=compact.mime_type,
-            )
+            compact = replace(compact, seq=rt._frame_seq)
             initial = rt.history.save_frame(compact, label="watch")
             rt._latest_frame = initial
             return initial
@@ -297,7 +295,10 @@ class GoalRunner:
             candidate = await asyncio.to_thread(rt._frame_provider, rt._frame_seq + 1)
             if candidate is None:
                 return await asyncio.to_thread(rt._capture_if_enabled, "initial")
-            if rt._visual_diff_ratio(latest.jpeg_bytes, candidate.jpeg_bytes) < 0.015:
+            if (
+                latest.display_id == candidate.display_id
+                and rt._visual_diff_ratio(latest.jpeg_bytes, candidate.jpeg_bytes) < 0.015
+            ):
                 return latest
             return rt._store_captured_frame(candidate, "initial")
         return await asyncio.to_thread(rt._capture_if_enabled, "initial")
@@ -377,9 +378,6 @@ class GoalRunner:
         else:
             text, attach_frame, extra_frames = self._build_post_reflect_prompt(step)
 
-        latest_attached = extra_frames[-1] if extra_frames else attach_frame
-        if latest_attached is not None:
-            rt._last_visual_seq_seen = latest_attached.seq
         state.post_action_stale_note = ""
         return _FastPrompt(
             text=text,
@@ -531,6 +529,8 @@ class GoalRunner:
         self, prompt: _FastPrompt, quick: bool
     ) -> tuple[list[dict[str, Any]], ScreenFrame | None]:
         rt = self.rt
+        if prompt.latest_frame is not None:
+            rt._last_visual_seq_seen = prompt.latest_frame.seq
         if prompt.ephemeral_probe:
             messages = rt.memory.messages_with_ephemeral_user(
                 prompt.text,
@@ -1011,6 +1011,7 @@ class GoalRunner:
         try:
             await rt._emit("reflection.started", step=step)
             report = await rt.reflector.evaluate(
+                coord_space=rt.cfg.agent.coord_space,
                 goal=self.goal,
                 step=step,
                 action_results=state.burst_action_results,
@@ -1055,9 +1056,7 @@ class GoalRunner:
                 previous = captured_frames[-1] if captured_frames else rt._latest_frame
                 await self._archive_changed_thinking_frames(
                     [candidate],
-                    last_raw_bytes=previous.jpeg_bytes
-                    if previous is not None
-                    else None,
+                    last_frame=previous,
                     captured_frames=captured_frames,
                 )
         state.post_think_frames = captured_frames
@@ -1210,9 +1209,7 @@ class GoalRunner:
     ) -> None:
         rt = self.rt
         interval_s = max(0.18, rt.cfg.agent.think_frame_interval_ms / 1000.0)
-        last_raw_bytes = (
-            rt._latest_frame.jpeg_bytes if rt._latest_frame is not None else None
-        )
+        last_frame = rt._latest_frame
         while not stop.is_set() and not rt._cancel_event.is_set():
             if not rt._live_stream_frames:
                 rt._live_stream_event.clear()
@@ -1237,9 +1234,9 @@ class GoalRunner:
                         candidates.append(candidate)
                 except Exception:
                     pass
-            last_raw_bytes = await self._archive_changed_thinking_frames(
+            last_frame = await self._archive_changed_thinking_frames(
                 candidates,
-                last_raw_bytes=last_raw_bytes,
+                last_frame=last_frame,
                 captured_frames=captured,
             )
 
@@ -1247,24 +1244,25 @@ class GoalRunner:
         self,
         candidates: list[ScreenFrame],
         *,
-        last_raw_bytes: bytes | None,
+        last_frame: ScreenFrame | None,
         captured_frames: list[ScreenFrame],
-    ) -> bytes | None:
+    ) -> ScreenFrame | None:
         rt = self.rt
         for candidate in candidates:
-            if candidate.jpeg_bytes == last_raw_bytes:
-                continue
-            ratio = await asyncio.to_thread(
-                rt._visual_diff_ratio, last_raw_bytes, candidate.jpeg_bytes
-            )
-            if ratio < 0.015:
-                continue
-            last_raw_bytes = candidate.jpeg_bytes
+            if last_frame is not None and candidate.display_id == last_frame.display_id:
+                if candidate.jpeg_bytes == last_frame.jpeg_bytes:
+                    continue
+                ratio = await asyncio.to_thread(
+                    rt._visual_diff_ratio, last_frame.jpeg_bytes, candidate.jpeg_bytes
+                )
+                if ratio < 0.015:
+                    continue
+            last_frame = candidate
             previous_seq = rt._frame_seq
             saved = rt._ingest_live_frame(candidate, label="during_think")
             if saved.seq != previous_seq:
                 captured_frames.append(saved)
-        return last_raw_bytes
+        return last_frame
 
     async def _deliver_completed_plan(
         self, step: int, plan: str, post_frame: ScreenFrame | None

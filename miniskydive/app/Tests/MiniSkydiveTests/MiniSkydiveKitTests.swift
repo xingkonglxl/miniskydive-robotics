@@ -90,6 +90,12 @@ struct MiniSkydiveKitTests {
         #expect(QuartzActionExecutor.parse(line: "double 320 180") == .click(x: 320, y: 180, button: "left", clicks: 2))
         #expect(QuartzActionExecutor.parse(line: "drag 10 20 300 400") == .drag(x1: 10, y1: 20, x2: 300, y2: 400))
         #expect(QuartzActionExecutor.parse(line: "scroll 500 500 0 -120") == .scroll(x: 500, y: 500, dx: 0, dy: -120))
+        #expect(QuartzActionExecutor.parse(line: "scroll 500 500 1.9 -2.8") == .scroll(x: 500, y: 500, dx: 1, dy: -2))
+        #expect(QuartzActionExecutor.parse(line: "move 10 nan") == nil)
+        #expect(QuartzActionExecutor.parse(line: "drag 1 2 3 nope") == nil)
+        #expect(QuartzActionExecutor.parse(line: "scroll 500 500 2147483648 0") == nil)
+        #expect(QuartzActionExecutor.parse(line: "scroll 500 500 0 -2147483649") == nil)
+        #expect(QuartzActionExecutor.parse(line: "scroll 500 500 inf 0") == nil)
         #expect(QuartzActionExecutor.parse(line: "type \"你好 MiniSkydive\"") == .typeText("你好 MiniSkydive"))
         #expect(QuartzActionExecutor.parse(line: "press cmd+shift+p") == .press(keys: ["cmd", "shift", "p"]))
         #expect(QuartzActionExecutor.parse(line: "wait 450") == .wait(milliseconds: 450))
@@ -102,6 +108,36 @@ struct MiniSkydiveKitTests {
         )
         #expect(abs(pt.x - 735.0) < 0.01)
         #expect(abs(pt.y - 478.0) < 0.01)
+    }
+
+    @Test("Command display targets reject invalid IDs and stale screens before input dispatch")
+    func commandDisplayTargetValidation() {
+        let active: CGDirectDisplayID = 42
+        func error(_ target: Int?) -> String? {
+            QuartzActionExecutor.targetDisplayError(commandDisplayId: target, activeDisplayId: active)
+        }
+        #expect(error(nil) == nil)
+        #expect(error(42) == nil)
+        #expect(error(7) == "stale_display_target")
+        for invalid in [-1, 0, Int(UInt32.max) + 1] {
+            #expect(error(invalid) == "invalid_display_id")
+        }
+        #expect(QuartzActionExecutor.targetDisplayError(
+            commandDisplayId: Int(UInt32.max), activeDisplayId: .max
+        ) == nil)
+    }
+
+    @Test("QuartzActionExecutor scrolls down for dy > 0 and right for dx > 0, matching the wire protocol")
+    func scrollDirectionMatchesProtocol() {
+        // Quartz: positive wheel1 = up, positive wheel2 = left. Wire: positive dy = down, positive dx = right.
+        let down = QuartzActionExecutor.quartzWheelDeltas(dx: 0, dy: 400)
+        #expect(down.wheel1 == -400 && down.wheel2 == 0)
+        let up = QuartzActionExecutor.quartzWheelDeltas(dx: 0, dy: -120)
+        #expect(up.wheel1 == 120 && up.wheel2 == 0)
+        let right = QuartzActionExecutor.quartzWheelDeltas(dx: 80, dy: 0)
+        #expect(right.wheel1 == 0 && right.wheel2 == -80)
+        let extreme = QuartzActionExecutor.quartzWheelDeltas(dx: .min, dy: .min)
+        #expect(extreme.wheel1 == .max && extreme.wheel2 == .max)
     }
 
     @Test("FrameDiffEstimator detects localized visual change bounding rect")

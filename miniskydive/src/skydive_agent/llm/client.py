@@ -50,6 +50,21 @@ def _unsupported_fields(payload: dict, body: str, disabled: set[str]) -> bool:
     return bool(rejected)
 
 
+def _with_rescue_instruction(messages: list[dict[str, Any]], instruction: str) -> list[dict[str, Any]]:
+    """Keep strict chat templates alternating roles without changing the caller's history."""
+    if not messages or messages[-1].get("role") != "user":
+        return [*messages, {"role": "user", "content": instruction}]
+    last = messages[-1]
+    content = last.get("content")
+    if isinstance(content, list):
+        content = [*content, {"type": "text", "text": instruction}]
+    elif isinstance(content, str) and content:
+        content = f"{content}\n\n{instruction}"
+    else:
+        content = instruction
+    return [*messages[:-1], {**last, "content": content}]
+
+
 @dataclass
 class LLMCallResult:
     content: str
@@ -194,6 +209,12 @@ class UnifiedDualModeLLM:
         path = parts.path.rstrip("/") + "/" + suffix
         return parts._replace(path=path, fragment="").geturl()
 
+    def _is_deepseek_official(self) -> bool:
+        try:
+            return urlsplit(sanitize_ascii_field(self.cfg.base_url)).hostname == "api.deepseek.com"
+        except ValueError:
+            return False
+
     def _supports_template_kwargs(self) -> bool:
         dialect = (self.cfg.dialect or "").strip().lower()
         return dialect.startswith("vllm") or (
@@ -210,7 +231,9 @@ class UnifiedDualModeLLM:
             "max_tokens": self.cfg.action_max_tokens,
             "temperature": 0.1,
         }
-        if self._supports_template_kwargs():
+        if self._is_deepseek_official():
+            payload["thinking"] = {"type": "disabled"}
+        elif self._supports_template_kwargs():
             template_kwargs: dict[str, Any] = {"enable_thinking": False}
             if self.cfg.dialect.lower() == "deepseek":
                 template_kwargs["thinking_mode"] = "chat"
@@ -226,7 +249,16 @@ class UnifiedDualModeLLM:
             "max_tokens": self.cfg.reflect_max_tokens,
             "response_format": {"type": "json_object"},
         }
-        if self._supports_template_kwargs():
+        if self._is_deepseek_official():
+            # DeepSeek ignores template kwargs and rejects empty reasoning_effort.
+            effort = (self.cfg.reflect_reasoning_effort or "").strip().lower()
+            if effort in ("none", "disabled"):
+                payload["thinking"] = {"type": "disabled"}
+            else:
+                payload["thinking"] = {"type": "enabled"}
+                if effort:
+                    payload["reasoning_effort"] = effort
+        elif self._supports_template_kwargs():
             template_kwargs: dict[str, Any] = {
                 "enable_thinking": True,
                 "reasoning_effort": self.cfg.reflect_reasoning_effort,
@@ -390,16 +422,12 @@ class UnifiedDualModeLLM:
         reasoning = (msg.get("reasoning_content") or msg.get("reasoning") or "").strip() if isinstance(msg, dict) else ""
         if not content:
             # Reasoning hit reflect_max_tokens inside <think>; rescue strict JSON immediately with thinking disabled.
-            rescue_msgs = list(payload["messages"]) + [
-                {
-                    "role": "user",
-                    "content": (
-                        f"[Completed reasoning excerpt]\n{reasoning[-2000:]}\n\n"
-                        "Output ONLY the final valid JSON object with exact keys: "
-                        "task_completed, should_continue, next_action_plan."
-                    ),
-                }
-            ]
+            rescue_msgs = _with_rescue_instruction(
+                payload["messages"],
+                f"[Completed reasoning excerpt]\n{reasoning[-2000:]}\n\n"
+                "Output ONLY the final valid JSON object with exact keys: "
+                "task_completed, should_continue, next_action_plan.",
+            )
             rescue_payload = route.build_fast_action_payload(rescue_msgs)
             rescue_payload["stream"] = False
             rescue_payload.pop("stream_options", None)
@@ -428,7 +456,7 @@ class UnifiedDualModeLLM:
         """
         import asyncio
 
-        if responses_bridge.uses_bridge(self.cfg):
+        if responses_bridge.uses_bridge(self.cfg) or self._is_deepseek_official():
             return 0.0
         await self._ensure_dedup_probe()
         req_msgs = list(messages)

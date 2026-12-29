@@ -6,6 +6,7 @@ import asyncio
 import io
 import json
 import os
+import re
 import threading
 import time
 import wave
@@ -19,6 +20,19 @@ import numpy as np
 
 from ..config import ASRConfig
 from .sensevoice import default_local_asr_dir, ensure_sensevoice_model
+
+_QWEN_ASR_PREFIX_RE = re.compile(r"^(?:language\s+[^<\r\n]{1,32})?<asr_text>", re.IGNORECASE)
+_ASR_SPECIAL_TAG_RE = re.compile(r"<\|[^|>]{1,24}\|>")
+
+
+def clean_asr_transcript(raw: str) -> str:
+    """Strip Qwen3-ASR (`language Chinese<asr_text>...`) and SenseVoice (`<|zh|><|NEUTRAL|>...`) metadata tags."""
+    if not raw:
+        return ""
+    text = _QWEN_ASR_PREFIX_RE.sub("", raw.strip())
+    if text.lower().endswith("</asr_text>"):
+        text = text[: -len("</asr_text>")]
+    return _ASR_SPECIAL_TAG_RE.sub("", text).strip()
 
 
 def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
@@ -125,7 +139,7 @@ class LocalSenseVoiceASR:
             stream = rec.create_stream()
             stream.accept_waveform(rate, samples)
             rec.decode_stream(stream)
-            return str(stream.result.text or "").strip()
+            return clean_asr_transcript(str(stream.result.text or ""))
 
     async def prewarm(self) -> None:
         await asyncio.to_thread(self._ensure_loaded_sync)
@@ -168,7 +182,7 @@ class HttpFastASR:
             text = str(payload.get("text") or "").strip() if isinstance(payload, dict) else str(payload).strip()
         except Exception:
             text = resp.text.strip()
-        return ASREvent(text=text, is_final=True, elapsed_ms=elapsed_ms)
+        return ASREvent(text=clean_asr_transcript(text), is_final=True, elapsed_ms=elapsed_ms)
 
     async def aclose(self) -> None:
         if self._owns:
@@ -218,10 +232,19 @@ class WebSocketStreamingASR:
                     continue
                 if not isinstance(msg, dict):
                     continue
-                text = (msg.get("final") or msg.get("text") or msg.get("transcript") or msg.get("partial") or "").strip()
-                if not text:
+                final = msg.get("final")
+                is_final = bool(msg.get("is_final") or final is True or msg.get("type") == "final")
+                if isinstance(final, str):
+                    raw_text, is_final = final, True
+                elif is_final:
+                    raw_text = msg.get("text", msg.get("transcript", msg.get("partial")))
+                else:
+                    raw_text = msg.get("text") or msg.get("transcript") or msg.get("partial")
+                if not isinstance(raw_text, str):
                     continue
-                is_final = bool(msg.get("is_final") or msg.get("final") or msg.get("type") == "final")
+                text = clean_asr_transcript(raw_text)
+                if not text and not is_final:
+                    continue
                 yield ASREvent(text=text, is_final=is_final, elapsed_ms=(time.perf_counter() - t0) * 1000.0)
             await send_task
         finally:
@@ -242,8 +265,9 @@ class WebSocketStreamingASR:
         last_partial = ""
         async for ev in self.stream_utterance(one_shot(), rate):
             if ev.is_final:
-                finals.append(ev.text)
                 last_partial = ""
+                if ev.text:
+                    finals.append(ev.text)
             else:
                 last_partial = ev.text
         text = " ".join([*finals, *([last_partial] if last_partial else [])]).strip()

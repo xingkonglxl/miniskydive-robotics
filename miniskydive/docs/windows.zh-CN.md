@@ -1,6 +1,6 @@
 # MiniSkydive Windows 10/11 (x64) 使用指南
 
-> 本指南由 MiniSkydive Robotics Lab 基于 [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5`（[Apache-2.0](../LICENSE)）修改；改动及选择性 `dcd095a` 同步范围见 [`UPSTREAMS.md`](../../UPSTREAMS.md)。本仓库不发布预编译 Windows 安装包，上游 `.exe`/`.zip` 不包含这些改动。
+> 本指南由 MiniSkydive Robotics Lab 基于 [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5`（[Apache-2.0](../LICENSE)）修改；改动及选择性同步范围见 [`UPSTREAMS.md`](../../UPSTREAMS.md)。本仓库不发布预编译 Windows 安装包，上游 `.exe`/`.zip` 不包含这些改动。
 
 ## 从源码运行
 

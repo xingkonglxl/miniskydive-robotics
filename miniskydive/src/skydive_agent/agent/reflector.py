@@ -100,6 +100,7 @@ class PostActionReflector:
         memory: SharedKVCacheMemory32K,
         post_action_frame: ScreenFrame | None,
         history_path: str,
+        coord_space: str = "pixel",
         loop_note: str = "",
         history_bounds: tuple[str, str] | None = None,
         session_index: str = "",
@@ -113,13 +114,19 @@ class PostActionReflector:
             or "- (no commands executed)"
         )
 
-        frame_note = (
-            f"Post-action screenshot seq={post_action_frame.seq} ({post_action_frame.width}x{post_action_frame.height} px; "
-            f"use pixel coordinates X in 0..{post_action_frame.width}, Y in 0..{post_action_frame.height}) "
-            f"captured at {post_action_frame.ts_str} (saved in {history_path})."
-            if post_action_frame is not None
-            else f"No new screenshot attached (full history archived in {history_path})."
-        )
+        normalized = coord_space == "normalized"
+        plan_coords = "normalized coordinates (0..1000 on each axis)" if normalized else "exact pixel coordinates"
+        if post_action_frame is not None:
+            frame_coords = (
+                plan_coords if normalized else
+                f"pixel coordinates X in 0..{post_action_frame.width}, Y in 0..{post_action_frame.height}"
+            )
+            frame_note = (
+                f"Post-action screenshot seq={post_action_frame.seq} ({post_action_frame.width}x{post_action_frame.height} px; "
+                f"use {frame_coords}) captured at {post_action_frame.ts_str} (saved in {history_path})."
+            )
+        else:
+            frame_note = f"No new screenshot attached (full history archived in {history_path})."
         if frame_warning:
             frame_note = f"{frame_note}\n{frame_warning.strip()}"
         if session_index:
@@ -147,7 +154,7 @@ class PostActionReflector:
             f"{loop_block}"
             "Critically verify from the screenshot whether the ENTIRE goal (including visual quality and completeness) is truly achieved. "
             "If you need earlier interactions/screenshots, invoke `recall_history ...` in next_action_plan. Use only tools listed in the system prompt. "
-            "Otherwise write a clear ordered milestone plan in next_action_plan (with exact pixel coordinates for the immediate next step). "
+            f"Otherwise write a clear ordered milestone plan in next_action_plan (with {plan_coords} for the immediate next step). "
             "Return strict JSON with exact keys: task_completed, should_continue, next_action_plan."
         )
         return await self._run_reflect_turn(

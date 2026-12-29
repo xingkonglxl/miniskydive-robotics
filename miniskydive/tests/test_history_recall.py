@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Tests for structured memory (`events.jsonl`), interval recall (time & turn/seq ranges + screenshots),
 and slow-model controlled bash execution (`run_bash`)."""
 from __future__ import annotations
@@ -50,6 +51,21 @@ def test_parse_recall_and_bash_directives() -> None:
     assert parse_bash_directive("run_bash ls -la frames/") == "ls -la frames/"
     assert parse_bash_directive('bash "grep arxiv history.txt"') == "grep arxiv history.txt"
     assert parse_bash_directive("click 100 200") is None
+
+
+def test_recall_keeps_frame_when_epoch_timestamp_is_unrepresentable(tmp_path: Path) -> None:
+    class WindowsEpoch(datetime):
+        def timestamp(self) -> float:
+            raise OSError("Invalid argument")
+
+    store = HistoryStore(tmp_path, session_id="epoch")
+    raw = _jpeg((0, 0, 0))
+    (store.session_dir / "first.jpg").write_bytes(raw)
+    frame = store._load_frame_from_line(
+        WindowsEpoch(1970, 1, 1),
+        "[SCREENSHOT:initial] seq=1 size=320x180 file=first.jpg",
+    )
+    assert frame is not None and frame.ts == 0.0 and frame.jpeg_bytes == raw
 
 
 def test_history_store_events_jsonl_and_time_or_index_range_recall(tmp_path: Path) -> None:

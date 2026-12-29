@@ -6,9 +6,9 @@ Choose **双臂仿真** on the simulator welcome page. For offline use, keep the
 
 在仿真器欢迎页选择「双臂仿真」。离线使用时，保留完整的 `web/` 目录，打开 `web/dual/index.html`。两台 Franka Panda 共用一个 MuJoCo 场景。用主视角观察双臂配合，用左右腕相机检查各自的抓取位置。
 
-The dual-arm page includes 50 tasks grouped by category; the original three—pot lifting, block stacking and two-color sorting—remain available. Select a task in the menu, which uses the browser's native keyboard controls, or open a direct link with `?task=<ID>` such as `dual/index.html?task=breakfast`. The selected task's instruction and source category appear above the cameras.
+The dual-arm page groups 60 tasks by category, including 10 [asymmetric exercises](#非对称协作). Select a task in the menu, which uses the browser's native keyboard controls, or open a direct link with `?task=<ID>` such as `dual/index.html?task=breakfast`. The selected task's instruction and source category appear above the cameras.
 
-页面提供 50 项按类别分组的双臂任务，原有抬锅、积木堆叠和双色分拣三项完整保留。可在任务下拉框中选择，使用浏览器原生键盘操作；也可用 `?task=<ID>` 直达，例如 `dual/index.html?task=breakfast`。当前任务说明和来源类别会显示在画面上方，切换任务会重置双臂与场景。
+页面按类别列出 60 项双臂任务，其中包括 10 项[非对称协作](#非对称协作)。可在任务下拉框中选择，使用浏览器原生键盘操作；也可用 `?task=<ID>` 直达，例如 `dual/index.html?task=breakfast`。当前任务说明和来源类别会显示在画面上方，切换任务会重置双臂与场景。
 
 ## First lift · 第一次抬锅
 
@@ -29,6 +29,27 @@ Other tasks include food preparation, desk arrangement, assembly, stacking, coop
 Use the pencil beside the goal or call `arms.setInstruction(text)` to change the instruction without moving either arm. Whitespace is collapsed to single spaces, and the single-line text is limited to 1–300 Unicode code points. Reset and shuffle keep the current goal; switching tasks loads the new task’s default goal.
 
 点目标旁的铅笔或调用 `arms.setInstruction(text)`，可修改目标而不移动双臂。空白折叠为单个空格，单行文本限 1–300 个 Unicode 码点。重置和随机布局会保留当前目标，切换任务时恢复新任务的默认目标。
+
+<a id="非对称协作"></a>
+
+## Asymmetric cooperation · 非对称协作
+
+Keep the arms independent for these tasks. For example, in `dual/index.html?task=fruit_dispatch`, the right arm leaves the apple on the low stand and moves clear before the left arm picks it up.
+
+这组任务需要左右臂分工，建议关闭「双臂同步」。例如打开 `dual/index.html?task=fruit_dispatch`，先用右臂把苹果放到中央矮台，退开后再用左臂接手。
+
+| 场景 | ID | 双臂分工 |
+| --- | --- | --- |
+| 腾台换展 | `stage_clear` | 左臂把高台上的蓝块放入木托盘并退开，右臂再把红块放上高台。 |
+| 卸货装台 | `dock_shift` | 左臂把矮台上的黄块放入绿框，右臂把红块搬上高台。 |
+| 果盘接力 | `fruit_dispatch` | 右臂把木板上的苹果放到矮台并退开，左臂再把苹果放到白盘中央。 |
+| 书台归车 | `book_return` | 左臂把蓝书上的黄块放入蓝筐并退开，右臂再把玩具车放到书上。 |
+| 工件换座 | `sample_swap` | 右臂把高台上的电芯直立放入木托盘，左臂把白盘里的蓝块移上高台。 |
+| 悬盖装箱 | `lid_assist` | 左臂揭盖并悬停在琥珀框上方，右臂把红块放入绿箱并退开，左臂再盖好箱盖。 |
+| 分层配餐 | `snack_relay` | 左臂把木板上的麦芬放入白盘并退开，右臂再把奶盒直立放到蓝垫上。 |
+| 拆塔补位 | `rack_rebuild` | 右臂把顶层黄块移上矮台并退开，左臂再把下层蓝块叠到红块上。 |
+| 取轴验件 | `spool_gauge` | 左臂从木柱取下红线轴，放到蓝框并退开，右臂再把线轴套到蓝柱底座。 |
+| 换筐补货 | `crate_reload` | 右臂把蓝筐里的奶盒立到木板上并退开，左臂再把矮台上的苹果放入空筐。 |
 
 ## XYZ input · 数值增量
 
@@ -95,9 +116,9 @@ The crossed arrows shuffle the layout. The circular arrow restores the current l
 
 交叉箭头随机换布局，回转箭头重置当前布局。跨会话复现实验时，先指定任务标识和种子，用 `arms.selectScene('stack_blocks_two', 42)` 这样的调用载入。种子 0 对应练习布局，1–4294967295 生成本项目的随机布局。用 `arms.listScenes()` 查看任务标识，`arms.reset()` 重置场景，`arms.resetView()` 仅复位镜头。
 
-For the 47 data-driven tabletop tasks, a nonzero seed translates every prop and target mark together in X/Y by at most ±8 mm, preserving their relative layout; the original RoboTwin-derived tasks retain their independent sampling.
+For the 57 data-driven tabletop tasks, a nonzero seed translates every prop and target mark together in X/Y by at most ±8 mm, preserving their relative layout; the two RoboTwin adaptations retain their independent sampling.
 
-在 47 项数据驱动桌面任务中，非零种子会把所有物件与标记一起在 X/Y 各平移最多 ±8 mm，保持相对布局不变；原有由 RoboTwin 规则移植的任务继续使用各自的独立采样。
+在 57 项数据驱动桌面任务中，非零种子会把所有物件与标记一起在 X/Y 各平移最多 ±8 mm，保持相对布局不变；两项从 RoboTwin 移植的任务继续使用各自的独立采样。
 
 ## Scope and credits · 仿真范围与来源
 
@@ -105,10 +126,10 @@ Each arm uses inverse kinematics. Contact and friction determine the grasp. Chec
 
 两臂分别求解逆运动学，抓取取决于接触和摩擦。请从画面检查滑动和碰撞。接口不提供物体位姿、接触标志或任务分数。做纯视觉测试时，只向智能体开放屏幕与输入权限。
 
-The original three tasks remain in the 50-task catalog. The first two adapt RoboTwin 2.0 [Lift Pot](https://robotwin-platform.github.io/doc/tasks/lift_pot.html) and [Stack Blocks Two](https://robotwin-platform.github.io/doc/tasks/stack_blocks_two.html) using the [upstream layout rules](https://github.com/RoboTwin-Platform/RoboTwin/tree/11702113eb0ef07d57222e2de88770d020b925c5/envs) under the [MIT license](../web/licenses/RoboTwin-LICENSE.txt). This browser simulation uses its own geometry, camera poses, base placement, physics and random sequence. The pot and lid form one rigid body. Results apply to this simulator only.
+The two dual-arm tasks from `619lyz/skydive-in-robotics`, `lift_pot` and `stack_blocks_two`, adapt RoboTwin 2.0 [Lift Pot](https://robotwin-platform.github.io/doc/tasks/lift_pot.html) and [Stack Blocks Two](https://robotwin-platform.github.io/doc/tasks/stack_blocks_two.html) using the [upstream layout rules](https://github.com/RoboTwin-Platform/RoboTwin/tree/11702113eb0ef07d57222e2de88770d020b925c5/envs) under the [MIT license](../web/licenses/RoboTwin-LICENSE.txt). This browser simulation uses its own geometry, camera poses, base placement, physics and random sequence. The pot and lid form one rigid body. Results apply to this simulator only.
 
-原有三项任务保留在 50 项目录中；前两项参考 RoboTwin 2.0 的抬锅、积木堆叠及布局采样规则，沿用上游 MIT 许可。网页版使用自建几何体、相机与基座布局、物理参数和随机序列。锅盖与锅身为同一刚体。实验结果仅适用于本仿真环境。
+上游 `619lyz/skydive-in-robotics` 的两项双臂任务（`lift_pot`、`stack_blocks_two`）参考 RoboTwin 2.0 的抬锅、积木堆叠及布局采样规则，沿用上游 MIT 许可。网页版使用自建几何体、相机与基座布局、物理参数和随机序列。锅盖与锅身为同一刚体。实验结果仅适用于本仿真环境。
 
-The other 47 tasks are local tabletop exercises. Their food visuals use 19 of the 28 converted [Kenney Food Kit 2.0](https://kenney.nl/assets/food-kit) models under CC0; see [`food.txt`](../web/licenses/food.txt). Detailed food meshes are visual only. Contact uses simplified flat bases, cylinders, boxes and combined tabletop shapes defined in `web/src/tabletop.js`, so object silhouettes should not be read as exact collision geometry.
+This repository adds two-color sorting (`sort_blocks_two`) and 57 parameterized tabletop tasks. The tabletop tasks use 20 of the 28 converted [Kenney Food Kit 2.0](https://kenney.nl/assets/food-kit) models under CC0; see [`food.txt`](../web/licenses/food.txt). Detailed food meshes are visual only. Contact uses simplified flat bases, cylinders, boxes and combined tabletop shapes defined in `web/src/tabletop.js`, so object silhouettes should not be read as exact collision geometry.
 
-其余 47 项为本仓库的桌面练习。双臂场景使用共享模型库中 28 种 [Kenney Food Kit 2.0](https://kenney.nl/assets/food-kit) CC0 食物模型中的 19 种，来源与转换说明见 [`food.txt`](../web/licenses/food.txt)。精细食物网格只用于渲染；接触碰撞采用 `web/src/tabletop.js` 定义的扁底、简化圆柱、盒体和组合体，画面轮廓不等于精确碰撞几何。
+本仓库新增双色分拣（`sort_blocks_two`）和 57 项参数化桌面练习。双臂场景使用共享模型库中 28 种 [Kenney Food Kit 2.0](https://kenney.nl/assets/food-kit) CC0 食物模型中的 20 种，来源与转换说明见 [`food.txt`](../web/licenses/food.txt)。精细食物网格只用于渲染；接触碰撞采用 `web/src/tabletop.js` 定义的扁底、简化圆柱、盒体和组合体，画面轮廓不等于精确碰撞几何。

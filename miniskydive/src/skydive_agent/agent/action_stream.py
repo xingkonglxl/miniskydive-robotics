@@ -40,6 +40,7 @@ class ActionStream:
     quick: bool
     early_partial: bool
     prior_open: tuple[str, float, asyncio.Future[ActionResult | None]] | None
+    model_frame: ScreenFrame | None = None
     step_results: list[ActionResult] = field(default_factory=list, init=False)
     raw_action_text: str = field(default="", init=False)
     fast_usage: dict[str, Any] = field(default_factory=dict, init=False)
@@ -132,7 +133,8 @@ class ActionStream:
                 overlap = self.quick and command.verb not in _NON_GUI_VERBS
                 if overlap:
                     await self.cancel_capture()
-                result = await rt.executor.execute(command, rt._latest_frame)
+                # A capture during generation must not retarget a queued action.
+                result = await rt.executor.execute(command, self.model_frame)
                 if overlap:
                     self._capture = asyncio.create_task(
                         self._capture_after_settle(time.monotonic())
