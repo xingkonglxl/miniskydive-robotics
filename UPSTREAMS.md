@@ -17,7 +17,7 @@ code and documentation added to this repository by MiniSkydive Robotics Lab
 (xingkonglxl) are licensed under the Apache License 2.0 in the repository-root
 `LICENSE` (included as `LICENSE-APACHE.txt` in offline simulator packages). The
 recordings and poster images under `skydive-in-robotics/web/demos/`, plus
-the six looping previews under `docs/previews/`, are licensed under
+the looping previews under `docs/previews/`, are licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
 attribution: MiniSkydive Robotics Lab (xingkonglxl),
 https://github.com/xingkonglxl/miniskydive-robotics. Third-party components and

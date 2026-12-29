@@ -3,12 +3,21 @@
 从单臂抓取到双臂协同，在浏览器里观察视觉模型如何根据画面调整机械臂动作。
 可直接手动操作，也可连接 MiniSkydive 桌面助手和视觉模型服务，复现屏幕操作实验。
 
-**[实时操作回放](#实时操作回放)** · [立即体验](#立即体验) · [实测报告](performance/results/deepseek-20261229/) · [桌面助手](#miniskydive)
+**[实时操作回放](#实时操作回放)** · [自部署 DeepSeek](#deepseek-local) · [立即体验](#立即体验) · [实测报告](performance/results/deepseek-20261229/) · [桌面助手](#miniskydive)
 
 ## 实时操作回放
 
-**GPT-6.3 Astra · low · ×1 原速**　点击画面放大，查看各任务的动作批次和完成结果。
-下方用时从首帧算到最后一次动作观测，包含模型等待。每段循环播放到松爪后的复核画面。
+点击画面放大。下方标注的是从首帧到最后一次动作观测的用时，包含模型等待。录像以 **×1 原速**循环播放，保留片尾复核。
+
+<a id="deepseek-local"></a>
+
+### 自部署 DeepSeek V4.1 Flash (1214) · OFF
+
+| 单臂 · 抓取纠偏 | 双臂 · 载物平衡 |
+| :---: | :---: |
+| [![单臂重新对准并夹起橙色齿轮](docs/previews/deepseek_gear.webp)](docs/previews/README.md#deepseek-gear)<br>**重新定位后夹起齿轮　20.9 秒** | [![双臂抬起装有玻璃杯和奶盒的托盘](docs/previews/deepseek_tray.webp)](docs/previews/README.md#deepseek-tray)<br>**同步抬起载物托盘　5.8 秒** |
+
+### GPT-6.3 Astra · low
 
 | 单臂操作 | 双臂协作 |
 | :---: | :---: |
@@ -16,7 +25,7 @@
 | [![单臂 · 叠碗分离](docs/previews/spatial06.webp)](docs/previews/README.md#spatial06)<br>**单臂 · 叠碗分离　19.3 秒** | [![双臂 · 越障搬梁](docs/previews/barrier.webp)](docs/previews/README.md#barrier)<br>**双臂 · 越障搬梁　28.4 秒** |
 | [![单臂 · 圆环套柱](docs/previews/ring.webp)](docs/previews/README.md#ring)<br>**单臂 · 圆环套柱　22.7 秒** | [![双臂 · 摆放书挡](docs/previews/bookends.webp)](docs/previews/README.md#bookends)<br>**双臂 · 摆放书挡　33.2 秒** |
 
-[六段大图回放](docs/previews/README.md) · [DeepSeek 与 GPT 实测报告](performance/results/deepseek-20261229/closed-loop-summary.md)
+[八段大图回放](docs/previews/README.md) · [DeepSeek 与 GPT 实测报告](performance/results/deepseek-20261229/closed-loop-summary.md)
 
 录像、封面及 `docs/previews/` 预览采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，
 署名 **MiniSkydive Robotics Lab (xingkonglxl)**，来源

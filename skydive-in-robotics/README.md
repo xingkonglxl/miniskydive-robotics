@@ -8,7 +8,7 @@ Control one or two simulated arms in your browser, or let MiniSkydive use the ca
 
 ## Simulator demos · 仿真演示
 
-[Watch six full-length replays · 六段原速回放](../docs/previews/README.md) — GPT-6.3 Astra · low · ×1
+[Watch full-length replays · 原速回放](../docs/previews/README.md) — 自部署 DeepSeek V4.1 Flash (1214) · OFF / GPT-6.3 Astra · low
 
 Open `web/demos/index.html` locally to watch the recordings and filter by model or arm type. Select **打开原布局** to try the same scene.
 
@@ -158,6 +158,6 @@ See the [standalone site build and deployment guide · 独立站点构建与部�
 
 ## License · 许可
 
-Original upstream code and files derived from it remain under the [MIT License](LICENSE). Original code and documentation added by MiniSkydive Robotics Lab (xingkonglxl) are licensed under the root [Apache-2.0 License](../LICENSE). The recordings and poster images under `web/demos/`, together with the six looping previews in [`docs/previews/`](../docs/previews/), are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); attribution: MiniSkydive Robotics Lab (xingkonglxl), https://github.com/xingkonglxl/miniskydive-robotics. The RoboTwin task adaptations, MuJoCo, the Panda model, Three.js, the GitHub Octicon, the wood texture and the 28-model Kenney Food Kit subset retain their [upstream licenses and notices](web/licenses/); food conversion details are in [`food.txt`](web/licenses/food.txt).
+Original upstream code and files derived from it remain under the [MIT License](LICENSE). Original code and documentation added by MiniSkydive Robotics Lab (xingkonglxl) are licensed under the root [Apache-2.0 License](../LICENSE). The recordings and poster images under `web/demos/`, together with the looping previews in [`docs/previews/`](../docs/previews/), are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); attribution: MiniSkydive Robotics Lab (xingkonglxl), https://github.com/xingkonglxl/miniskydive-robotics. The RoboTwin task adaptations, MuJoCo, the Panda model, Three.js, the GitHub Octicon, the wood texture and the 28-model Kenney Food Kit subset retain their [upstream licenses and notices](web/licenses/); food conversion details are in [`food.txt`](web/licenses/food.txt).
 
-上游原创代码及其派生文件沿用 MIT 许可证。MiniSkydive Robotics Lab (xingkonglxl) 新增的原创代码与文档采用根目录 [Apache-2.0 许可证](../LICENSE)。`web/demos/` 下的录像与封面，以及 [`docs/previews/`](../docs/previews/) 下的六张循环预览采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，署名 MiniSkydive Robotics Lab (xingkonglxl)，来源 [MiniSkydive Robotics Lab](https://github.com/xingkonglxl/miniskydive-robotics)。[RoboTwin 任务移植](web/licenses/RoboTwin-LICENSE.txt)、物理引擎、机械臂模型、渲染库、GitHub 图标、木纹贴图及 Kenney Food Kit 2.0 食物模型子集遵循各自的许可条款，食物模型转换说明见 [`food.txt`](web/licenses/food.txt)。
+上游原创代码及其派生文件沿用 MIT 许可证。MiniSkydive Robotics Lab (xingkonglxl) 新增的原创代码与文档采用根目录 [Apache-2.0 许可证](../LICENSE)。`web/demos/` 下的录像与封面，以及 [`docs/previews/`](../docs/previews/) 下的循环预览采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，署名 MiniSkydive Robotics Lab (xingkonglxl)，来源 [MiniSkydive Robotics Lab](https://github.com/xingkonglxl/miniskydive-robotics)。[RoboTwin 任务移植](web/licenses/RoboTwin-LICENSE.txt)、物理引擎、机械臂模型、渲染库、GitHub 图标、木纹贴图及 Kenney Food Kit 2.0 食物模型子集遵循各自的许可条款，食物模型转换说明见 [`food.txt`](web/licenses/food.txt)。
