@@ -87,7 +87,7 @@
     return target;
   }
 
-  root.createDualSimulation = function (mj, onState, onError) {
+  root.createDualSimulation = function (mj, onState, onError, onInterrupt = () => {}) {
     const view = root.createDualView({ bases, table });
     let physics,
       props,
@@ -142,6 +142,7 @@
         next.dispose();
         throw e;
       }
+      onInterrupt();
       physics?.dispose();
       props?.dispose();
       props = next;
@@ -151,6 +152,7 @@
       return commit(true);
     }
     const reset = () => {
+      onInterrupt();
       physics.reset();
       return commit(true);
     };

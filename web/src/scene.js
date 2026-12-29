@@ -209,7 +209,7 @@
     return map.texture;
   }
 
-  function makeTable(scene, config, invalidate) {
+  function makeTable(scene, invalidate) {
     const plywood = new T.TextureLoader().load(window.WOOD, invalidate);
     plywood.colorSpace = T.SRGBColorSpace;
     plywood.wrapS = plywood.wrapT = T.RepeatWrapping;
@@ -397,7 +397,7 @@
     let dirty = true,
       swapped = false,
       orbitSurface = null;
-    const table = makeTable(scene, config, () => {
+    const table = makeTable(scene, () => {
       dirty = true;
     });
     let objects = table.changeScene(config);

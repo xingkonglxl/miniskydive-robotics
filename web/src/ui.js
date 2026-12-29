@@ -14,8 +14,6 @@
     code: '<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
     reset: '<path d="M3 11a9 9 0 1 1 2.83 7.02M3 4v7h7"/>',
     cube: '<path d="m3 7 9-5 9 5v10l-9 5-9-5zm0 0 9 5 9-5m-9 5v10M7.5 4.5l9 5"/>',
-    robot:
-      '<path d="M3 21h12m-11 0v-3h10v3m-8-3L4 9m6 9L8 9m0-4 7-2m-6 6 7-2m2 0v5m-3 4v-2l3-2 3 2v2"/><circle cx="6" cy="7" r="3"/><circle cx="17" cy="5" r="2.5"/>',
     camera:
       '<rect x="2" y="5.5" width="14" height="13" rx="2.2"/><path d="m16 10 5-3a.55.55 0 0 1 1 .5v9a.55.55 0 0 1-1 .5l-5-3"/>',
     swap: '<path d="M3 8h18l-4-4M21 16H3l4 4"/>',
@@ -107,7 +105,8 @@
     editor,
     control,
     compact,
-    goalEditor;
+    goalEditor,
+    editedJoint;
   const fmt = (n, p = 1) => (Math.abs(n) < 0.5 * 10 ** -p ? (0).toFixed(p) : n.toFixed(p));
   function toast(text) {
     clearTimeout(toastTimer);
@@ -166,6 +165,8 @@
   try {
     const mj = await loadPhysicsEngine();
     ({ api, view, manual } = createSimulation(mj, render, () => {
+      editedJoint = null;
+      $('#joints .angle input:focus')?.blur();
       inputs?.stop();
       gizmo?.stop();
       editor?.clear();
@@ -454,28 +455,26 @@
         command(() => bump(direction));
       }
     };
-    let edited = false;
-    field.onfocus = () => {
-      edited = false;
-      field.select();
-    };
+    field.onfocus = () => field.select();
     field.oninput = () => {
-      edited = true;
+      editedJoint = field;
     };
     field.onkeydown = (e) => {
       if (e.key === 'Escape') {
-        edited = false;
+        editedJoint = null;
         field.blur();
       }
       if (e.key === 'Enter') field.blur();
     };
     field.onblur = () => {
-      if (edited)
+      if (editedJoint === field) {
+        editedJoint = null;
         command(() => {
           const x = field.value.trim();
           if (!x || !Number.isFinite(Number(x))) throw new Error('请输入有效角度');
           set(Number(x));
         });
+      }
       field.value = fmt(state.jointsDeg[i]);
     };
   });
@@ -668,7 +667,7 @@
     $('#codeHint').textContent =
       lang === 'js'
         ? '在此页面的浏览器开发者工具控制台中执行以下示例。'
-        : '在本地仓库的 bridge 目录运行 python3 server.py，再打开 http://127.0.0.1:8765/ 并保持页面开启。在同一目录中运行下方 Python 代码。';
+        : '在本地仓库的 bridge 目录运行 python3 server.py，再打开 http://127.0.0.1:8765/#sim 并保持页面开启。在同一目录中运行下方 Python 代码。';
     $('#code').textContent = snippets[lang].join('\n');
     for (const l of ['js', 'py']) $('#' + l + 'Tab').setAttribute('aria-pressed', l === lang);
   }

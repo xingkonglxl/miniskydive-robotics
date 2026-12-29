@@ -18,5 +18,13 @@ window.RobotDemos = [
   {"id": "barrier", "title": "越障搬梁", "seconds": 28.4},
   {"id": "loaded_tray", "title": "满载托盘", "seconds": 30.8},
   {"id": "basket", "title": "高架抬托", "seconds": 34.0, "goal": "双臂同时夹住长托两端手柄，将装有小盒和苹果的长托水平抬离立柱并保持稳定。"},
-  {"id": "frame_lift", "title": "框架下架", "seconds": 42.5}
+  {"id": "frame_lift", "title": "框架下架", "seconds": 42.5},
+  {"id": "apple_dish", "title": "夹起红苹果 ①", "seconds": 3.6, "goal": "夹住红苹果并水平抬离桌面。", "clip": "deepseek-local-off-apple_dish-1", "model": "DeepSeek V4.1 Flash (1214)", "deployment": "自部署", "effort": "OFF", "note": "本次只要求抬起苹果，无需装盘。"},
+  {"id": "apple_dish", "title": "夹起红苹果 ②", "seconds": 4.4, "goal": "夹住红苹果并水平抬离桌面。", "clip": "deepseek-local-off-apple_dish-2", "model": "DeepSeek V4.1 Flash (1214)", "deployment": "自部署", "effort": "OFF", "note": "本次只要求抬起苹果，无需装盘。"},
+  {"id": "lemon_hold", "title": "夹起柠檬", "seconds": 3.1, "goal": "夹住柠檬并水平抬离桌面。", "clip": "deepseek-local-off-lemon_hold-1", "model": "DeepSeek V4.1 Flash (1214)", "deployment": "自部署", "effort": "OFF"},
+  {"id": "egg_cradle", "title": "夹起鸡蛋", "seconds": 4.2, "goal": "夹住鸡蛋并水平抬离桌面。", "clip": "deepseek-local-off-egg_cradle-1", "model": "DeepSeek V4.1 Flash (1214)", "deployment": "自部署", "effort": "OFF"},
+  {"id": "gear_fit", "title": "抬起橙色齿轮", "seconds": 20.9, "goal": "夹住橙色齿轮并水平抬离桌面。", "clip": "deepseek-local-off-gear_fit-1", "model": "DeepSeek V4.1 Flash (1214)", "deployment": "自部署", "effort": "OFF", "note": "夹取时多次修正，这是本组唯一动作段超过 10 秒的样本。"},
+  {"id": "lift_pot", "title": "水平抬锅 ①", "seconds": 6.1, "clip": "deepseek-local-off-lift_pot-1", "model": "DeepSeek V4.1 Flash (1214)", "deployment": "自部署", "effort": "OFF"},
+  {"id": "lift_pot", "title": "水平抬锅 ②", "seconds": 5.3, "clip": "deepseek-local-off-lift_pot-2", "model": "DeepSeek V4.1 Flash (1214)", "deployment": "自部署", "effort": "OFF"},
+  {"id": "balanced_tray", "title": "双臂抬托盘", "seconds": 5.8, "goal": "两只夹爪分别夹住两侧托盘手柄，一起将托盘水平抬离桌面。", "clip": "deepseek-local-off-balanced_tray-1", "model": "DeepSeek V4.1 Flash (1214)", "deployment": "自部署", "effort": "OFF"}
 ];
