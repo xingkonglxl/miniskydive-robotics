@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
+const checkDrag = require('./dual_drag.cjs');
 const target = process.argv[2] || path.join(__dirname, '../web/dual/index.html');
 const near = (actual, expected, tol = 0.35) =>
   assert.ok(Math.abs(actual - expected) < tol, actual + ' ≈ ' + expected);
@@ -45,7 +46,10 @@ const motion = (id) => '[data-motion="' + id + '"]';
             requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
           ),
       );
-    const home = await state();
+    await checkDrag({ page: p, state, reset, paint, near, delta });
+    await p.click('#buttonMode');
+    assert.equal(await p.getAttribute('#buttonMode', 'aria-pressed'), 'true');
+    const home = await reset();
     assert.equal(home.sceneId, 'lift_pot');
     assert.deepEqual(Object.keys(home).sort(), [
       'instruction',
@@ -190,12 +194,29 @@ const motion = (id) => '[data-motion="' + id + '"]';
       [390, 844],
     ]) {
       await p.setViewportSize({ width, height });
-      const overflow = await p.evaluate(() =>
-        [...document.querySelectorAll('body,.panel,.step,#bar,.grip,header,.axes')]
-          .filter((el) => el.scrollWidth > el.clientWidth + 1)
-          .map((el) => el.id || el.className || el.tagName),
-      );
-      assert.deepEqual(overflow, [], 'overflow at ' + width + ': ' + overflow.join(', '));
+      for (const mode of ['button', 'drag']) {
+        await p.click('#' + mode + 'Mode');
+        await paint();
+        const issues = await p.evaluate((drag) => {
+          const selectors = 'body,main,.scene-tools,#bar,#panels,.panel,.step,.grip,header,.axes,.pads,.axis-pad,.button-grid';
+          const bad = [...document.querySelectorAll(selectors)]
+            .filter((el) => el.scrollWidth > el.clientWidth + 1)
+            .map((el) => el.id || el.className || el.tagName);
+          if (document.documentElement.scrollWidth > innerWidth + 1) bad.push('page width');
+          if (!drag) return bad;
+          if (innerWidth > 740 && document.documentElement.scrollHeight > innerHeight + 1)
+            bad.push('page height');
+          for (const svg of document.querySelectorAll('.pad')) {
+            const box = svg.getBoundingClientRect();
+            const card = svg.parentElement.getBoundingClientRect();
+            if (box.width <= 80 || box.height <= 85 || box.left < card.left - 1 ||
+                box.right > card.right + 1 || box.top < card.top + 20 || box.bottom > card.bottom + 1)
+              bad.push(svg.id);
+          }
+          return bad;
+        }, mode === 'drag');
+        assert.deepEqual(issues, [], `${mode} ${width}×${height}: ${issues.join(', ')}`);
+      }
     }
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);

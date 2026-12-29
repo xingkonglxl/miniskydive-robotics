@@ -48,7 +48,7 @@
     circle(p) +
     ' r="12" fill="transparent"/>';
 
-  function arrows(w, h, o) {
+  function arrows(w, h, o, side) {
     const compact = w < 245,
       r = Math.min((h - 12) * 0.5 - 22, (w - 28) * 0.5 - 17, 144);
     const handles = axis.map((key, i) => {
@@ -98,10 +98,10 @@
         );
       })
       .join('');
-    return { handles, markup: text + hub(o, 'gizmoCenter') };
+    return { handles, markup: text + hub(o, side ? side + 'MoveCenter' : 'gizmoCenter') };
   }
 
-  function rings(w, h, o) {
+  function rings(w, h, o, side) {
     const compact = w < 255;
     const r = Math.min((h - 23) * 0.5, (w - (compact ? 7 : 148)) * 0.5, 144);
     const handles = axis.map((name, i) => {
@@ -178,19 +178,27 @@
         );
       })
       .join('');
-    return { handles, markup: text + hub(o, 'ringCenter') };
+    return { handles, markup: text + hub(o, side ? side + 'RingCenter' : 'ringCenter') };
   }
 
-  window.makeGizmo = function ({ api, getFrame, stopKeys }) {
+  window.makeGizmo = function ({
+    moveEE,
+    getFrame,
+    stopKeys,
+    limits = [5, 2],
+    batch = false,
+    onError,
+  }) {
     let drag = null,
       fine = false;
-    const pads = [$('#movePad'), $('#turnPad')],
+    const pads = document.querySelectorAll('svg.pad'),
       layouts = new Map();
     function draw(svg) {
       const { width: w, height: h } = svg.getBoundingClientRect();
       if (w < 70 || h < 85) return;
       const o = P(w / 2, h / 2);
-      const data = (svg === pads[0] ? arrows : rings)(w, h, o);
+      const drawPad = svg.dataset.kind === 'move' ? arrows : rings;
+      const data = drawPad(w, h, o, svg.dataset.side);
       svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
       svg.innerHTML = data.markup;
       layouts.set(svg, { o, ...data });
@@ -240,6 +248,7 @@
     }
     function stop() {
       if (!drag) return;
+      cancelAnimationFrame(drag.request);
       const { id, svg } = drag;
       drag = null;
       if (svg.hasPointerCapture(id)) svg.releasePointerCapture(id);
@@ -252,7 +261,8 @@
         h = pick(svg, e);
       if (!h) return;
       e.preventDefault();
-      stopKeys();
+      if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+      stopKeys?.();
       const p = local(svg, e);
       drag = {
         svg,
@@ -261,9 +271,10 @@
         p,
         t: h.ring ? h.angle(p) : null,
         frame: getFrame(),
-        scale: fine || e.shiftKey ? 0.2 : 1,
+        amount: 0,
+        request: 0,
       };
-      svg.setPointerCapture(e.pointerId);
+      if (e.isTrusted) svg.setPointerCapture(e.pointerId);
       svg.classList.add('manipulating');
       highlight(svg, h);
     }
@@ -272,19 +283,30 @@
     function send(d, amount) {
       const delta = [0, 0, 0, 0, 0, 0],
         index = d.h.i + (d.h.ring ? 3 : 0);
-      const max = d.h.ring ? 2 : 5;
+      const max = limits[d.h.ring ? 1 : 0];
       const length = Math.min(Math.abs(amount), d.h.ring ? 180 : 1250);
       if (length < 1e-5) return;
       const count = Math.ceil(length / max);
       delta[index] = (Math.sign(amount) * length) / count;
       for (let i = 0; i < count && drag === d; i++) {
         try {
-          api.moveEE(delta, d.frame);
+          moveEE(delta, d.frame, d.svg.dataset.side);
         } catch (err) {
-          if (!(err instanceof RangeError)) throw err;
+          if (onError) {
+            stop();
+            onError(err);
+          } else if (!(err instanceof RangeError)) throw err;
           return;
         }
       }
+    }
+    // A complete physics step per pointer event is costly for paired arms.
+    // Sum the signed motion for one frame, then flush any remainder on release.
+    function flush(d) {
+      const amount = d.amount;
+      cancelAnimationFrame(d.request);
+      d.request = d.amount = 0;
+      if (amount) send(d, amount);
     }
     function move(e) {
       if (!drag) {
@@ -294,22 +316,31 @@
       const d = drag;
       if (e.pointerId !== d.id) return;
       const p = local(d.svg, e);
+      const scale = fine || e.shiftKey ? 0.2 : 1;
+      let amount;
       if (d.h.ring) {
         const t = d.h.angle(p),
           last = d.t;
-        d.t = t;
         if (t === null || last === null) return;
+        d.t = t;
         const da = Math.atan2(Math.sin(t - last), Math.cos(t - last));
-        if (Math.abs(da) < pi * 0.75) send(d, (da / rad) * d.scale);
+        if (Math.abs(da) >= pi * 0.75) return;
+        amount = (da / rad) * scale;
       } else {
         const along = p.clone().sub(d.p).dot(d.h.dir);
         d.p = p;
-        send(d, along * 2 * d.scale); // Standard sensitivity is 2 mm per CSS pixel.
+        amount = along * 2 * scale; // Standard sensitivity is 2 mm per CSS pixel.
       }
+      if (!batch) return send(d, amount);
+      d.amount += amount;
+      if (!d.request) d.request = requestAnimationFrame(() => flush(d));
     }
     function release(e) {
       if (e.pointerId !== drag?.id) return;
-      if (e.type === 'pointerup') move(e);
+      if (e.type === 'pointerup') {
+        move(e);
+        if (drag && batch) flush(drag);
+      }
       stop();
     }
     const observer = new ResizeObserver((changes) => {
@@ -342,6 +373,6 @@
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') stop();
     });
-    return { stop };
+    return { stop, active: () => !!drag };
   };
 })();

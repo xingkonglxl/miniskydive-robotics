@@ -44,13 +44,72 @@ def test_catalog(page, home):
             page.wait_for_function(
                 "id => window.skydive?.getState?.()?.sceneId === id", arg=ids[-1]
             )
-            assert page.evaluate("document.body.matches('.axis-mode:not(.numeric-mode)')")
+            assert page.evaluate(
+                "document.body.matches('.axis-mode:not(.numeric-mode)')"
+            )
         else:
             page.wait_for_function(
                 "id => window.skydive?.getState?.()?.sceneId === id "
                 "&& document.querySelector('#task').value === id",
                 arg=ids[-1],
             )
+
+
+def test_demos(page, home):
+    page.goto(home)
+    demos = page.evaluate("RobotDemos")
+    assert len({demo["id"] for demo in demos}) == len(demos) == 20
+    video = page.locator("video")
+    assert video.count() == 1 and video.evaluate("v => v.readyState === 0")
+    page.click("#watch")
+    page.wait_for_url("**#demos")
+    for mode, label in (("single", "单臂"), ("dual", "双臂")):
+        goals = page.evaluate(
+            "mode => Object.fromEntries(RobotScenes[mode].map(s => [s.id, s.instruction]))",
+            mode,
+        )
+        group = [demo for demo in demos if demo["id"] in goals]
+        assert len(group) == 10
+        page.locator(".groups button", has_text=label).click()
+        clips = page.locator("#clips button")
+        assert clips.count() == len(group)
+        for index, demo in enumerate(group):
+            scene = demo["id"]
+            clips.nth(index).click()
+            page.wait_for_function(
+                """id => {
+                    const v = document.querySelector('video');
+                    return v.currentSrc.endsWith('/' + id + '.mp4') &&
+                           v.videoWidth && v.currentTime > 0 && v.playbackRate === 1;
+                }""",
+                arg=scene,
+            )
+            assert video.evaluate(
+                """async (v, id) => {
+                    v.pause();
+                    v.currentTime = v.duration - 0.1;
+                    const image = new Image();
+                    image.src = v.poster;
+                    await image.decode();
+                    return v.poster.endsWith('/' + id + '.jpg');
+                }""",
+                scene,
+            )
+            page.wait_for_function(
+                """() => {
+                    const v = document.querySelector('video');
+                    return !v.seeking && !v.error && v.readyState >= 2;
+                }"""
+            )
+            assert demo["title"] in page.inner_text("#demoTitle")
+            assert demo.get("goal", goals[scene]) in page.inner_text("#demoGoal")
+            assert (
+                page.locator("#tryScene").evaluate(
+                    "a => new URL(a.href).searchParams.get('task')"
+                )
+                == scene
+            )
+    print(f"PASS: {len(demos)} offline videos, posters and scene links")
 
 
 def test(page, home):
@@ -158,6 +217,7 @@ if __name__ == "__main__":
                 if r.url.startswith(("https:", "http:"))
                 else None,
             )
+            test_demos(page, home)
             test_catalog(page, home)
             test(page, home)
             assert not errors, errors

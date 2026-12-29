@@ -28,7 +28,9 @@ Open `web/dual/index.html` locally for 50 tasks grouped in the task menu. The or
 
 打开本地 `web/dual/index.html`，任务下拉框按类别提供 50 项练习，原有双臂抬锅、积木堆叠和[双色分拣](docs/dual-scenes.zh-CN.md)三项完整保留。选中任务后，其说明会显示在画面上方。用主视角观察双臂配合，用左右腕相机分别对准夹爪。默认独立控制，开启「双臂同步」后可同时移动或开合，按 Esc 取消同步。任务下拉框使用浏览器原生键盘选择。[操作示例与 JavaScript 接口 · Dual-arm guide](docs/dual.md)
 
-[![Two Panda arms ready to grab a pot by its handles and lift it onto the stove · 双臂准备夹住两侧锅柄，将小锅抬到灶台](docs/dual-preview.png)](docs/dual.md)
+Drag the arrows or rotation rings on either side, or switch to buttons. Use the pencil to edit the goal without resetting the scene. 两臂各有平移箭头与旋转环，支持同步拖动、Shift 精细控制、按钮和数值输入。点击目标旁的铅笔即可原地换目标。
+
+[![Dual-arm drag controls · 双臂拖拽与抬锅演示](web/demos/lift_pot.jpg)](web/demos/lift_pot.mp4)
 
 ### [Single arm · 单臂仿真](docs/guide.zh-CN.md#单臂仿真)
 
@@ -115,6 +117,7 @@ Browser regressions load the `file://` pages offline and require Playwright plus
 # Node Playwright
 node tests/check_entry.cjs
 node tests/check_dual.cjs
+node tests/check_instruction.cjs
 
 # Python Playwright
 python3 tests/check_camera_controls.py

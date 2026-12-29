@@ -14,6 +14,24 @@
 其余模型、材质和源文件均已打包，断网也能运行。浏览器需支持 WebGL、WebAssembly 和
 `DecompressionStream`。
 
+## 实测视频
+
+打开解压后的 `index.html`，点「实测视频」即可离线观看单臂、双臂各 10 条录像，或点下面的封面打开 MP4。
+
+| 单臂 · 桌面取碗 · 16.0 秒 | 双臂 · 抬锅 · 18.7 秒 |
+| --- | --- |
+| [![桌面取碗](skydive-in-robotics/web/demos/spatial03.jpg)](skydive-in-robotics/web/demos/spatial03.mp4) | [![双臂抬锅](skydive-in-robotics/web/demos/lift_pot.jpg)](skydive-in-robotics/web/demos/lift_pot.mp4) |
+
+这些是 [Responses 视觉闭环](performance/BENCHMARK.md#受控-responses-闭环) 的精选成功样本，不能用来估算全场景成功率。
+GPT-6.3 Astra 看仿真截图后决定 XYZ 增量与夹爪动作，工具操作页面控件。视频以原速保留模型等待，
+标注的耗时从首帧算到末次观测回执，片尾另含结果复核。4 条双臂录像使用自定义目标，播放器下方显示实际指令。
+
+## 在同一布局换目标
+
+单臂、双臂页面都可以点目标旁的铅笔，输入一句话后按回车。物体、夹持状态和相机保持原位。
+页面修改只更新任务说明。要让模型接着执行，在 MCP 会话中明确要求换目标，或在受控基准里重复使用
+`--goal`（[连续任务示例](performance/BENCHMARK.md#受控-responses-闭环)）。
+
 ## 独立站点部署
 
 `gh-pages` 分支用于发布同一份静态站点：部署后的根目录 `index.html` 是含 100 个任务的
@@ -24,7 +42,7 @@
 
 在仓库根目录构建和验证与独立站点同结构的离线包（构建仅需 Python 3，验证另需 Python
 Playwright 和 Chrome）。`check_package.py` 会在断网模式下解包，检查 100 个场景入口、
-搜索与臂型筛选、四条主入口和真实动作：
+搜索与臂型筛选、四条主入口、真实动作和录像播放：
 
 ```sh
 python3 skydive-in-robotics/packaging/package_sim.py --output /tmp/MiniSkydive-Simulator.zip
@@ -49,7 +67,7 @@ python3 -m http.server 8017 --bind 127.0.0.1 --directory skydive-in-robotics/web
 | 单臂数值专注版 | `http://127.0.0.1:8017/index.html?control=numeric#focus` | `?control=numeric#focus` 直达紧凑数值布局，默认打开桌面取碗场景，适合直接观察两路画面和操作基座 XYZ 输入框。 |
 | 单臂数值完整版 | `http://127.0.0.1:8017/index.html?control=numeric#sim` | `?control=numeric#sim` 保留完整页面和 50 项场景菜单；先选择任意单臂任务，再直接输入增量或目标坐标。 |
 | 单臂拖拽控制 | `http://127.0.0.1:8017/index.html?control=axis#sim` | 完整页面中可用三维控制轴拖动平移和旋转，并可拖动主画面调整视角。 |
-| 双臂仿真 | `http://127.0.0.1:8017/dual/index.html` | 在 50 个分组任务中选择，页面显示当前任务说明；支持左右独立控制、双臂同步和三路相机。 |
+| 双臂仿真 | `http://127.0.0.1:8017/dual/index.html` | 左右各有 XYZ 箭头和旋转环，可独立或同步拖动，按住 Shift 微调；也可切换按钮或输入增量。 |
 
 数值面板支持输入相对增量（如 `10 -5 0`）后按回车，也可切换到“目标”输入基座系
 绝对坐标。完整控制台 `?control=axis#sim` 另提供每轴 `1/5/10/25/50 mm` 微调按钮与
@@ -98,10 +116,10 @@ MiniSkydive 每轮把点击输入框、输入 XYZ、按回车放在同一段回�
 ## 用 Claude Code / MCP 操作仿真
 
 [Claude Code MCP 使用与验证文档](performance/claude_sim_mcp.md) 介绍如何用本地
-stdio MCP 的四个工具操作全部 100 个单臂和双臂场景：用 `reset` 选场景，`act` 执行数值增量与
+stdio MCP 的五个工具操作全部 100 个单臂和双臂场景：用 `reset` 选场景，`set_goal` 原地换目标，`act` 执行数值增量与
 夹爪动作，`observe` 刷新画面，`recall` 对照本轮较早的 1–2 张图。原生 Claude Code
 启动器交互选场景时单臂默认 `compact`，指定场景时默认 `metric`，双臂始终为 `raw`。
-启动器每次重置限 15 批动作或 180 秒，结束时汇总模型与速度档回执。
+启动器每轮目标限 15 批动作或 180 秒，结束时汇总模型与速度档回执。
 
 [受控 Responses 基准](performance/BENCHMARK.md#受控-responses-闭环) 用同一套仿真工具
 比较三种图片历史策略，默认单臂 `compact`、双臂 `raw`。默认 `adaptive` 通常只发送

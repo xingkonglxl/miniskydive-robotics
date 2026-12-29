@@ -64,16 +64,24 @@ def test_scene(scene):
     moved = call("step", {"joints": [1, 0, 0, 0, 0, 0, 0], "gripper": -5})
     check(near(moved["jointsDeg"], [start["jointsDeg"][0] + 1, *start["jointsDeg"][1:]])
           and moved["gripperMm"] == start["gripperMm"] - 5, "场景切换后增量控制异常")
+    updated = call("setInstruction", "  自定义当前目标    保持布局  ")
+    check(updated["instruction"] == "自定义当前目标 保持布局"
+          and updated["sceneId"] == moved["sceneId"]
+          and updated["revision"] > moved["revision"]
+          and near(updated["jointsDeg"], moved["jointsDeg"])
+          and near(updated["tcp"]["positionMm"], moved["tcp"]["positionMm"])
+          and updated["gripperMm"] == moved["gripperMm"],
+          "更新目标不应重置场景、机械臂或夹爪")
     obs = call("observe")
     # Separate RPC calls may straddle a physics tick. The position can change
     # by a final decimal place as the servos settle, even at the same revision.
     observed = obs["state"]
-    check(all(observed[k] == moved[k] for k in moved if k not in ("tcp", "jointsDeg"))
-          and near(observed["jointsDeg"], moved["jointsDeg"], 2e-5)
-          and near(observed["tcp"]["positionMm"], moved["tcp"]["positionMm"], 2e-5)
-          and same_rotation(observed["tcp"]["quaternion"], moved["tcp"]["quaternion"])
+    check(all(observed[k] == updated[k] for k in updated if k not in ("tcp", "jointsDeg"))
+          and near(observed["jointsDeg"], updated["jointsDeg"], 2e-5)
+          and near(observed["tcp"]["positionMm"], updated["tcp"]["positionMm"], 2e-5)
+          and same_rotation(observed["tcp"]["quaternion"], updated["tcp"]["quaternion"])
           and all(abs(math.remainder(a - b, 360)) < 2e-5
-                  for a, b in zip(observed["tcp"]["rpyDeg"], moved["tcp"]["rpyDeg"])),
+                  for a, b in zip(observed["tcp"]["rpyDeg"], updated["tcp"]["rpyDeg"])),
           "同步观测与控制结果不一致")
     for key in ("main", "wrist"):
         png = base64.b64decode(obs[key].split(",")[1], validate=True)
@@ -86,6 +94,11 @@ def test_scene(scene):
           and near(restored["tcp"]["positionMm"], start["tcp"]["positionMm"])
           and near(restored["tcp"]["quaternion"], start["tcp"]["quaternion"]),
           f"{scene['title']} 重置异常")
+    check(restored["instruction"] == updated["instruction"], "重置不应丢失当前目标")
+    default = call("setInstruction", scene["instruction"])
+    check(default["instruction"] == scene["instruction"]
+          and near(default["jointsDeg"], restored["jointsDeg"]),
+          "恢复默认目标不应重置场景或机械臂")
     print("通过 ", scene["title"], "场景切换、动作、同步双相机观测及重置")
 
 
@@ -98,6 +111,22 @@ def test_controls():
         call("setControls", patch)
         check(call("getState")["controls"] == expected, f"控制面板开关异常 {patch}")
     print("通过  独立切换关节与末端控制面板")
+
+
+def test_instruction_validation():
+    for bad in ([], [""], ["   "], ["第一行\n第二行"], ["目标\t动作"], ["目标\x7f"],
+                ["目\x85标"], ["目\u2028标"], ["目\u2029标"],
+                ["🥣" * 301], ["\ud800"], [None], [42], ["重复", "指令"]):
+        try:
+            call("setInstruction", *bad)
+        except RuntimeError as exc:
+            check("无效的方法或参数" in str(exc), f"桥接没有拒绝非法目标: {bad!r}")
+            continue
+        raise AssertionError(f"无效目标被接受: {bad!r}")
+    goal = "🥣" * 300
+    updated = call("setInstruction", f"  {goal}  ")
+    check(updated["instruction"] == goal, "300 码点 Unicode 目标未被完整接受")
+    print("通过  目标文本校验、空白归一化与 Unicode 码点长度")
 
 
 def test_step():
@@ -188,7 +217,7 @@ def run(all_scenes=False):
     original = start["sceneId"]
     check(original in ids, "当前场景不在场景列表中")
     try:
-        if not all_scenes:
+        if not all_scenes or ids[0] == original:
             call("selectScene", next(i for i in ids if i != original))
         for scene in scenes:
             if all_scenes or scene["id"] == original:
@@ -196,13 +225,16 @@ def run(all_scenes=False):
         test_controls()
         test_step()
         test_motion()
+        test_instruction_validation()
         print("通过  所有响应均符合公开接口的数据字段约定")
     finally:
         call("selectScene", original)
+        call("setInstruction", start["instruction"])
         call("reset")
         call("setControls", start["controls"])
         final = call("getState")
-        check(final["sceneId"] == original and final["controls"] == start["controls"],
+        check(final["sceneId"] == original and final["instruction"] == start["instruction"]
+              and final["controls"] == start["controls"],
               "未能恢复原场景和控制面板")
 
 

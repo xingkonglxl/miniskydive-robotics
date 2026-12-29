@@ -37,7 +37,7 @@ from claude_sim_mcp import (
     dispatch,
     task,
 )
-from numeric_bench import DUAL_SCENES, HOLD_SCENES
+from numeric_bench import DUAL_SCENES, normalize_goal, resolve_goal
 from skydive_agent.config import LLMConfig
 from skydive_agent.llm import responses_bridge as bridge
 
@@ -65,7 +65,7 @@ class History:
         self.items = [{"role": "user", "content": prompt}]
         self.details = {}
         self.wire = []
-        self.last_image = None
+        self.images = []
 
     def describe(self, ref, payload):
         data = base64.b64decode(payload, validate=True)
@@ -82,18 +82,25 @@ class History:
         return self.details[ref]
 
     def add_tool_output(self, call, receipt, content):
-        out = {
-            "type": "function_call_output",
-            "call_id": call["call_id"],
-            "output": content[0]["text"],
-        }
-        self.items.extend((call, out))
+        text = content[0]["text"]
+        if "call_id" in call:
+            self.items.extend(
+                (
+                    call,
+                    {
+                        "type": "function_call_output",
+                        "call_id": call["call_id"],
+                        "output": text,
+                    },
+                )
+            )
+        else:
+            self.items[0]["content"] += "\n初始观察：" + text
         payloads = [block["data"] for block in content if block["type"] == "image"]
         if not payloads:
             # A text-only refusal does not invalidate the current image.
             if self.policy == "adaptive" and len(self.wire) > 1:
-                parts = self.last_image["output"]
-                self.last_image["output"] = [parts[0], parts[-1]]
+                self.images = self.images[-1:]
                 self.wire = self.wire[-1:]
             return []
         refs = receipt.get("image_order", [receipt.get("frame")])
@@ -105,27 +112,25 @@ class History:
         ):
             raise TrialError("tool images do not end with the current frame")
         if self.policy != "full":
-            if self.last_image:
-                self.last_image["output"] = self.last_image["output"][0]["text"]
+            self.images = []
             self.wire = []
-            self.last_image = out
-        parts = [{"type": "input_text", "text": out["output"]}]
         start = -1 if self.policy == "latest" else 0
         for ref, payload in zip(refs[start:], payloads[start:]):
             self.wire.append(self.describe(ref, payload))
-            parts.append(
+            self.images.append(
                 {
                     "type": "input_image",
                     "image_url": "data:image/jpeg;base64," + payload,
                 }
             )
-        out["output"] = parts
         return refs
 
 
 def tools_payload(sim, policy):
     payload = []
     for tool in dispatch(sim, "tools/list", {})["tools"]:
+        if tool["name"] in ("reset", "set_goal"):
+            continue
         if tool["name"] == "recall" and policy != "adaptive":
             continue
         payload.append(
@@ -208,7 +213,9 @@ def model_request(client, args, history, tools, record):
         )
         body = {
             "model": args.model,
-            "input": history.items,
+            # Keep the actual vision input in user content. Some adapters only
+            # detect images here, not inside a function_call_output.
+            "input": [*history.items, {"role": "user", "content": history.images}],
             "tools": tools,
             "parallel_tool_calls": False,
             "stream": True,
@@ -337,6 +344,7 @@ def summarize(stats, wall_ms, batches, recalls, finish):
             "final_response": final_ms,
             "tool_calls_total": tool_total,
             "reset": tool_totals["reset"],
+            "set_goal": tool_totals["set_goal"],
             "act": tool_totals["act"],
             "recall": tool_totals["recall"],
             "observe": tool_totals["observe"],
@@ -356,6 +364,30 @@ def parse_args(argv=None):
     parser.add_argument(
         "--scene", choices=ALL_SCENES, metavar="ID", default="spatial03"
     )
+    parser.add_argument(
+        "--goal",
+        action="append",
+        type=normalize_goal,
+        metavar="TEXT",
+        help="可重复指定目标，在同一张桌面连续执行；只在首次启动时初始化布局",
+    )
+    policy = parser.add_mutually_exclusive_group()
+    policy.add_argument(
+        "--keep-closed",
+        dest="keep_closed",
+        action="store_true",
+        help=(
+            "目标完成后保持夹紧；省略时仅目录中带 hold 的原始目标保持夹紧，"
+            "自定义目标按目标语义判断"
+        ),
+    )
+    policy.add_argument(
+        "--release",
+        dest="keep_closed",
+        action="store_false",
+        help="目标完成后松开并退开",
+    )
+    parser.set_defaults(keep_closed=None)
     parser.add_argument("--view", choices=VIEWS, default="compact")
     parser.add_argument("--model", choices=bridge.MODELS, default=bridge.GPT)
     parser.add_argument("--effort", default="low")
@@ -377,6 +409,8 @@ def parse_args(argv=None):
         help="Show the complete simulator workbench (default) or focus mode",
     )
     args = parser.parse_args(argv)
+    if args.goal and len(args.goal) > 1 and args.keep_closed is not None:
+        parser.error("连续目标请在各自的目标中写明保持或放置要求")
     if args.effort not in bridge.EFFORTS[args.model]:
         parser.error(f"{args.model} 不支持推理强度 {args.effort}")
     if args.tier and args.model != bridge.GPT:
@@ -391,24 +425,39 @@ def parse_args(argv=None):
 class Trial:
     """Own one scene trial, its tool state, timing records, and final verification."""
 
-    def __init__(self, args):
+    def __init__(self, args, *, index=0, sim=None):
         self.args = args
+        goals = args.goal or [None]
+        custom = goals[index]
+        self.goal, self.keep_closed = resolve_goal(args.scene, custom, args.keep_closed)
         self.root = args.out_dir.expanduser().absolute()
+        if len(goals) > 1:
+            self.root /= f"round-{index + 1:02d}"
         self.root.mkdir(parents=True, mode=0o700, exist_ok=False)
-        self.sim = Simulator(
+        self.sim = sim or Simulator(
             self.root,
-            Recorder(self.root / "evidence"),
             view=args.view,
             limit_trial=True,
             ui_timeout_ms=args.ui_timeout,
             auto_review=args.history == "adaptive",
             focus_ui=args.ui_mode == "focus",
             trial_scene=args.scene,
+            initial_goal=custom,
+            initial_hold=self.keep_closed,
         )
+        self.sim.recorder = Recorder(self.root / "evidence")
         self.tools = tools_payload(self.sim, args.history)
         view = "raw" if args.scene in DUAL_SCENES else args.view
         self.history = History(
-            task(args.scene, view, recall=args.history == "adaptive"), args.history
+            task(
+                args.scene,
+                view,
+                recall=args.history == "adaptive",
+                goal=custom,
+                hold=self.keep_closed,
+                initialized=True,
+            ),
+            args.history,
         )
         self.stats = []
         self.started = now()
@@ -480,6 +529,9 @@ class Trial:
                 "batches": receipt.get("batches"),
                 "recalls": receipt.get("recalls"),
                 "reason": receipt.get("reason"),
+                "goal": receipt.get("goal"),
+                "goal_changed": bool(receipt.get("goal_changed")),
+                "layout_reset": receipt.get("layout_reset"),
                 "auto_review": bool(auto_review),
                 "auto_review_order": (
                     auto_review.get("image_order") if auto_review else None
@@ -487,6 +539,8 @@ class Trial:
                 "images_received": len(refs),
             }
         )
+        if "call_id" not in call and (not refs or receipt.get("goal") != self.goal):
+            raise TrialError("initial observation failed or returned the wrong goal")
         if self.sim.worker is None:
             self.finish = "simulator_closed"
             self.error = receipt_text
@@ -497,6 +551,11 @@ class Trial:
         return True
 
     def loop(self, client):
+        # Scene and objective belong to the caller, never to the model.
+        if self.sim.worker is None:
+            self.run_tool(None, {"name": "reset"}, {"scene": self.args.scene})
+        else:
+            self.run_tool(None, {"name": "set_goal"}, {"goal": self.goal})
         request_limit = MAX_BATCHES + MAX_RECALLS + 12
         for request_index in range(request_limit):
             if (
@@ -507,8 +566,6 @@ class Trial:
                 break
             response, calls = self.request_model(client, request_index)
             if not calls:
-                if self.sim.worker is None:
-                    raise TrialError("model finished before resetting the scene")
                 self.final_answer = response_text(response).strip()
                 if not self.final_answer:
                     raise TrialError("model returned an empty final answer")
@@ -527,15 +584,8 @@ class Trial:
                 tool_args = json.loads(call["arguments"])
             except ValueError:
                 raise TrialError("model returned invalid tool arguments") from None
-            name = call["name"]
-            if request_index == 0 and not (
-                name == "reset" and tool_args == {"scene": self.args.scene}
-            ):
-                raise TrialError("first tool call must reset the requested scene")
-            if request_index > 0 and name == "reset":
-                raise TrialError("reset retry is not allowed within one trial")
-            if name == "recall" and self.args.history != "adaptive":
-                raise TrialError("recall is disabled for this history policy")
+            if call["name"] not in {tool["name"] for tool in self.tools}:
+                raise TrialError("model requested a disabled tool")
             if not self.run_tool(request_index, call, tool_args):
                 break
         else:
@@ -544,7 +594,7 @@ class Trial:
     def verify(self):
         if not self.sim.worker:
             return {"captured": False}
-        required_seconds = 4 if self.args.scene in HOLD_SCENES else 2
+        required_seconds = 4 if self.keep_closed else 2
         wait_seconds = 0.0
         if self.last_observation_at is not None:
             wait_seconds = max(
@@ -556,14 +606,14 @@ class Trial:
                 sleep(wait_seconds)
             wait_ms = round((now() - verify_started) * 1000)
             capture_started = now()
-            captured = self.sim.worker.capture_named("verified.jpg")
+            captured = self.sim.worker.capture_named(str(self.root / "verified.jpg"))
             (self.root / "final_state.json").write_text(
                 json.dumps(captured["state"], ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
             return {
                 "captured": True,
-                "path": captured["path"],
+                "path": "verified.jpg",
                 "bytes": captured["bytes"],
                 "after_last_observation_ms": (
                     round((now() - self.last_observation_at) * 1000)
@@ -581,7 +631,7 @@ class Trial:
                 "elapsed_ms": round((now() - verify_started) * 1000),
             }
 
-    def finish_and_summarize(self):
+    def finish_and_summarize(self, *, last=True):
         try:
             try:
                 with httpx.Client(
@@ -600,7 +650,8 @@ class Trial:
         finally:
             close_started = now()
             try:
-                self.sim.close()
+                if last or self.error or self.finish != "final_message":
+                    self.sim.close()
             except Exception as exc:
                 self.error = self.error or "browser close failed: " + _error_text(exc)
             close_ms = round((now() - close_started) * 1000)
@@ -612,6 +663,9 @@ class Trial:
         summary.update(
             {
                 "scene": self.args.scene,
+                "goal": self.goal,
+                "goal_source": "custom" if self.args.goal is not None else "catalog",
+                "keep_closed": self.keep_closed,
                 "view": self.sim.view,
                 "requested_view": self.args.view,
                 "requested_model": self.args.model,
@@ -636,7 +690,20 @@ class Trial:
 def main(argv=None):
     args = parse_args(argv)
     bridge.require_bridge()
-    return Trial(args).finish_and_summarize()
+    count = len(args.goal or [None])
+    if count > 1:
+        args.out_dir.expanduser().mkdir(mode=0o700, parents=True, exist_ok=False)
+    sim = None
+    try:
+        for index in range(count):
+            trial = Trial(args, index=index, sim=sim)
+            sim = trial.sim
+            if trial.finish_and_summarize(last=index + 1 == count):
+                return 1
+        return 0
+    finally:
+        if sim and sim.worker:
+            sim.close()
 
 
 if __name__ == "__main__":

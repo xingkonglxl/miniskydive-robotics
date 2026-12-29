@@ -27,6 +27,45 @@ PROJECT = Path(__file__).resolve().parents[1]
 DEFAULT_WEB_ROOT = PROJECT / "skydive-in-robotics" / "web"
 
 CLAUDE_MODELS = ("claude-opus-5-6", "claude-sonnet-5-6")
+GOAL_MAX_LENGTH = 300
+
+
+def normalize_goal(value: str) -> str:
+    """Validate a user-supplied goal without deriving actions from its wording."""
+    if not isinstance(value, str):
+        raise ValueError("目标必须是文本")
+    if re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]", value):
+        raise ValueError("目标只能包含单行可见文本")
+    goal = " ".join(value.split())
+    if not goal:
+        raise ValueError("目标不能为空")
+    if len(goal) > GOAL_MAX_LENGTH:
+        raise ValueError(f"目标不能超过 {GOAL_MAX_LENGTH} 个字符")
+    return goal
+
+
+def finish_instruction(keep_closed: bool | None) -> str:
+    """Describe a completion policy independently of any scene or object."""
+    if keep_closed is True:
+        return "目标达成后保持夹紧，不要主动松开或重抓。"
+    if keep_closed is False:
+        return "若有夹持，释放前看图确认目标到位，再松开并退开。"
+    return (
+        "结束时依据当前目标语义判断是否保持夹紧或松开退开，不要沿用先前目标的完成假设。"
+    )
+
+
+def resolve_goal(
+    scene: str, goal: str | None = None, hold: bool | None = None
+) -> tuple[str, bool | None]:
+    """Resolve a goal and its completion policy without changing the layout."""
+    defaults = DUAL_SCENES if scene in DUAL_SCENES else SCENES
+    current = defaults[scene] if goal is None else normalize_goal(goal)
+    if hold is not None and not isinstance(hold, bool):
+        raise ValueError("hold must be a boolean or None")
+    if goal is None and hold is None:
+        hold = scene in HOLD_SCENES
+    return current, hold
 
 
 def load_scenes(path: Path = DEFAULT_WEB_ROOT / "src" / "catalog.js"):
@@ -129,6 +168,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = loop_bench.case_parser(numeric=True)
     parser.add_argument(
         "--scene", choices=[*SCENES, *DUAL_SCENES], metavar="ID", default="spatial03"
+    )
+    parser.add_argument(
+        "--goal",
+        type=normalize_goal,
+        metavar="TEXT",
+        help="覆盖当前布局的目标文本；不改变场景、物体坐标或机械臂初始位姿",
     )
     parser.add_argument("--sim-prompt", action="store_true")
     parser.add_argument(
@@ -241,12 +286,14 @@ def make_worker_class(
     web_root: Path,
     *,
     scene: str = "spatial03",
+    goal: str | None = None,
     compact_ui: bool = False,
     focus_ui: bool = True,
 ) -> type[Any]:
     """Build a BrowserWorker subclass bound to one local web-app root."""
 
     dual = scene in DUAL_SCENES
+    expected_goal, _ = resolve_goal(scene, goal)
 
     class LocalWebWorker(bench.BrowserWorker):
         def __init__(self, out_dir: Path, control: str, log: Any) -> None:
@@ -316,6 +363,18 @@ def make_worker_class(
             else:
                 route.abort()
 
+        def _initial_state(self, page):
+            state = page.evaluate(
+                "goal => goal ? window.skydive.setInstruction(goal) : window.skydive.getState()",
+                expected_goal if goal is not None else None,
+            )
+            if (
+                state.get("sceneId") != scene
+                or state.get("instruction") != expected_goal
+            ):
+                raise RuntimeError(f"页面初始场景或目标异常: {state.get('sceneId')}")
+            return state
+
         def _setup_page(self, page: Any) -> None:
             page.route("**/*", self._serve)
             requested_url = self._navigation_url()
@@ -329,12 +388,7 @@ def make_worker_class(
                 for side in ("left", "right"):
                     page.locator(f"#{side}XYZ").wait_for(state="visible")
                 self._wait_stable(page)
-                state = page.evaluate("window.skydive.getState()")
-                if (
-                    state["sceneId"] != scene
-                    or state["instruction"] != DUAL_SCENES[scene]
-                ):
-                    raise RuntimeError("双臂任务不匹配")
+                state = self._initial_state(page)
                 self._setup_info = dict(
                     url=page.url,
                     motion_mode="dual",
@@ -368,12 +422,7 @@ def make_worker_class(
                 )
             self._wait_stable(page, 4500)
 
-            state = page.evaluate("window.skydive.getState()")
-            if (
-                state.get("sceneId") != scene
-                or state.get("instruction") != SCENES[scene]
-            ):
-                raise RuntimeError(f"页面初始场景异常: {state.get('sceneId')}")
+            state = self._initial_state(page)
             axis_mode = page.evaluate("document.body.classList.contains('axis-mode')")
             if compact_ui and not page.evaluate(
                 "document.body.classList.contains('numeric-mode')"
@@ -414,6 +463,7 @@ def make_worker_class(
         def _save_setup(self, state):
             self._setup_info.update(
                 scene=state,
+                goal=expected_goal,
                 control=self.control,
                 viewport=self.viewport,
                 device_scale_factor=bench.DSF,
@@ -490,8 +540,9 @@ async def main(argv: list[str] | None = None) -> int:
     web_root = args.web_root.expanduser().resolve()
     if not (web_root / "index.html").is_file():
         raise RuntimeError(f"本地仿真网页不存在: {web_root / 'index.html'}")
-    if args.scene in DUAL_SCENES:
-        goal = DUAL_SCENES[args.scene]
+    dual = args.scene in DUAL_SCENES
+    goal, keep_closed = resolve_goal(args.scene, args.goal)
+    if dual:
         instructions = (
             "只用仿真页可见的 XYZ 增量框、夹爪、同步与坐标系控件。"
             "默认使用两臂共用的世界系：画面向右 +X，向远处 +Y，上升 +Z。"
@@ -500,15 +551,10 @@ async def main(argv: list[str] | None = None) -> int:
             "若需抓取，抓取前和抬起后均须看新图。不读取源码、物体状态或调用其他应用。"
         )
     else:
-        goal = SCENES[args.scene]
         instructions = control_instructions(
             "target" if args.target_xyz else args.control
         )
-    instructions += (
-        "从新图和夹爪读数确认物体稳定悬空后保持夹紧，不要放下或重抓。"
-        if args.scene in HOLD_SCENES
-        else "若有夹持，放置后松开夹爪。退开后看图确认目标稳定在指定位置再结束。"
-    )
+    instructions += finish_instruction(keep_closed)
     if args.batch_xyz:
         instructions += (
             "\n只用增量，输入框有蓝边且为空时直接 type 和 press Enter。标准俯视抓取，"
@@ -531,7 +577,11 @@ async def main(argv: list[str] | None = None) -> int:
         )
 
     worker_factory = make_worker_class(
-        bench, web_root, scene=args.scene, compact_ui=args.compact_ui
+        bench,
+        web_root,
+        scene=args.scene,
+        goal=args.goal,
+        compact_ui=args.compact_ui,
     )
     cli = None
     if args.claude:
@@ -550,6 +600,8 @@ async def main(argv: list[str] | None = None) -> int:
         {
             "web_root": str(web_root),
             "scene": args.scene,
+            "goal": goal,
+            "keep_closed": keep_closed,
             "compact_ui": args.compact_ui,
             "sim_prompt": args.sim_prompt,
             "prompt_mode": next(

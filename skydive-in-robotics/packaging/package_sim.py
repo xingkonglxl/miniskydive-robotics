@@ -1,6 +1,7 @@
 """Build the offline simulator ZIP in the working directory (standard library only)."""
 
 import argparse
+import json
 import re
 from hashlib import sha256
 from html.parser import HTMLParser
@@ -15,6 +16,7 @@ DEFAULT_ZIP = Path(f"{ROOT}.zip")
 ASSETS = {
     "": "index.html",
     "assets": "food.js github.svg panda-assets.js panda-star.webp star.svg wood.js",
+    "demos": "index.js",
     "dual": "index.html physics.js simulation.js style.css tasks.js ui.js view.js",
     "licenses": (
         "RoboTwin-LICENSE.txt food.txt mujoco-LICENSE.txt mujoco-NOTICE.txt "
@@ -22,8 +24,8 @@ ASSETS = {
         "panda-NOTICE.txt three.txt wood.txt"
     ),
     "src": (
-        "bridge.js catalog.js focus.css gizmo.js input.js kinematics.js kitchen.js "
-        "physics.js props.js robot-shapes.js scene.js simulation.js style.css "
+        "bridge.js catalog.js controls.css focus.css gizmo.js input.js kinematics.js kitchen.js "
+        "instruction.js physics.js props.js robot-shapes.js scene.js simulation.js style.css "
         "tabletop.js tcp.css tcp.js ui.js welcome.css welcome.js xyz.js"
     ),
     "vendor": "mujoco.js three.min.js",
@@ -54,6 +56,31 @@ class References(HTMLParser):
                 self.paths.add(target.path)
 
 
+def demo_files(index):
+    """Include only the poster and recording named by each demo, in list order."""
+    if index.is_symlink() or not index.is_file():
+        raise SystemExit("Missing or unsafe video index")
+    text = index.read_text(encoding="utf-8").strip()
+    prefix = "window.RobotDemos = "
+    if not text.startswith(prefix) or not text.endswith(";"):
+        raise SystemExit("Invalid video index")
+    demos = json.loads(text[len(prefix) : -1])
+    if not isinstance(demos, list):
+        raise SystemExit("Expected a list of videos")
+    seen = set()
+    for demo in demos:
+        scene = demo.get("id") if isinstance(demo, dict) else None
+        if not isinstance(scene, str) or not re.fullmatch(
+            r"[a-z][a-z0-9_]{0,63}", scene
+        ):
+            raise SystemExit("Invalid video scene ID")
+        if scene in seen:
+            raise SystemExit(f"Duplicate video scene ID: {scene}")
+        seen.add(scene)
+        yield f"{scene}.jpg"
+        yield f"{scene}.mp4"
+
+
 def files():
     yield f"{ROOT}/index.html", HERE / "launcher.html"
     yield f"{ROOT}/LICENSE.txt", HERE.parent / "LICENSE"
@@ -61,7 +88,10 @@ def files():
         directory = HERE.parent / "web" / folder
         if directory.is_symlink():
             raise SystemExit("Refusing symlink under web/")
-        for name in names.split():
+        filenames = names.split()
+        if folder == "demos":
+            filenames.extend(demo_files(directory / "index.js"))
+        for name in filenames:
             path = directory / name
             yield f"{ROOT}/{path.relative_to(HERE.parent).as_posix()}", path
 

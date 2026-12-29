@@ -28,8 +28,10 @@ from claude_sim_mcp import (
     Observe,
     Recall,
     Reset,
+    SetGoal,
     Simulator,
     server_config,
+    task,
 )
 from frame_archive import FrameArchive
 from launch_claude_sim import (
@@ -38,7 +40,13 @@ from launch_claude_sim import (
     summarize_session,
     report_session,
 )
-from numeric_bench import DUAL_SCENES, SCENES
+from numeric_bench import (
+    DUAL_SCENES,
+    GOAL_MAX_LENGTH,
+    SCENES,
+    normalize_goal,
+    resolve_goal,
+)
 from sim_bench import BlockedAction
 
 CAPTURED = []
@@ -107,7 +115,7 @@ def must_reject_value_error(operation):
         operation()
     except ValueError:
         return
-    raise AssertionError("invalid archive operation was accepted")
+    raise AssertionError("expected ValueError")
 
 
 def check_frame_archive():
@@ -147,13 +155,52 @@ def check_frame_archive():
     assert len(archive) == 0 and archive.current is None
     must_reject_value_error(lambda: archive.resolve(["f2"]))
     for bad in ({"max_frames": 1}, {"max_bytes": 0}):
-        try:
-            FrameArchive(**bad)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError(f"invalid archive limit accepted: {bad}")
+        must_reject_value_error(lambda: FrameArchive(**bad))
     print("PASS frame archive count/byte bounds, ordering and reset isolation")
+
+
+def check_goal_contract():
+    assert normalize_goal("  把红色方块移到目标框  ") == "把红色方块移到目标框"
+    assert (
+        normalize_goal("  把红色\u3000方块   移到目标框 ") == "把红色 方块 移到目标框"
+    )
+    boundary = "🥣" * GOAL_MAX_LENGTH
+    assert SetGoal(goal=f" {boundary} ").goal == boundary
+    for bad in (
+        None,
+        0,
+        "",
+        "   ",
+        "第一行\n第二行",
+        "带\t制表符",
+        "\x7f",
+        "目标\x85动作",
+        "目标\u2028动作",
+        "目标\u2029动作",
+        "\ud800",
+        "x" * (GOAL_MAX_LENGTH + 1),
+    ):
+        must_reject_value_error(lambda: normalize_goal(bad))
+    assert Reset(scene="spatial03", goal="  新目标  ").goal == "新目标"
+    assert SetGoal(goal="  新目标  ").goal == "新目标"
+    must_reject_value_error(lambda: Reset(scene="spatial03", goal=""))
+    must_reject_value_error(lambda: SetGoal(goal=""))
+    custom = "把桌上的任意物体移到指定位置"
+    prompt = task("spatial03", goal=custom)
+    assert custom in prompt
+    assert "黑碗" not in prompt and "白盘" not in prompt
+    assert "set_goal(goal=...)" in prompt and "不要为了换目标 reset" in prompt
+    assert "目标达成后保持夹紧" not in prompt
+    keep = task("spatial03", goal=custom, hold=True)
+    assert "目标达成后保持夹紧" in keep
+    continuing = task("lift_pot", goal="保持水平放回桌面", initialized=True)
+    assert "reset" not in continuing and "set_goal" not in continuing
+    assert "目标达成后保持夹紧" not in continuing
+    assert "目标达成后保持夹紧" in task("lift_pot")
+    assert resolve_goal("lift_pot") == (DUAL_SCENES["lift_pot"], True)
+    assert resolve_goal("lift_pot", "保持水平放回桌面")[1] is None
+    assert resolve_goal("spatial03", "保持夹持", True)[1] is True
+    print("PASS generic goal validation and prompt contract")
 
 
 def check_recall_limit():
@@ -428,6 +475,57 @@ async def check_alternate_view(view):
     print(f"PASS {view} single-arm screenshots, motion and directions")
 
 
+async def check_goal_switching(client):
+    first_goal = "把桌上的目标物移到指定区域，再按新画面核对"
+    second_goal = "把刚移动的物体取出来并放到旁边的空位"
+
+    initial = await capture(client, "reset", scene="spatial03")
+    moved = await capture(client, "act", frame=initial["frame"], steps=[[4, -2, 1]])
+    switched = await capture(client, "set_goal", goal=first_goal)
+    assert switched["scene"] == "spatial03" and switched["goal"] == first_goal
+    assert switched["goal_changed"] and switched["layout_reset"] is False
+    assert switched["batches"] == 0 and switched["elapsed_ms"] == 0
+    assert switched["frame_seq"] == 1 and switched["hold"] is None
+    assert math.dist(switched["xyz_mm"], moved["xyz_mm"]) < 0.5
+    assert switched["gripper_mm"] == moved["gripper_mm"]
+    await rejected(client, moved["frame"], [[1, 0, 0]])
+    await recall_rejected(client, [moved["frame"]], reason="failure_review")
+    resumed = await capture(client, "act", frame=switched["frame"], steps=[[1, 0, 0]])
+    assert abs(resumed["xyz_mm"][0] - switched["xyz_mm"][0] - 1) < 0.1
+
+    changed_again = await capture(client, "set_goal", goal=second_goal)
+    assert changed_again["goal"] == second_goal and changed_again["batches"] == 0
+    initial_custom = await capture(client, "reset", scene="spatial03", goal=first_goal)
+    assert initial_custom["goal"] == first_goal and initial_custom["elapsed_ms"] == 0
+    restored = await capture(client, "reset", scene="spatial03")
+    assert restored["goal"] == SCENES["spatial03"]
+
+    dual_initial = await capture(client, "reset", scene="lift_pot")
+    dual_moved = await capture(
+        client,
+        "act",
+        frame=dual_initial["frame"],
+        steps=[[3, 1, 0]],
+        arm="left",
+    )
+    dual_switched = await capture(client, "set_goal", goal=first_goal)
+    assert dual_switched["goal"] == first_goal
+    assert dual_switched["layout_reset"] is False and dual_switched["batches"] == 0
+    for side in ("left", "right"):
+        assert arm_pose(dual_switched, side) == arm_pose(dual_moved, side)
+    await rejected(client, dual_moved["frame"], [[1, 0, 0]], arm="both")
+    await recall_rejected(client, [dual_moved["frame"]], reason="failure_review")
+    dual_resumed = await capture(
+        client,
+        "act",
+        frame=dual_switched["frame"],
+        steps=[[0, 2, 0]],
+        arm="right",
+    )
+    assert_displacement(dual_switched, dual_resumed, "right", [0, 2, 0])
+    print("PASS goal changes preserve single/dual pose and invalidate prior frames")
+
+
 async def check_dual_arm(client):
     for scene, goal in DUAL_SCENES.items():
         initial = await capture(client, "reset", scene=scene)
@@ -575,10 +673,17 @@ async def check_dual_arm(client):
         lifted_z = arm_pose(lifted, side)[0][2]
         assert abs(lifted_z - start_z) < 2.5, (side, lifted_z, start_z)
         assert 30 < arm_pose(lifted, side)[1] < 42
+    assert lifted["hold"] is True
+    changed = await capture(client, "set_goal", goal="保持当前高度并松开双爪")
+    assert changed["hold"] is None and changed["frame_seq"] == 1
+    for side in ("left", "right"):
+        assert_displacement(lifted, changed, side, [0, 0, 0])
+        assert 30 < arm_pose(changed, side)[1] < 42
+    await rejected(client, lifted["frame"], ["open"], arm="both")
     released = await capture(
         client,
         "act",
-        frame=lifted["frame"],
+        frame=changed["frame"],
         steps=["open"],
         arm="both",
     )
@@ -637,6 +742,12 @@ def check_launcher_views():
         assert ("一格50mm" in payload["prompt"]) == uses_grid
         assert "mcp__single_arm__recall" in argv
         assert "recall" in payload["prompt"] and "reason" in payload["prompt"]
+
+    custom_goal = "把左侧物体移到右侧空位"
+    payload, args = printed("spatial03", "compact", "--goal", custom_goal)
+    assert custom_goal in payload["prompt"]
+    assert "--goal=" + custom_goal in args
+    assert "黑碗" not in payload["prompt"] and "白盘" not in payload["prompt"]
 
     for model in ("claude-opus-5-5", "claude-sonnet-5-6"):
         for flag in ("--fast", "--standard"):
@@ -708,22 +819,24 @@ def check_cli_recording():
     for invalid in (
         lambda: server_config(view="other"),
         lambda: server_config(scene="missing"),
+        lambda: server_config(goal="   "),
         lambda: Simulator(Path("."), view="other"),
     ):
-        try:
-            invalid()
-        except ValueError:
-            pass
-        else:
-            raise AssertionError("invalid view or scene accepted")
+        must_reject_value_error(invalid)
     with TemporaryDirectory(prefix="claude-sim-record-cli-") as tmp:
         ready_file = Path(tmp) / "tools-ready"
-        ready_config = server_config(ready_file=ready_file, scene="block")
+        ready_config = server_config(
+            ready_file=ready_file, scene="block", goal="  -X方向移动夹爪  "
+        )
         assert ready_config["args"][-2:] == [
             "--ready-file",
             str(ready_file.absolute()),
         ]
-        assert ready_config["args"][-4:-2] == ["--scene", "block"]
+        assert ready_config["args"][-5:-2] == [
+            "--scene",
+            "block",
+            "--goal=-X方向移动夹爪",
+        ]
         env = {**os.environ, **ready_config["env"]}
         process = subprocess.Popen(
             [ready_config["command"], *ready_config["args"]],
@@ -751,9 +864,13 @@ def check_cli_recording():
         process.stdin.write(json.dumps(tools_list) + "\n")
         process.stdin.flush()
         listed = json.loads(process.stdout.readline())
-        assert listed["id"] == 2 and len(listed["result"]["tools"]) == 4
+        assert listed["id"] == 2 and len(listed["result"]["tools"]) == 5
         reset = next(t for t in listed["result"]["tools"] if t["name"] == "reset")
         assert reset["inputSchema"]["properties"]["scene"]["enum"] == ["block"]
+        set_goal = next(t for t in listed["result"]["tools"] if t["name"] == "set_goal")
+        assert set_goal["inputSchema"]["properties"]["goal"]["maxLength"] == (
+            GOAL_MAX_LENGTH
+        )
         wrong = {"name": "reset", "arguments": {"scene": "lift_pot"}}
         call = dict(tools_list, id=3, method="tools/call", params=wrong)
         process.stdin.write(json.dumps(call) + "\n")
@@ -800,16 +917,21 @@ def check_cli_recording():
                 "--record-dir",
                 str(raw_dir),
                 "--limit-trial",
+                "--goal",
+                "  自定义当前目标  ",
             ],
             check=True,
             capture_output=True,
             text=True,
         )
         config = json.loads(emitted.stdout)["mcpServers"]["single_arm"]
-        assert config["args"][-5:-1] == [
+        assert config["args"][-6:-4] == [
             "--view",
             "raw",
+        ]
+        assert config["args"][-4:-1] == [
             "--limit-trial",
+            "--goal=自定义当前目标",
             "--record-dir",
         ]
         assert not raw_dir.exists()
@@ -1040,9 +1162,10 @@ def check_trial_limit():
     assert not response_info(sim.call("observe", Observe()))["error"]
     assert sim.batches == MAX_BATCHES
 
-    def reset(scene):
+    def reset(scene, goal=None):
         sim.archive.reset()
         sim.scene = scene
+        sim.goal = goal or ALL_SCENES[scene]
         sim.dual = False
         sim.last = {None: ([0.0, 0.0, 100.0], 80.0)}
         sim.archive.add("start", b"jpeg", tool="reset")
@@ -1117,7 +1240,7 @@ def check_recording(directory):
 async def check(client):
     await client.initialize()
     tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-    assert set(tools) == {"reset", "observe", "act", "recall"}
+    assert set(tools) == {"reset", "set_goal", "observe", "act", "recall"}
     scene_schema = tools["reset"].input_schema["properties"]["scene"]
     assert set(scene_schema["enum"]) == set(ALL_SCENES)
     assert set(tools["act"].input_schema["properties"]["arm"]["anyOf"][0]["enum"]) == {
@@ -1127,14 +1250,17 @@ async def check(client):
     }
     assert "Follow the frame's directions" in tools["act"].description
     assert "Does not move the robot" in tools["recall"].description
+    assert "without resetting" in tools["set_goal"].description
     await check_single_arm(client)
     await check_dual_arm(client)
+    await check_goal_switching(client)
 
 
 async def main():
     check_cli_recording()
     check_launcher_views()
     check_frame_archive()
+    check_goal_contract()
     check_recall_limit()
     check_auto_review()
     check_grasp_guard()

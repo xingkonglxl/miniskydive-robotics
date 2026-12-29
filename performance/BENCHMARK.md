@@ -88,6 +88,7 @@ Playwright 路由：`https://simulator.invalid/miniskydive-robotics/web/#sim` �
 - `--scene`：选择场景目录中的任一单臂或双臂场景。
 - `--sim-prompt`：把内置操作说明放入仿真系统提示，避免每轮在目标里重复整段说明。
   任务本身保持用户输入，复盘时分别查看 `case.json` 中的 `model_input` 和 `sim_instructions`。
+- `--goal`：覆盖当前固定布局的自然语言目标，不改动物体坐标、场景或机械臂初始位姿；省略时使用场景目录中的默认目标。
 - `--compact-ui`：单臂数值模式使用更大相机和精简控件，进入 `?task=spatial03&control=numeric#sim`
   后切换至 `#focus`；点击夹爪后数值框自动重新聚焦。
 - `--batch-xyz`：提示模型把同一阶段可安全连续执行的相邻增量合并到一轮；仍须在
@@ -105,8 +106,8 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 ## 受控 Responses 闭环
 
 `performance/responses_loop_bench.py` 通过本地桥接请求视觉模型。
-模型通过函数调用发出动作，脚本在进程内调用 [MCP 仿真工具](claude_sim_mcp.md#调用约定)
-`reset`、`observe`、`act`、`recall`。工具仍操作浏览器里的可见控件，但模型不需要
+脚本先用 [MCP 仿真工具](claude_sim_mcp.md#调用约定) 初始化场景，把当前目标和首帧一起发给模型。
+模型可以调用 `observe`、`act` 和自适应模式下的 `recall`。工具操作浏览器里的可见控件，模型不需要
 选择屏幕坐标。这里测的是工具调用闭环，不能代替 MiniSkydive 的 GUI 基准。
 
 ```bash
@@ -116,7 +117,19 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 ```
 
 `--scene` 支持场景目录中的任一场景。单臂图像默认 `--view compact`，双臂固定为 `raw`。
-每轮从指定场景的 `reset` 开始，不能中途重置重试。首帧起限 15 批动作或 180 秒。
+省略 `--goal` 时用目录目标；传入一次可改做另一件事，多次传入则依次在同一张桌面执行：
+
+```bash
+.venv/bin/python -B performance/responses_loop_bench.py \
+  --scene apple_dish --goal '夹起红苹果并保持悬空' \
+  --goal '把夹着的苹果放在白色餐盘里，松开后退开' \
+  --out-dir /tmp/skydive-apple
+```
+
+只有脚本能调用 `reset`（首轮）和 `set_goal`（后续轮）。换目标时保留相机、机械臂与夹持状态，
+清空已发送的文字和图像历史，旧帧失效。每个目标从自己的首帧起限 15 批动作或 180 秒。
+多目标的证据与报告分存于 `round-01/`、`round-02/` 等目录。模型给出末答不保证目标达成，须看图核对。
+
 单臂可用 `--ui-mode focus` 隐藏完整工作台（默认 `full`）；界面控件等待上限由
 `--ui-timeout`（1–30000 毫秒，默认 5000）控制。
 模型、推理强度与服务档以响应回执为准；`--tier` 只适用于 GPT 路由。
@@ -163,7 +176,7 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 受控 Responses 基准在 `summary.json` 汇总耗时，在 `stats.jsonl` 记录每个请求与工具调用：
 
 - `wall_ms` 从进入闭环到循环结束，包含首个模型请求、浏览器启动及重置、各批动作、
-  本地处理和末答（如有）。`first_frame_to_last_frame_ms` 仅覆盖重置首帧到末次新图，
+  本地处理和末答（如有）。`first_frame_to_last_frame_ms` 仅覆盖本轮首帧到末次新图，
   不含首图之前和末图之后的耗时。
 - `wall_ms` 之外分两段：延后复核和关闭浏览器。复核时从末次观测起补足 2 秒
   （持物保持任务为 4 秒），再截图。`verification.elapsed_ms` 包括实际补等（`wait_ms`）

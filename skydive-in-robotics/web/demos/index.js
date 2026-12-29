@@ -1,0 +1,22 @@
+window.RobotDemos = [
+  {"id": "lemon_hold", "title": "柠檬悬停", "seconds": 11.7},
+  {"id": "spatial03", "title": "桌面取碗", "seconds": 16.0},
+  {"id": "stack", "title": "字母叠塔", "seconds": 16.3},
+  {"id": "pumpkin_show", "title": "南瓜展台", "seconds": 16.4},
+  {"id": "block", "title": "积木归位", "seconds": 16.6},
+  {"id": "apple_dish", "title": "苹果装盘", "seconds": 17.3},
+  {"id": "berry_box", "title": "草莓入盒", "seconds": 18.5},
+  {"id": "pear_pick", "title": "果篮选梨", "seconds": 21.9},
+  {"id": "serve", "title": "饮料出篮", "seconds": 27.5},
+  {"id": "ring", "title": "圆环套柱", "seconds": 27.8},
+  {"id": "pallet", "title": "长板平举", "seconds": 11.4, "goal": "双臂分别夹住长板两端，同步水平抬离桌面并保持。"},
+  {"id": "clean_desk", "title": "双块同提", "seconds": 15.5, "goal": "双臂分别夹住灰色和红色方块，一起抬离桌面并保持。"},
+  {"id": "lift_pot", "title": "双臂抬锅", "seconds": 18.7},
+  {"id": "balanced_tray", "title": "托盘平衡", "seconds": 19.7},
+  {"id": "double_load", "title": "空托悬停", "seconds": 22.0, "goal": "双臂分别夹住长托盘的两侧手柄，保持水平举起托盘并悬停。"},
+  {"id": "bridge_pair", "title": "双人架桥", "seconds": 27.9},
+  {"id": "barrier", "title": "越障搬梁", "seconds": 28.4},
+  {"id": "loaded_tray", "title": "满载托盘", "seconds": 30.8},
+  {"id": "basket", "title": "高架抬托", "seconds": 34.0, "goal": "双臂同时夹住长托两端手柄，将装有小盒和苹果的长托水平抬离立柱并保持稳定。"},
+  {"id": "frame_lift", "title": "框架下架", "seconds": 42.5}
+];

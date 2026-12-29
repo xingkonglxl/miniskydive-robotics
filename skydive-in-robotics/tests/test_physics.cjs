@@ -13,6 +13,7 @@ require('../web/src/catalog.js');
 require('../web/assets/panda-assets.js');
 require('../web/src/kitchen.js');
 require('../web/src/props.js');
+require('../web/src/instruction.js');
 require('../web/src/simulation.js');
 require('../web/src/physics.js');
 
@@ -112,6 +113,14 @@ function tabletop(mj) {
     api.setGripper(0);
     moveTo(pickup[0], pickup[1], 185);
     assert(object.position.z - start.z > 0.09, id + ' failed to lift');
+    const held = api.getState();
+    const custom = `保持夹持，将${item}放到目标位置`;
+    const updated = api.setInstruction(`  ${custom}  `);
+    assert.equal(updated.instruction, custom);
+    assert.equal(updated.sceneId, id);
+    assert.deepEqual(updated.jointsDeg, held.jointsDeg);
+    assert.deepEqual(updated.tcp, held.tcp);
+    assert.equal(updated.gripperMm, held.gripperMm);
     moveTo(drop[0], drop[1], 185);
     moveTo(...drop);
     api.setGripper(80);
@@ -123,9 +132,9 @@ function tabletop(mj) {
     assert(api.getState().gripperMm > 79 && upright(object) && upright(support));
     assert(Math.hypot(offset.x, offset.y) < 0.008 && Math.abs(offset.z - height) < 0.001);
     assert(object.position.distanceTo(end) < 0.001, id + ' slipped after release');
-    api.reset();
+    assert.equal(api.reset().instruction, custom);
     assert(object.position.distanceTo(start) < 0.001, id + ' failed to reset');
-    console.log(id, '提起、落点、直立稳定、松爪与重置通过');
+    console.log(id, '提起、更新目标不中断、落点、直立稳定、松爪与重置通过');
   }
 }
 

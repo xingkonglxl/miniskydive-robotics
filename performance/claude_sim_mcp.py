@@ -17,7 +17,7 @@ from typing import Annotated, Literal
 
 import playwright
 from PIL import Image
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError, field_validator
 
 import numeric_bench as numeric
 import sim_bench as bench
@@ -43,7 +43,8 @@ DIRECTIONS = {
 DIRECTIONS["compact"] = DIRECTIONS["metric"]
 
 
-def task(scene, view="metric", *, recall=True):
+def task(scene, view="metric", *, recall=True, goal=None, hold=None, initialized=False):
+    current_goal, keep_closed = numeric.resolve_goal(scene, goal, hold)
     guide = (
         "看俯视网格与夹爪两指相对目标的位置；一格50mm，网格刻度已是相对红十字的位移，"
         "左/下为负、右/上为正，别再取反或重复减当前坐标。"
@@ -59,25 +60,28 @@ def task(scene, view="metric", *, recall=True):
         if recall
         else ""
     )
-    finish_note = (
-        "目标稳定后保持夹紧，不要主动松开或重抓。"
-        if scene in numeric.HOLD_SCENES
-        else "若有夹持，释放前看图确认目标到位，再松开并退开。"
+    finish_note = numeric.finish_instruction(keep_closed)
+    stop_note = "勿尝试重建布局。" if initialized else "勿 reset 重试。"
+    start = (
+        "布局已就绪，从附带的最新画面继续。以本轮目标为准，不要重置或自行更改目标。"
+        if initialized
+        else f'先 reset(scene="{scene}") 初始化固定布局。'
+        "仅当用户明确给出新目标时，以 set_goal(goal=...) 更新并看新图，不要为了换目标 reset。"
     )
     return (
-        f'只用 single_arm。先 reset(scene="{scene}")。目标：{ALL_SCENES[scene].rstrip("。")}。'
+        f"只用仿真工具。{start}当前目标：{current_goal.rstrip('。')}。"
         "默认只依据当前最新截图、此前动作的文字回执、工具方向提示和返回读数自行决定动作，"
         "不用其他工具或物体坐标。"
         f"{guide}"
         "看清后合并XYZ接近，按物体可见高度估计夹持Z，水平已对齐时勿横移。"
-        "抓取必须显式close；读数为80mm左右表示尚未夹住，不能直接试提。"
+        "需要新抓取时显式close；读数约80mm表示张开。若已夹持，按新目标继续，不要重复抓取。"
         "相邻安全动作可合并，如闭合与试提。夹取前、试提后、最后均看图核对。空抓时复查水平和高度。"
         f"{finish_note}若回执提示未到位，按新图核对实际位置，勿假设本批已完整执行；"
         "如两指已在目标两侧，可直接原地闭合；否则先抬起再对准，避免在低位横移推挤。"
         "若回执提示读数已变化而拒绝动作，按返回的新图继续下一批，勿仅因此停止。"
         f"{review}"
         "每批直接调用act，用最新frame，steps中可放1–3个增量或开合字符串，勿解释过程。"
-        f"最多 {MAX_BATCHES} 批或 elapsed_ms 达 {MAX_TRIAL_MS} 即停止，勿 reset 重试。"
+        f"最多 {MAX_BATCHES} 批或 elapsed_ms 达 {MAX_TRIAL_MS} 即停止，{stop_note}"
         "最后只简报成败、批数、最后 elapsed_ms。"
     )
 
@@ -86,10 +90,24 @@ class Observe(BaseModel, extra="forbid", strict=True):
     """Return a fresh simulator screenshot and replace the previous frame ID."""
 
 
+Goal = Annotated[
+    str,
+    BeforeValidator(numeric.normalize_goal),
+    Field(min_length=1, max_length=numeric.GOAL_MAX_LENGTH),
+]
+
+
 class Reset(Observe):
-    """Start or restart one scene from the public RobotScenes catalog."""
+    """Start or restart one layout from the public catalog; an optional goal replaces only the task text."""
 
     scene: Literal[*ALL_SCENES]
+    goal: Goal | None = None
+
+
+class SetGoal(Observe):
+    """Change the explicitly requested goal without resetting; preserve the pose, return a fresh frame, and invalidate old frames."""
+
+    goal: Goal
 
 
 Delta = Annotated[list[float], Field(min_length=3, max_length=3)]
@@ -120,7 +138,13 @@ class Recall(BaseModel, extra="forbid", strict=True):
     reason: Literal["occlusion", "multiple_objects", "failure_review"]
 
 
-TOOLS = {"reset": Reset, "observe": Observe, "act": Act, "recall": Recall}
+TOOLS = {
+    "reset": Reset,
+    "set_goal": SetGoal,
+    "observe": Observe,
+    "act": Act,
+    "recall": Recall,
+}
 VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 
 
@@ -231,6 +255,8 @@ class Simulator:
         auto_review=True,
         focus_ui=True,
         trial_scene=None,
+        initial_goal=None,
+        initial_hold=None,
     ):
         if view not in VIEWS:
             raise ValueError(f"unknown view: {view}")
@@ -244,9 +270,15 @@ class Simulator:
         self.auto_review = auto_review
         self.focus_ui = focus_ui
         self.trial_scene = trial_scene
+        self.initial_goal = (
+            numeric.normalize_goal(initial_goal) if initial_goal is not None else None
+        )
+        self.initial_hold = initial_hold
         self.batches = 0
         self.worker = None
         self.scene = None
+        self.goal = None
+        self.hold = None
         self.dual = False
         self.last = None
         self.first_frame = None
@@ -272,14 +304,18 @@ class Simulator:
             self.lifted_grasp.clear()
             self.grasp_lost.clear()
 
-    def reset(self, scene):
+    def reset(self, scene, goal=None):
+        configured_goal = self.initial_goal if goal is None else goal
+        active_goal, hold = numeric.resolve_goal(
+            scene, configured_goal, self.initial_hold
+        )
         self.close()
-        self.recalls = 0
         dual = scene in numeric.DUAL_SCENES
         worker = numeric.make_worker_class(
             bench,
             numeric.DEFAULT_WEB_ROOT,
             scene=scene,
+            goal=configured_goal,
             compact_ui=not dual and self.focus_ui,
             focus_ui=self.focus_ui,
         )
@@ -288,7 +324,26 @@ class Simulator:
         )
         self.worker.start()
         self.scene = scene
+        self.goal = active_goal
+        self.hold = hold
         self.dual = dual
+
+    def set_goal(self, goal):
+        """Replace the goal in place and invalidate frames from the prior goal."""
+        self.worker._call(
+            lambda page: page.evaluate(
+                """goal => {
+              const api = window.skydive;
+              if (api.setInstruction(goal).instruction !== goal)
+                throw new Error('simulator did not apply the requested goal');
+            }""",
+                goal,
+            )
+        )
+        self.archive.reset()
+        self.last = None
+        self.goal = goal
+        self.hold = None
 
     def current_readings(self, page):
         return readings(page, self.dual, self.ui_timeout_ms)
@@ -530,7 +585,8 @@ class Simulator:
     def observation_info(self, current, started):
         return {
             "scene": self.scene,
-            "goal": ALL_SCENES[self.scene],
+            "goal": self.goal,
+            "hold": self.hold,
             "view": self.view,
             "directions": DIRECTIONS["dual" if self.dual else self.view],
             "frame": current.frame,
@@ -552,7 +608,7 @@ class Simulator:
         self.stable_ms = 0.0
         steps = []
         if isinstance(request, Reset):
-            self.reset(request.scene)
+            self.reset(request.scene, request.goal)
         if not self.worker:
             return result("请先 reset(scene)。", error=True)
         if isinstance(request, Recall):
@@ -575,6 +631,8 @@ class Simulator:
                 json.dumps(info, ensure_ascii=False),
                 images=[record.image for record in recalled] + [current.image],
             )
+        if isinstance(request, SetGoal):
+            self.set_goal(request.goal)
         if isinstance(request, Act):
             current = self.archive.current
             if current is None or request.frame != current.frame:
@@ -601,10 +659,15 @@ class Simulator:
         )
         current = self.archive.add(secrets.token_hex(8), image, tool=name, issue=issue)
         now = perf_counter()
-        if isinstance(request, Reset):
+        if isinstance(request, (Reset, SetGoal)) or self.first_frame is None:
             self.first_frame = now
             self.batches = 0
+            self.recalls = 0
         info = self.observation_info(current, start)
+        if isinstance(request, Reset):
+            info["layout_reset"] = True
+        if isinstance(request, SetGoal):
+            info.update(goal_changed=True, layout_reset=False, recalls=self.recalls)
         info.update(
             {
                 "capture_ms": capture_ms,
@@ -619,7 +682,7 @@ class Simulator:
             info["image_order"] = review["image_order"]
             info["auto_review"] = review
             images = [previous.image, image]
-        if self.limit_trial:
+        if self.limit_trial or isinstance(request, SetGoal):
             info["batches"] = self.batches
         if self.dual:
             info["arms"] = {
@@ -709,7 +772,12 @@ def reply(sim, raw):
 
 
 def server_config(
-    record_dir=None, ready_file=None, view="metric", limit_trial=False, scene=None
+    record_dir=None,
+    ready_file=None,
+    view="metric",
+    limit_trial=False,
+    scene=None,
+    goal=None,
 ):
     # Playwright can live outside the virtualenv in the benchmark dependency tree.
     if view not in VIEWS:
@@ -721,6 +789,8 @@ def server_config(
         arguments.append("--limit-trial")
     if scene is not None:
         arguments.extend(["--scene", scene])
+    if goal is not None:
+        arguments.append("--goal=" + numeric.normalize_goal(goal))
     for flag, path in (("--record-dir", record_dir), ("--ready-file", ready_file)):
         if path is not None:
             arguments.extend([flag, str(Path(path).expanduser().absolute())])
@@ -772,6 +842,12 @@ if __name__ == "__main__":
         help="Restrict tool discovery and reset to one scene for this session",
     )
     parser.add_argument(
+        "--goal",
+        type=numeric.normalize_goal,
+        metavar="TEXT",
+        help="Start resets with this goal while retaining the selected scene layout",
+    )
+    parser.add_argument(
         "--limit-trial",
         action="store_true",
         help=f"Reject new act calls after {MAX_BATCHES} batches or {MAX_TRIAL_MS} ms per reset",
@@ -786,6 +862,7 @@ if __name__ == "__main__":
             view=args.view,
             limit_trial=args.limit_trial,
             scene=args.scene,
+            goal=args.goal,
         )
         print(json.dumps({"mcpServers": {"single_arm": config}}, indent=2))
         sys.exit(0)
@@ -802,6 +879,7 @@ if __name__ == "__main__":
             view=args.view,
             limit_trial=args.limit_trial,
             trial_scene=args.scene,
+            initial_goal=args.goal,
         )
         try:
             serve(session, ready_file)

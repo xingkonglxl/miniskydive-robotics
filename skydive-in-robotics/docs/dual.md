@@ -12,9 +12,11 @@ The dual-arm page includes 50 tasks grouped by category; the original three—po
 
 ## First lift · 第一次抬锅
 
+![拖动左、右两组控制轴可以分别操作两臂，右上角铅笔可改目标](dual-preview.png)
+
 The default practice layout places each gripper above a handle. 初始练习布局中，两只夹爪分别位于两侧锅柄上方。
 
-1. Keep **世界系** (world), select **20 mm** and enable **双臂同步** (sync). 保持「世界系」，选 **20 mm**，开启「双臂同步」。
+1. Switch to **按钮** (buttons), keep **世界系** (world), select **20 mm** and enable **双臂同步** (sync). 切换到「按钮」，保持「世界系」，选 **20 mm**，开启「双臂同步」。
 2. On either panel, tap **Z−** six times, then **闭合** (close). 在任一侧点 **Z− 六次**，再点「闭合」。
 3. Check both wrist views. With a handle between each pair of fingers, both openings should read about **36 mm**. Tap **Z+** six times and check that the pot clears the table and stays level. 从腕相机确认两侧都夹住锅柄，开度各约 **36 mm**。点 **Z+ 六次**，观察锅底是否离桌、锅身是否保持水平。
 
@@ -23,6 +25,10 @@ For **积木堆叠**, place the red block inside the four corner marks, stack th
 In **双色分拣**, move the red and green blocks into their matching frames. 本仓库新增[双色分拣](dual-scenes.zh-CN.md)，用双臂把红色单点块和绿色双点块分别放入同色标记。
 
 Other tasks include food preparation, desk arrangement, assembly, stacking, cooperative carrying, hand-offs and sorting. The selected goal appears above the cameras; the full ID, category and instruction are also searchable in the standalone launcher. 其余任务涵盖餐厨料理、桌面布置、装配维护、堆叠搭建、协同搬运、中央接力和双臂分拣等类别。选中任务后，画面上方显示任务目标；可在独立目录中按 ID、类别或目标搜索。
+
+Use the pencil beside the goal or call `arms.setInstruction(text)` to change the instruction without moving either arm. Whitespace is collapsed to single spaces, and the single-line text is limited to 1–300 Unicode code points. Reset and shuffle keep the current goal; switching tasks loads the new task’s default goal.
+
+点目标旁的铅笔或调用 `arms.setInstruction(text)`，可修改目标而不移动双臂。空白折叠为单个空格，单行文本限 1–300 个 Unicode 码点。重置和随机布局会保留当前目标，切换任务时恢复新任务的默认目标。
 
 ## XYZ input · 数值增量
 
@@ -36,8 +42,18 @@ Use either arm’s XYZ field to enter three signed deltas in millimetres, separa
 
 Each end effector (EEF) is a parallel gripper. Its tool center point (TCP) lies between the fingers. 每条臂的末端执行器（EEF）是平行夹爪，工具中心点（TCP）位于两指之间。
 
+The page opens in **拖拽** (drag) mode. Each arm has an arrow pad for X/Y/Z translation and a ring pad for roll/pitch/yaw rotation. Drag an arrow in its labelled direction to move the TCP, or drag around a coloured ring to rotate it. Standard translation scales pointer travel to about 2 mm per CSS pixel, and rotation preserves the angular travel around the ring; select **精细** or hold Shift for 20% sensitivity. **按钮** switches back to the original step grid. The selected world/tool frame applies to the gesture, and camera drags never move either arm.
+
+页面默认进入「拖拽」模式。每条臂都有用于 X/Y/Z 平移的箭头盘和用于横滚/俯仰/偏航的旋转圆环；沿箭头方向拖动可平移 TCP，沿对应颜色的圆环拖动可旋转。标准平移约为每 CSS 像素 2 mm，旋转按圆环上的实际转角同步到夹爪；选择「精细」或按住 Shift 可降到 20%。点「按钮」切回原有步进按钮。一次拖动沿用开始时的世界系或工具系，拖动主视角不会带动机械臂。
+
+Dragging on either arm sends only that arm unless **双臂同步** is enabled. The same drag, keyboard or gripper control is then applied to both arms. Escape, a cancelled pointer, focus loss or a page resize aborts an in-progress drag before its next queued update. Starting a drag also clears unsubmitted XYZ input so stale typed values cannot fire later.
+
+默认只控制正在拖动的这一侧；开启「双臂同步」后，同一拖动、按键或夹爪操作会同时发给两臂。按 Esc、指针被取消、窗口失焦或尺寸变化时，拖动会在下一次排队更新前中止；开始拖动也会清空尚未提交的 XYZ 输入，避免旧输入随后误触发。
+
 | Control · 控件 | English | 中文 |
 | --- | --- | --- |
+| 拖拽 · 按钮 · Drag / Buttons | Drag performs continuous relative motion; Buttons uses fixed XYZ and rotation steps. Both keep the selected frame and button step values. | 拖拽用于连续相对运动，按钮用于固定 XYZ 与旋转步长；两种方式共享坐标系，并保留按钮步长设置。 |
+| 标准 · 精细 · Standard / Fine | Standard maps pointer travel to about 2 mm per CSS pixel and ring travel to the same angle on the gripper. Fine is 20%; holding Shift temporarily applies the same reduction. | 标准平移约每 CSS 像素 2 mm，圆环按实际转角同步到夹爪；精细为 20%，按住 Shift 可临时进入精细灵敏度。 |
 | L / R · 双臂同步 | The arms start independent. Sync sends the same increment or gripper command to both. Press Esc to unlink. | 默认独立控制。同步后，任一侧的增量和夹爪指令都会发给双臂。按 Esc 取消同步。 |
 | X, Y, Z · Rx, Ry, Rz | Translate the TCP or rotate about it. Steps start at 5 mm and 1°. Pick a preset or type a value and press Enter. Hold ± to repeat. Touchscreens support multiple buttons at once. | 平移 TCP 或绕 TCP 旋转。默认步长为 5 mm 和 1°。点选步长，或输入数值后按回车。长按 ± 连续操作，触屏支持同时按多个按钮。 |
 | 世界系 · World | Both arms share fixed axes. In the initial view, +X points right, +Y away from you and +Z up. | 两臂共用固定坐标轴。初始视角下，+X 向右，+Y 朝画面深处，+Z 向上。 |

@@ -106,7 +106,8 @@
     gizmo,
     editor,
     control,
-    compact;
+    compact,
+    goalEditor;
   const fmt = (n, p = 1) => (Math.abs(n) < 0.5 * 10 ** -p ? (0).toFixed(p) : n.toFixed(p));
   function toast(text) {
     clearTimeout(toastTimer);
@@ -123,10 +124,9 @@
     el.style.setProperty('--value', ((x - el.min) / (el.max - el.min)) * 100 + '%');
   }
   function render(s) {
-    if (!state || s.sceneId !== state.sceneId) {
+    const sceneChanged = !state || s.sceneId !== state.sceneId;
+    if (sceneChanged) {
       $('#sceneTitle').textContent = s.sceneTitle;
-      $('#instruction').textContent = s.instruction;
-      $('#sceneChoice').title = s.instruction;
       for (const opt of $('#sceneOptions').querySelectorAll('button')) {
         const selected = opt.dataset.id === s.sceneId;
         opt.setAttribute('aria-pressed', selected);
@@ -160,6 +160,7 @@
     $('#width').innerHTML = fmt(s.gripperMm, 0) + '<small>mm</small>';
     $('#padWidth').textContent = fmt(s.gripperMm, 1) + ' mm';
     editor?.render(s);
+    goalEditor?.render(s);
   }
   let api, view, manual;
   try {
@@ -203,7 +204,7 @@
   }
 
   inputs = motionInput(api, () => frame, toast);
-  gizmo = makeGizmo({ api: manual, getFrame: () => frame, stopKeys: inputs.stop });
+  gizmo = makeGizmo({ moveEE: manual.moveEE, getFrame: () => frame, stopKeys: inputs.stop });
   function stopMotion() {
     inputs.stop();
     gizmo.stop();
@@ -244,7 +245,9 @@
     $('#' + key + 'Eye').onclick = () => api.setControls({ [key]: !state.controls[key] });
   }
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') manual.stop();
+    if (e.key !== 'Escape') return;
+    if (goalEditor?.isOpen()) goalEditor.close(true);
+    manual.stop();
   });
   window.addEventListener('blur', manual.stop);
   document.addEventListener('visibilitychange', () => {
@@ -258,6 +261,17 @@
   const normalize = (value) => value.normalize('NFKC').toLowerCase();
   const groups = new Map();
   const tasks = api.listScenes();
+  goalEditor = SkydiveInstruction.editor({
+    scenes: tasks,
+    trigger,
+    stop: () => {
+      menu(false);
+      manual.stop();
+    },
+    save: api.setInstruction,
+    warn: toast,
+  });
+  goalEditor.render(state);
   for (const { id, title, ref, instruction } of tasks) {
     const category = ref.replace(/\s+\d+$/, '');
     if (!groups.has(category)) {
@@ -317,6 +331,7 @@
   }
   sceneSearch.oninput = sceneCategory.onchange = filterScenes;
   function menu(open) {
+    if (open) goalEditor.close();
     choices.hidden = !open;
     trigger.setAttribute('aria-expanded', open);
     inputs.stop();

@@ -26,17 +26,21 @@ def jpeg(color):
 
 
 RESET, ACT, OBS = [jpeg(color) for color in ("red", "blue", "green")]
+FINAL_FRAME = jpeg("white")
 EXPECTED = {
-    "adaptive": [[], [RESET], [RESET, ACT], [OBS], [RESET, ACT, OBS], [OBS]],
-    "latest": [[], [RESET], [ACT], [OBS], [OBS]],
-    "full": [[], [RESET], [RESET, ACT], [RESET, ACT, OBS], [RESET, ACT, OBS]],
+    "adaptive": [[RESET], [RESET, ACT], [OBS], [RESET, ACT, OBS], [OBS]],
+    "latest": [[RESET], [ACT], [OBS], [OBS]],
+    "full": [[RESET], [RESET, ACT], [RESET, ACT, OBS], [RESET, ACT, OBS]],
 }
 
 
 class FakeWorker:
+    failure = None
+
     def __init__(self, root, control, log):
         self.root = root
         self.images = iter((RESET, ACT, OBS))
+        self.page = FakePage()
 
     def start(self):
         pass
@@ -45,23 +49,46 @@ class FakeWorker:
         pass
 
     def _call(self, function):
-        return function(None)
+        return function(self.page)
 
     def capture_named(self, name):
         if self.failure == "verify_fail":
             raise OSError("private details")
         (self.root / name).write_bytes(self.image)
-        return {"path": name, "bytes": len(self.image), "state": {}}
+        return {
+            "path": name,
+            "bytes": len(self.image),
+            "state": self.page.state.copy(),
+        }
+
+
+class FakePage:
+    def __init__(self):
+        self.state = {}
+
+    def evaluate(self, script, argument=None):
+        if "api.setInstruction(goal)" in script:
+            self.state["instruction"] = argument
+            return self.state.copy()
+        raise AssertionError("unexpected page script")
 
 
 def check_cli_options():
     args = ["--out-dir", "run", "--model", bridge.DEEPSEEK]
     assert loop.parse_args(args).tier is None
     assert loop.parse_args([*args, "--ui-timeout", "1"]).ui_timeout == 1
+    custom = loop.parse_args([*args, "--goal", "  把苹果放进盘子  "])
+    assert custom.goal == ["把苹果放进盘子"] and custom.keep_closed is None
+    assert loop.parse_args([*args, "--keep-closed"]).keep_closed is True
+    assert loop.parse_args([*args, "--release"]).keep_closed is False
     for bad in (
         ["--tier", "priority"],
         ["--ui-timeout", "0"],
         ["--scene", "lift_pot", "--ui-mode", "focus"],
+        ["--goal", "   "],
+        ["--goal", "x" * 301],
+        ["--keep-closed", "--release"],
+        ["--goal", "夹住", "--goal", "松手", "--keep-closed"],
     ):
         with redirect_stderr(io.StringIO()):
             try:
@@ -72,83 +99,128 @@ def check_cli_options():
                 raise AssertionError(f"invalid CLI option was accepted: {bad}")
 
 
-def check_wire(payload, calls, expected, stale):
-    user, *items = payload["input"]
-    assert user["role"] == "user" and len(items) == 2 * len(calls)
-    assert items[::2] == calls
-    frames, images = [], []
+def check_wire(payload, calls, expected, goal, stale=None):
+    user, *items, vision = payload["input"]
+    assert user["role"] == vision["role"] == "user"
+    images = []
+    for part in vision["content"]:
+        assert part["type"] == "input_image"
+        prefix, data = part["image_url"].split(",", 1)
+        assert prefix == "data:image/jpeg;base64"
+        images.append(base64.b64decode(data, validate=True))
+    assert images == expected
+
+    prompt, initial = user["content"].rsplit("\n初始观察：", 1)
+    assert goal in prompt and "reset(" not in prompt
+    first = json.loads(initial)
+    assert first["goal"] == goal and first["batches"] == first["elapsed_ms"] == 0
+    frames = [first["frame"]]
+    assert len(items) == 2 * len(calls) and items[::2] == calls
     for call, reply in zip(calls, items[1::2]):
         assert reply["type"] == "function_call_output"
         assert reply["call_id"] == call["call_id"]
         assert not any(key.startswith("_") for key in reply)
         output = reply["output"]
-        if stale and call == calls[-1]:
-            assert isinstance(output, str) and "过期帧" in output
+        assert isinstance(output, str)
+        if call == stale:
+            assert "过期帧" in output
             continue
-        if isinstance(output, list):
-            assert output[0]["type"] == "input_text"
-            for part in output[1:]:
-                assert part["type"] == "input_image"
-                prefix, data = part["image_url"].split(",", 1)
-                assert prefix == "data:image/jpeg;base64"
-                images.append(base64.b64decode(data, validate=True))
-            output = output[0]["text"]
         receipt = json.loads(output)
+        assert receipt["goal"] == goal
         if call["name"] == "recall":
             assert receipt["image_order"] == frames and receipt["frame"] == frames[-1]
         else:
             frames.append(receipt["frame"])
-    assert images == expected
     return frames
 
 
-def check(history, failure=None, *, force_review=False):
+def reply(model, calls, name=None, args=None, answer="完成"):
+    events = []
+    if name:
+        item = {
+            "type": "function_call",
+            "call_id": f"c{len(calls)}",
+            "name": name,
+            "arguments": json.dumps(args),
+        }
+        calls.append(item)
+        events.append(
+            {
+                "type": "response.function_call_arguments.delta",
+                "delta": item["arguments"],
+            }
+        )
+    else:
+        content = [{"type": "output_text", "text": answer}]
+        item = {"type": "message", "content": content}
+    response = {"model": model, "output": [item]}
+    events.append({"type": "response.completed", "response": response})
+    stream = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
+    return httpx.Response(200, text=stream)
+
+
+def run_offline(root, argv, handler, run, failure=None):
+    client = httpx.Client
+    with (
+        patch.object(
+            mcp.numeric, "make_worker_class", return_value=FakeWorker
+        ) as factory,
+        patch.object(mcp.Simulator, "run", run),
+        patch.object(FakeWorker, "failure", failure),
+        patch.object(FakeWorker, "close") as close,
+        patch.object(
+            httpx,
+            "Client",
+            side_effect=lambda **kw: client(transport=httpx.MockTransport(handler)),
+        ),
+        patch.object(bridge, "BASE", "http://127.0.0.1:41001/v1"),
+        patch.object(bridge, "_authorization", return_value="Bearer test"),
+        patch.object(loop, "sleep"),
+        redirect_stdout(io.StringIO()),
+    ):
+        code = loop.main(["--out-dir", str(root), *argv])
+        factory.assert_called_once()
+        close.assert_called_once()
+        return code
+
+
+def check(history, failure=None, *, force_review=False, goal=None):
     expected = EXPECTED[history]
     adaptive = history == "adaptive"
-    tools = {"reset", "act", "observe"} | ({"recall"} if adaptive else set())
+    default_goal = mcp.ALL_SCENES["spatial03"]
+    expected_goal = goal or default_goal
+    goal_source = "custom" if goal is not None else "catalog"
+    tools = {"act", "observe"} | ({"recall"} if adaptive else set())
     calls = []
 
     def handler(request):
         body = json.loads(request.read())
         assert {tool["name"] for tool in body["tools"]} == tools
-        reset = next(tool for tool in body["tools"] if tool["name"] == "reset")
-        assert reset["parameters"]["properties"]["scene"]["enum"] == ["spatial03"]
+        if goal is not None:
+            assert default_goal not in body["input"][0]["content"]
         index = len(calls)
         final = index == len(expected) - 1
-        frames = check_wire(body, calls, expected[index], final)
-        if failure == "early":
-            name, answer = None, "完成"
-        elif index == 0:
-            name, args = "reset", {"scene": "spatial03"}
-        elif failure == "timeout":
+        frames = check_wire(
+            body, calls, expected[index], expected_goal, calls[-1] if final else None
+        )
+        model = "gpt-other" if failure == "model_mismatch" else body["model"]
+        if failure == "reset":
+            return reply(model, calls, "reset", {"scene": "spatial03"})
+        if failure == "set_goal":
+            return reply(model, calls, "set_goal", {"goal": "模型替换目标"})
+        if failure == "timeout":
             time.sleep(0.01)
             raise httpx.ReadTimeout("mock timeout", request=request)
-        elif failure == "empty" or final:
-            name, answer = None, " " if failure == "empty" else "完成"
-        elif index == 2:
-            name, args = "observe", {}
-        elif index == 3 and adaptive:
-            name, args = "recall", {"frames": frames[1::-1], "reason": "occlusion"}
-        else:
-            # Reuse the reset frame after observe to provoke a text-only rejection.
-            name, args = "act", {"frame": frames[0], "steps": [[0, 0, -3]]}
-        events = []
-        if name:
-            item = {"type": "function_call", "call_id": f"c{index}", "name": name}
-            item["arguments"] = json.dumps(args)
-            calls.append(item)
-            delta = "response.function_call_arguments.delta"
-            events.append({"type": delta, "delta": item["arguments"]})
-        else:
-            content = [{"type": "output_text", "text": answer}]
-            item = {"type": "message", "content": content}  # No first delta.
-        model = "gpt-other" if failure == "model_mismatch" else body["model"]
-        response = {"model": model, "output": [item]}
-        events.append({"type": "response.completed", "response": response})
-        stream = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
-        return httpx.Response(200, text=stream)
-
-    client = httpx.Client(transport=httpx.MockTransport(handler))
+        if failure == "empty" or final:
+            return reply(model, calls, answer=" " if failure == "empty" else "完成")
+        if index == 1:
+            return reply(model, calls, "observe", {})
+        if index == 2 and adaptive:
+            return reply(
+                model, calls, "recall", {"frames": frames[1::-1], "reason": "occlusion"}
+            )
+        # Reuse the reset frame after observe to provoke a text-only rejection.
+        return reply(model, calls, "act", {"frame": frames[0], "steps": [[0, 0, -3]]})
 
     def run(sim, page, steps, arm=None):
         if failure == "sim_closed" and steps:
@@ -158,21 +230,15 @@ def check(history, failure=None, *, force_review=False):
             sim.auto_review = True
         sim.last = {None: ([1.0, 2.0, 3.0], 80.0)}
         sim.worker.image = next(sim.worker.images)
+        sim.worker.page.state.update(instruction=sim.goal)
         return sim.worker.image, 7, "模拟故障" if steps else None
 
-    with (
-        TemporaryDirectory() as tmp,
-        patch.object(mcp.numeric, "make_worker_class", return_value=FakeWorker),
-        patch.object(mcp.Simulator, "run", run),
-        patch.object(FakeWorker, "failure", failure, create=True),
-        patch.object(httpx, "Client", return_value=client),
-        patch.object(bridge, "BASE", "http://127.0.0.1:41001/v1"),
-        patch.object(bridge, "_authorization", return_value="Bearer test"),
-        patch.object(loop, "sleep"),
-        redirect_stdout(io.StringIO()),
-    ):
+    with TemporaryDirectory() as tmp:
         root = Path(tmp) / "run"
-        code = loop.main(["--out-dir", str(root), "--history", history])
+        argv = ["--history", history]
+        if goal is not None:
+            argv.extend(["--goal", goal])
+        code = run_offline(root, argv, handler, run, failure)
         summary = json.loads((root / "summary.json").read_text())
         lines = (root / "stats.jsonl").read_text().splitlines()
         models = [r for r in map(json.loads, lines) if r["kind"] == "model_request"]
@@ -185,13 +251,13 @@ def check(history, failure=None, *, force_review=False):
                 assert models[-1]["failed"] and models[-1]["api_ms"] > 0
                 assert stages["final_response"] is None
             elif failure == "sim_closed":
-                assert summary["finish"] == "simulator_closed" and len(models) == 2
+                assert summary["finish"] == "simulator_closed" and len(models) == 1
             elif failure == "verify_fail":
                 assert summary["finish"] == "final_message"
                 assert not summary["verification"]["captured"]
                 assert "private details" not in str(summary)
-            elif failure in {"early", "model_mismatch"}:
-                assert not summary["tool_counts"]
+            elif failure in {"reset", "set_goal", "model_mismatch"}:
+                assert summary["tool_counts"] == {"reset": 1}
             return
         assert stages["missing_first_output_requests"] == 1
         assert stages["model_time_to_first_output"] is None
@@ -208,10 +274,15 @@ def check(history, failure=None, *, force_review=False):
         assert summary["verification"]["captured"]
         assert (root / "verified.jpg").read_bytes() == OBS
         assert (root / "final_answer.txt").read_text() == "完成"
+        assert summary["goal"] == expected_goal
+        assert summary["goal_source"] == goal_source
+        final_state = json.loads((root / "final_state.json").read_text())
+        assert final_state["instruction"] == expected_goal
 
 
 EXPECTED_ERRORS = {
-    "early": "before resetting",
+    "reset": "disabled tool",
+    "set_goal": "disabled tool",
     "timeout": "ReadTimeout",
     "empty": "empty",
     "sim_closed": "RuntimeError",
@@ -245,15 +316,86 @@ def check_catalog():
     print("PASS strict scene catalog parsing and hold flags")
 
 
+def check_goal_switch():
+    goals = ["把苹果放进盘子", "再把梨放到苹果旁边"]
+    images = [(RESET, ACT), (OBS, FINAL_FRAME)]
+    round_index = 0
+    calls = []
+    prior_frame = None
+
+    def handler(request):
+        nonlocal prior_frame, round_index
+        body = json.loads(request.read())
+        model = body["model"]
+        index = len(calls)
+        stale = calls[0] if round_index and calls else None
+        # Only the second round starts with a deliberately stale action.
+        moved = index > int(stale is not None)
+        frame = images[round_index][moved]
+        frames = check_wire(body, calls, [frame], goals[round_index], stale)
+        if round_index and not calls:
+            assert goals[0] not in body["input"][0]["content"]
+            assert prior_frame not in request.content.decode()
+            return reply(
+                model, calls, "act", {"frame": prior_frame, "steps": [[5, 0, 0]]}
+            )
+        if not moved:
+            return reply(
+                model, calls, "act", {"frame": frames[0], "steps": [[2, 0, 0]]}
+            )
+        prior_frame = frames[-1]
+        calls.clear()
+        round_index += 1
+        return reply(model, calls)
+
+    def run(sim, page, steps, arm=None):
+        if not page.state:
+            page.state.update(instruction=sim.goal, x=0)
+        if steps:
+            page.state["x"] += steps[0][0]
+        sim.last = {None: ([page.state["x"], 2.0, 3.0], 80.0)}
+        sim.worker.image = images[round_index][bool(steps)]
+        return sim.worker.image, 7, None
+
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp) / "run"
+        argv = ["--scene", "apple_dish", "--goal", goals[0], "--goal", goals[1]]
+        assert run_offline(root, argv, handler, run) == 0 and round_index == 2
+        for i, initial in enumerate(["reset", "set_goal"]):
+            folder = root / f"round-{i + 1:02d}"
+            summary = json.loads((folder / "summary.json").read_text())
+            assert summary["tool_counts"] == {initial: 1, "act": 1 + i}
+            assert summary["goal"] == goals[i] and summary["goal_source"] == "custom"
+            assert summary["batches"] == 1 and summary["keep_closed"] is None
+            state = json.loads((folder / "final_state.json").read_text())
+            assert state["instruction"] == goals[i] and state["x"] == 2 * (i + 1)
+            assert (folder / "verified.jpg").read_bytes() == images[i][1]
+            evidence = folder / "evidence" / "actions.jsonl"
+            first, last = map(json.loads, evidence.read_text().splitlines())
+            assert first["tool"] == initial and last["receipt"]["goal"] == goals[i]
+            if i:
+                assert first["receipt"]["layout_reset"] is False
+                assert first["receipt"]["xyz_mm"][0] == 2
+    print(
+        "PASS host-only goal changes, same pose and separate history, images, timing and evidence"
+    )
+
+
 def check_hold_wait():
-    cases = [("spatial03", 2), *((scene, 4) for scene in sorted(numeric.HOLD_SCENES))]
-    for scene, expected in cases:
+    hold_scene = "lift_pot"
+    cases = [
+        (["--scene", "spatial03"], 2),
+        *((["--scene", scene], 4) for scene in sorted(numeric.HOLD_SCENES)),
+        (["--scene", hold_scene, "--goal", "保持夹持"], 2),
+        (["--scene", "spatial03", "--goal", "保持夹持", "--keep-closed"], 4),
+        (["--scene", hold_scene, "--release"], 2),
+    ]
+    for options, expected in cases:
         with TemporaryDirectory() as tmp:
-            args = loop.parse_args(["--scene", scene, "--out-dir", tmp + "/run"])
+            args = loop.parse_args([*options, "--out-dir", tmp + "/run"])
             trial = loop.Trial(args)
             trial.last_observation_at = 1.0
             trial.sim.worker = FakeWorker(trial.root, "numeric", None)
-            trial.sim.worker.failure = None
             trial.sim.worker.image = OBS
             with (
                 patch.object(loop, "now", return_value=1.25),
@@ -274,4 +416,6 @@ if __name__ == "__main__":
     check("latest", force_review=True)
     for failure in EXPECTED_ERRORS:
         check("adaptive", failure)
+    check("adaptive", goal="把红色方块放进盘子")
+    check_goal_switch()
     print("PASS Responses CLI checks")

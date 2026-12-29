@@ -76,7 +76,7 @@
 
 ## 让 OpenAI Skydive 看屏幕操作
 
-打开页面后，在 Mac 上启动 [OpenAI Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac)。页面不会自动开启 Skydive 会话。先在指令开头写明具体目标，再附上下面这段操作要求。
+打开页面后，在 Mac 上启动 [OpenAI Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac)。页面不会自动开启 Skydive 会话。可点目标旁的铅笔修改场景目标；保存只更新目标文本，不会重置场景或机械臂，也不会自动向已启动的模型会话发送新指令，需要把新目标同步给模型。先在指令开头写明具体目标，再附上下面这段操作要求。
 
 > 保持「按钮控制」，只使用展开的六维末端增量和夹爪控件。每次移动后观察两路画面，接近物体时减小步长。不要展开关节角控制、重置场景或调用程序接口。从两路画面确认任务结果；若要求悬停，保持夹爪闭合。
 
@@ -128,8 +128,9 @@ const measurement = arm.capture('metric')
 
 | 方法 | 参数与结果 |
 | --- | --- |
-| `listScenes()` | 读取场景 ID、名称、指令和来源 |
-| `selectScene(id)` | 切换到指定任务并重置任务状态 |
+| `listScenes()` | 读取场景 ID、名称、默认指令和来源 |
+| `selectScene(id)` | 切换到指定任务并重置布局；切到其他场景时载入对应的默认目标 |
+| `setInstruction(text)` | 只修改当前目标，不重置场景、机械臂、夹爪或相机。单行文本，空白折叠后限 1–300 个 Unicode 码点 |
 | `setControls({joint,ee})` | 分别传入布尔值控制按钮模式下的两块面板显隐，可只传一项 |
 | `step({joints,ee,frame,gripper})` | 同一步内叠加 7 个关节角增量（°）、6 个末端增量（mm / °）和夹爪开度增量（mm），至少填写一种增量。默认基座系。先组合关节增量并求末端逆解，再同时驱动手臂和夹爪。无效参数或逆解失败会在执行前拒绝 |
 | `jogJoint(i, degrees)` | 关节编号从 1 到 7，正负增量均可 |
@@ -139,7 +140,7 @@ const measurement = arm.capture('metric')
 | `getState()` | 读取关节、末端、夹爪开度、场景说明与按钮面板偏好 |
 | `observe()` | 同一时刻的 `{state,main,wrist}`，两张无界面、无网格的 640 × 400 PNG 数据地址 |
 | `capture(camera)` | `main` 或 `wrist` 返回当前画面的 PNG 数据地址，像素尺寸随窗口和视角交换变化；单臂还可传 `metric`，返回 1160×680 JPEG：左侧腕高正交俯视（50 mm 一格、红十字为当前 TCP）、右上 ΔX–Z 侧视（桌面 Z=0）、右下原主视角。该视图只使用可见渲染和公开 TCP，可被高物体或腕高裁切，需结合主视角；双臂不支持 `metric` |
-| `reset()` | 恢复机器人、任务物件及主相机位置 |
+| `reset()` | 恢复机器人、任务物件及主相机位置，保留当前目标 |
 | `subscribe(fn)` | 仅 JavaScript 支持。状态变化时执行回调，返回取消订阅的函数 |
 
 程序调用同步推进固定步长的动力学仿真，返回执行后的实测状态。拖拽和夹爪开合在画面中连续执行。物体受接触或重力影响会继续运动。关节越界、逆解不可达、目标姿态穿过桌面或参数不合法时，JavaScript 会抛出异常，并保留原状态。旋转向量的长度表示转角，方向表示旋转轴，正方向采用右手法则。
@@ -181,6 +182,7 @@ python3 tests/smoke_test.py --all
 from bridge.example import call, snapshot
 
 call("selectScene", "ring")
+call("setInstruction", "把圆环套到立柱底部")
 call("step", {"joints": [1, 0, 0, 0, 0, 0, 0], "ee": [0, 5, -5, 0, 0, 0]})
 call("jogJoint", 2, -2)
 call("moveEE", [0, 0, 5, 0, 0, 1], "tool")

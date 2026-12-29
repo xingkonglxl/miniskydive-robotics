@@ -18,7 +18,7 @@ from claude_sim_mcp import (
     server_config,
     task,
 )
-from numeric_bench import DUAL_SCENES
+from numeric_bench import DUAL_SCENES, normalize_goal
 
 REQUESTED_MODEL = "claude-opus-5-6"
 MODELS = (REQUESTED_MODEL, "claude-sonnet-5-6", "claude-opus-5-5")
@@ -39,6 +39,7 @@ def claude_argv(binary, args, session, ready_file=None):
         view=args.view,
         limit_trial=True,
         scene=args.scene,
+        goal=args.goal,
     )
     argv = [
         binary,
@@ -182,6 +183,12 @@ def list_scenes():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scene", choices=ALL_SCENES, metavar="ID")
+    parser.add_argument(
+        "--goal",
+        type=normalize_goal,
+        metavar="TEXT",
+        help="为所选固定布局指定自然语言目标；不改变桌上物品或初始机械臂姿态",
+    )
     parser.add_argument("--list-scenes", action="store_true", help="列出可选任务后退出")
     parser.add_argument("--effort", choices=EFFORTS)
     parser.add_argument("--model", choices=MODELS, default=REQUESTED_MODEL)
@@ -257,7 +264,7 @@ def main():
                 {
                     "cwd": str(workdir),
                     "claude_argv": claude_argv(binary, args, session),
-                    "prompt": task(scene, view),
+                    "prompt": task(scene, view, goal=args.goal),
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -291,7 +298,7 @@ def main():
         ready_file = Path(ready_dir) / "mcp-ready"
         argv = claude_argv(binary, args, session, ready_file)
         result = subprocess.run(
-            [expect, "-f", str(script), task(scene, view), *argv],
+            [expect, "-f", str(script), task(scene, view, goal=args.goal), *argv],
             cwd=workdir,
             env=session_env(ready_file, args.direct_gateway),
             check=False,

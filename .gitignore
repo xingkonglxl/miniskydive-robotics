@@ -46,6 +46,7 @@ asr-test/*-tts.wav
 asr-test/results.json
 model-test.json
 *.mp4
+!skydive-in-robotics/web/demos/*.mp4
 *.mov
 bridge.json
 bridge-token

@@ -53,6 +53,7 @@
     const requested = new URLSearchParams(window.location?.search).get('task');
     let config = tasks.find((task) => task.id === requested) || tasks[0],
       controls = { joint: false, ee: true };
+    let instruction = config.instruction;
     const view = SkyViewport(config);
     let physics = buildPhysics(mj, view.objects());
     const listeners = new Set();
@@ -87,7 +88,7 @@
         gripperMm: Math.round(width * 100) / 100,
         sceneId: config.id,
         sceneTitle: config.title,
-        instruction: config.instruction,
+        instruction,
         controls: { ...controls },
       };
     }
@@ -101,6 +102,9 @@
       if (changed || moved || command) view.update(model);
       if (!moved && !command) return;
       reported = { joints, width };
+      return publish();
+    }
+    function publish() {
       serial++;
       const state = getState();
       onState(state);
@@ -196,6 +200,12 @@
       physics.reset();
       return restart();
     }
+    function setInstruction(value) {
+      const next = window.SkydiveInstruction.normalize(value);
+      if (next === instruction) return getState();
+      instruction = next;
+      return publish();
+    }
     function listScenes() {
       return tasks.map(({ id, title, instruction, ref }) => ({ id, title, instruction, ref }));
     }
@@ -216,6 +226,7 @@
       physics.dispose();
       physics = fresh;
       config = next;
+      instruction = next.instruction;
       view.commitScene(next.id);
       return restart();
     }
@@ -237,6 +248,7 @@
     const api = Object.freeze({
       listScenes,
       selectScene,
+      setInstruction,
       setControls,
       step,
       getState,

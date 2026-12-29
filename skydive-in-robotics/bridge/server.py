@@ -4,7 +4,8 @@ python3 server.py [--port 8765]
 浏览器打开终端显示的网址并保持页面开启。第一个连接的页面接收指令，关闭后可切换。
 GET /health 查询连接情况。POST /api 接受 JSON，例如
 {"method":"moveEE","args":[[0,0,5,0,0,0],"world"]}。
-用 listScenes 获取场景列表，selectScene 选择场景。setControls 只调整面板可见性。
+用 listScenes 获取场景列表，selectScene 选择场景。setInstruction 只更新当前目标，
+不重置布局或机械臂。setControls 只调整面板可见性。
 step 将关节、末端和夹爪的增量合并到同一次调用，示例如下。
 {"method":"step","args":[{"joints":[1,0,0,0,0,0,0],"ee":[0,0,5,0,0,0],"gripper":-2}]}。
 调用按接收顺序送到页面，响应为 {"ok":true,"result":...} 或 {"ok":false,"error":"..."}。
@@ -15,6 +16,7 @@ import argparse
 import json
 import math
 import mimetypes
+import re
 import secrets
 import select
 import threading
@@ -30,6 +32,7 @@ STATIC = {".js", ".css", ".woff", ".woff2", ".ttf", ".png", ".jpg", ".webp",
           ".svg", ".ico", ".bin", ".wasm", ".glb"}
 POLL = 8
 TIMEOUT = 30
+GOAL_MAX_LENGTH = 300
 
 
 class RequestError(Exception):
@@ -45,6 +48,11 @@ def number(x):
         return False
 
 
+def instruction(x):
+    return (isinstance(x, str) and not re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]", x)
+            and 0 < len(" ".join(x.split())) <= GOAL_MAX_LENGTH)
+
+
 def vector(x, size):
     return isinstance(x, list) and len(x) == size and all(map(number, x))
 
@@ -55,6 +63,8 @@ def valid_call(method, args):
     if method == "selectScene":
         return (len(args) == 1 and isinstance(args[0], str) and 0 < len(args[0]) <= 64
                 and args[0].isprintable() and bool(args[0].strip()))
+    if method == "setInstruction":
+        return len(args) == 1 and instruction(args[0])
     if method in ("setControls", "step"):
         if len(args) != 1 or not isinstance(args[0], dict) or not args[0]:
             return False
