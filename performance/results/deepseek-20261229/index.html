@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>DeepSeek 与 GPT-6.3 · 机械臂仿真实测</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#162e40;--dim:#52687a;--edge:#dbe5e9;--accent:#006b62;--warn:#9a4421}
+body{margin:0;color:var(--ink);background:#f5f8f9;font:16px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main,nav,header>div,footer{width:min(1180px,92%);margin:auto}
+header{background:linear-gradient(110deg,#0d2537,#0f3748);color:#eefbff}
+header>div{display:grid;grid-template-columns:1fr 1fr;align-items:center;padding:55px 0;gap:6%}
+header p{color:#cee0ec}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(32px,4.4vw,55px);letter-spacing:-.035em;line-height:1.2;margin:12px 0 20px}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.3;margin-bottom:12px}
+h3{font-size:21px;margin:28px 0 10px}
+section{padding:36px 0 8px;scroll-margin-top:55px}
+p{max-width:86ch;color:var(--dim);margin-bottom:12px}
+small,.tag,figcaption{font-size:13px}
+.tag{color:var(--accent);font-weight:700;letter-spacing:.09em;margin-bottom:9px}
+header .tag{color:#78e0d0}
+figure{margin:0;padding:24px;background:#ffffff09;border:1px solid #ffffff30;border-radius:15px}
+figcaption{font-weight:650;margin-bottom:10px}
+figure>div{display:grid;grid-template-columns:97px 1fr 90px;align-items:center;gap:10px;font-size:14px;padding:8px 0}
+figure b{text-align:right;font-size:13px}
+figure i{height:7px;display:block;background:#537e91;border-radius:4px}
+figure i i{background:#77e5c7}
+figure span{color:#91b7cc}
+figure strong{color:#77e5c7}
+aside{background:#fff;border-bottom:1px solid var(--edge);position:sticky;top:0;z-index:2}
+nav{display:flex;gap:24px;flex-wrap:wrap;padding:14px 0}
+a{color:var(--accent);text-underline-offset:4px}
+a:hover{color:var(--warn)}
+nav a{font-size:15px;font-weight:600;text-decoration:none}
+nav a:last-child{margin-left:auto}
+:focus-visible{outline:3px solid #cf802b;outline-offset:3px}
+.box,details{border:1px solid var(--edge);border-radius:14px;background:white;margin:16px 0;overflow:hidden}
+details{padding:14px 20px}
+summary{cursor:pointer;font-weight:650;color:var(--accent)}
+details p{margin:10px 0 0}
+.note{padding:10px 15px;background:#e4f3f1;color:#1c504b;border-left:3px solid var(--accent);border-radius:2px 9px 9px 2px;font-size:15px;max-width:none}
+.note.alert{background:#fff2e9;color:#76381d;border-color:#bc6133}
+table{border-collapse:collapse;width:100%;text-align:right;font-size:14px}
+th,td{padding:12px 10px;border-bottom:1px solid #e9eff2;line-height:1.55}
+tr:last-child td{border-bottom:none}
+th:first-child,td:first-child,.left{text-align:left}
+td:first-child{font-weight:650}
+th{color:#445f70;background:#eff4f6;font-weight:600}
+tbody tr:hover{background:#f5f9fa}
+button,select,input{font:inherit;color:inherit;cursor:pointer}
+button{background:none;border:0;text-align:inherit;padding:0}
+button:after{content:' ↕';color:#758795;font-size:.85em}
+[aria-sort=ascending] button:after{content:' ↑';color:var(--accent)}
+[aria-sort=descending] button:after{content:' ↓';color:var(--accent)}
+select,input{border:1px solid #c9d6dc;border-radius:7px;background:white;padding:7px 9px;max-width:100%}
+input{cursor:text}
+.tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:13px;font-size:14px;color:var(--dim)}
+output{margin-left:auto}
+td small{display:block;font-weight:400;color:var(--dim)}
+code{font-family:ui-monospace,monospace;overflow-wrap:anywhere;font-size:.91em}
+.good,.bad{font-weight:650;color:var(--accent);border-radius:4px;padding:2px 5px;background:#e1f6f0}
+.bad{color:var(--warn);background:#fcece4}
+.replay{display:inline-block;border-radius:8px;background:var(--accent);color:white;font-weight:650;padding:10px 16px;text-decoration:none}
+.replay:hover{background:#084c4a;color:white}
+footer{margin-top:30px;padding:24px 0 45px;border-top:1px solid var(--edge);display:flex;gap:18px;flex-wrap:wrap;font-size:15px}
+@media(max-width:1000px){
+header>div{grid-template-columns:1fr;gap:18px;padding:34px 0}
+aside{position:static}nav{gap:8px 16px}nav a:last-child{margin-left:0}
+section{padding-top:26px;scroll-margin-top:0}
+thead,tbody,table,tr{display:block}
+thead tr{display:flex;flex-wrap:wrap;gap:4px;padding:7px;background:#eff4f6}
+th{font-size:13px;padding:5px;border:none}
+tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:12px;gap:10px;border-bottom:1px solid var(--edge)}
+td,td:first-child{text-align:left;padding:0;border:none;overflow-wrap:anywhere}
+td:first-child{grid-column:1/-1;font-size:16px}
+td:not(:first-child):before{content:attr(data-name);display:block;color:var(--dim);font-size:12px;margin-bottom:2px}
+tr[hidden]{display:none}
+}
+@media(max-width:660px){
+tbody tr{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tools{gap:8px}output{margin-left:0}
+figure{padding:14px 12px}figure>div{grid-template-columns:85px 1fr 79px;gap:6px;font-size:13px}
+figure b{font-size:12px}
+}
+@media print{aside,.tools,button:after{display:none}tr,figure{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header id="top">
+<div>
+<div>
+<div class="tag">2026.12.29　/　机械臂视觉与控制</div>
+<h1>DeepSeek 与 GPT-6.3<br>机械臂仿真实测</h1>
+<p>自部署 OFF 的单次答题中位耗时为 0.362 秒，正式抬锅动作段为 5.09 秒。放碗与堆叠用尽动作批次。GPT low 通过 42 次答题与 5 次正式闭环试验。</p>
+<small>168 次静态答题　/　19 次正式闭环　/　8 条实时回放</small>
+</div>
+<figure>
+<figcaption>静态端到端耗时（秒）　<strong>中位数</strong> / <span>P90</span></figcaption>
+<div>自部署 OFF<div><i style="width:4.04%"><i style="width:44.80%"></i></i></div><b><strong>0.36</strong> / 0.81</b></div>
+<div>自部署 low<div><i style="width:97.46%"><i style="width:10.83%"></i></i></div><b><strong>2.11</strong> / 19.49</b></div>
+<div>原网关 low<div><i style="width:53.03%"><i style="width:30.42%"></i></i></div><b><strong>3.23</strong> / 10.61</b></div>
+<div>GPT low<div><i style="width:40.84%"><i style="width:57.82%"></i></i></div><b><strong>4.72</strong> / 8.17</b></div>
+<small>每组 42 次，含答错、截断和流式失败。条长按同一尺度绘制。</small>
+</figure>
+</div>
+</header>
+<aside>
+<nav aria-label="报告目录">
+<a href="#static">静态总览</a>
+<a href="#tasks">逐题对比</a>
+<a href="#warm">预热与长尾</a>
+<a href="#loop">正式闭环</a>
+<a href="#clips">实时回放</a>
+<a href="#sources">下载数据 ↓</a>
+</nav>
+</aside>
+<main>
+<section id="static">
+<div class="tag">01　/　单次请求</div>
+<h2>静态推理：准确率与速度</h2>
+<p>14 题 × 3 轮 × 4 组，每题只判回答或工具调用参数，不执行动作。点击带箭头的表头可排序。耗时均以秒计。</p>
+<div class="box" id="overview">
+<table aria-label="静态总览"><thead><tr>
+<th scope="col"><button>请求配置</button></th>
+<th scope="col"><button>通过</button></th>
+<th scope="col"><button>准确率</button></th>
+<th scope="col"><button>P50</button></th>
+<th scope="col"><button>P90</button></th>
+<th scope="col"><button>平均</button></th>
+<th scope="col"><button>最慢</button></th>
+<th scope="col"><button>超 10 秒</button></th>
+<th scope="col"><button>首增量</button></th>
+<th scope="col"><button>首可见</button></th>
+</tr></thead><tbody>
+<tr>
+<td data-name="请求配置">自部署 OFF</td>
+<td data-name="通过">31/42</td>
+<td data-name="准确率"><span class="good">73.8%</span></td>
+<td data-name="P50">0.362</td>
+<td data-name="P90">0.808</td>
+<td data-name="平均">0.827</td>
+<td data-name="最慢">17.682</td>
+<td data-name="超 10 秒">1</td>
+<td data-name="首增量">0.304</td>
+<td data-name="首可见">0.304</td>
+</tr>
+<tr>
+<td data-name="请求配置">自部署 low</td>
+<td data-name="通过">37/42</td>
+<td data-name="准确率"><span class="good">88.1%</span></td>
+<td data-name="P50">2.112</td>
+<td data-name="P90">19.493</td>
+<td data-name="平均">7.293</td>
+<td data-name="最慢">45.356</td>
+<td data-name="超 10 秒">11</td>
+<td data-name="首增量">0.367</td>
+<td data-name="首可见">1.957</td>
+</tr>
+<tr>
+<td data-name="请求配置">原网关 low</td>
+<td data-name="通过">36/42</td>
+<td data-name="准确率"><span class="good">85.7%</span></td>
+<td data-name="P50">3.226</td>
+<td data-name="P90">10.606</td>
+<td data-name="平均">4.634</td>
+<td data-name="最慢">23.312</td>
+<td data-name="超 10 秒">5</td>
+<td data-name="首增量">1.712</td>
+<td data-name="首可见">3.133</td>
+</tr>
+<tr>
+<td data-name="请求配置">GPT low</td>
+<td data-name="通过">42/42</td>
+<td data-name="准确率"><span class="good">100.0%</span></td>
+<td data-name="P50">4.722</td>
+<td data-name="P90">8.167</td>
+<td data-name="平均">5.500</td>
+<td data-name="最慢">13.876</td>
+<td data-name="超 10 秒">3</td>
+<td data-name="首增量">4.310</td>
+<td data-name="首可见">4.310</td>
+</tr>
+</tbody></table></div>
+<p class="note">自部署 low 比 OFF 多通过 6 次，但超过 10 秒的请求由 1 次增至 11 次。原网关 low 比自部署 low 少通过 1 次，P90 低约 8.9 秒。</p>
+<details>
+<summary>计时、模型、部署和回执</summary>
+<p>客户端从发出请求到流式响应结束的时间称为端到端耗时。P50 取中位数；P90 取升序第 ⌈0.9 × 样本数⌉ 项。首增量中位数可包含推理内容，首可见中位数只计可见文本或工具调用增量。两组 DeepSeek low 各有 1 次无可见输出，首可见均只取 41 条。每次最多输出 4,096 个 token。</p>
+<p>Mac 桌面客户端经代理连接远端自部署服务。DeepSeek V4.1 Flash (1214) 与原网关 DeepSeek V4 Flash 使用不同 checkpoint，硬件、服务负载与实际权重未核实。DeepSeek 的思考档位按请求记录，未收到档位回执。静态 OFF 请求使用 <code>thinking=false</code>。</p>
+<p>GPT-6.3 Astra low 请求 priority，回执为 default。初测中 9 次无图请求的模型名回执不匹配，关闭自动改路由后按原任务与轮次补测。33 次视觉请求和 9 次补测进入统计；原网关的流式失败未替换。</p>
+</details>
+</section>
+<section id="tasks">
+<div class="tag">02　/　14 道题</div>
+<h2>同一道题，哪些配置容易失分？</h2>
+<p>每格列出同一题 3 次请求的通过次数与耗时中位数（秒）。点击题按坐标误差判分。</p>
+<div class="box" id="cases">
+<div class="tools">
+<select aria-label="类型" data-col="1"><option value="">全部类型</option>
+<option>视觉</option>
+<option>无图</option>
+</select>
+<input type="search" placeholder="搜索题名或任务 ID" aria-label="搜索题名或任务 ID" size="23">
+<output aria-live="polite">14 / 14 条</output></div>
+<table aria-label="按题表现"><thead><tr>
+<th scope="col"><button>任务</button></th>
+<th scope="col"><button>类型</button></th>
+<th scope="col" class="left"><button>判分标准</button></th>
+<th scope="col"><button>自部署 OFF</button></th>
+<th scope="col"><button>自部署 low</button></th>
+<th scope="col"><button>原网关 low</button></th>
+<th scope="col"><button>GPT low</button></th>
+</tr></thead><tbody>
+<tr>
+<td data-name="任务">蓝色圆形计数<small>count</small></td>
+<td data-name="类型">视觉</td>
+<td data-name="判分标准" class="left">整数相等</td>
+<td data-name="自部署 OFF"><span class="good">3/3</span> · 0.218</td>
+<td data-name="自部署 low"><span class="good">3/3</span> · 0.814</td>
+<td data-name="原网关 low"><span class="good">3/3</span> · 0.923</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 2.751</td>
+</tr>
+<tr>
+<td data-name="任务">最右侧圆形颜色<small>color</small></td>
+<td data-name="类型">视觉</td>
+<td data-name="判分标准" class="left">英文词匹配</td>
+<td data-name="自部署 OFF"><span class="good">3/3</span> · 0.308</td>
+<td data-name="自部署 low"><span class="good">3/3</span> · 0.655</td>
+<td data-name="原网关 low"><span class="good">3/3</span> · 1.427</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 3.907</td>
+</tr>
+<tr>
+<td data-name="任务">图片代码识别<small>ocr</small></td>
+<td data-name="类型">视觉</td>
+<td data-name="判分标准" class="left">字符串匹配</td>
+<td data-name="自部署 OFF"><span class="good">3/3</span> · 0.332</td>
+<td data-name="自部署 low"><span class="good">3/3</span> · 0.974</td>
+<td data-name="原网关 low"><span class="good">3/3</span> · 2.919</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 3.297</td>
+</tr>
+<tr>
+<td data-name="任务">合成矩形中心<small>click</small></td>
+<td data-name="类型">视觉</td>
+<td data-name="判分标准" class="left">各轴 ±20 px</td>
+<td data-name="自部署 OFF"><span class="good">3/3</span> · 0.357</td>
+<td data-name="自部署 low"><span class="good">3/3</span> · 4.802</td>
+<td data-name="原网关 low"><span class="good">3/3</span> · 3.335</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 4.152</td>
+</tr>
+<tr>
+<td data-name="任务">单臂平面位移估计<small>grid</small></td>
+<td data-name="类型">视觉</td>
+<td data-name="判分标准" class="left">各轴 ±20 mm</td>
+<td data-name="自部署 OFF"><span class="bad">1/3</span> · 0.327</td>
+<td data-name="自部署 low"><span class="bad">0/3</span> · 19.493</td>
+<td data-name="原网关 low"><span class="bad">0/3</span> · 14.705</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 4.209</td>
+</tr>
+<tr>
+<td data-name="任务">筐内水果计数<small>fruit</small></td>
+<td data-name="类型">视觉</td>
+<td data-name="判分标准" class="left">整数相等</td>
+<td data-name="自部署 OFF"><span class="good">3/3</span> · 0.364</td>
+<td data-name="自部署 low"><span class="good">3/3</span> · 2.578</td>
+<td data-name="原网关 low"><span class="good">3/3</span> · 2.699</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 5.042</td>
+</tr>
+<tr>
+<td data-name="任务">双臂同步按钮定位<small>clickdual</small></td>
+<td data-name="类型">视觉</td>
+<td data-name="判分标准" class="left">各轴 ±16 px</td>
+<td data-name="自部署 OFF"><span class="bad">1/3</span> · 0.326</td>
+<td data-name="自部署 low"><span class="good">3/3</span> · 10.941</td>
+<td data-name="原网关 low"><span class="bad">2/3</span> · 6.420</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 5.048</td>
+</tr>
+<tr>
+<td data-name="任务">双夹爪开度读数<small>readdual</small></td>
+<td data-name="类型">视觉</td>
+<td data-name="判分标准" class="left">每项 ±0.01 mm</td>
+<td data-name="自部署 OFF"><span class="good">3/3</span> · 0.447</td>
+<td data-name="自部署 low"><span class="good">3/3</span> · 1.136</td>
+<td data-name="原网关 low"><span class="good">3/3</span> · 3.185</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 5.191</td>
+</tr>
+<tr>
+<td data-name="任务">单臂闭合按钮定位<small>clicksingle</small></td>
+<td data-name="类型">视觉</td>
+<td data-name="判分标准" class="left">各轴 ±20 px</td>
+<td data-name="自部署 OFF"><span class="bad">1/3</span> · 0.514</td>
+<td data-name="自部署 low"><span class="bad">1/3</span> · 7.542</td>
+<td data-name="原网关 low"><span class="bad">1/3</span> · 7.343</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 5.883</td>
+</tr>
+<tr>
+<td data-name="任务">双图验收：放置<small>checksuccess</small></td>
+<td data-name="类型">视觉</td>
+<td data-name="判分标准" class="left">二选一匹配</td>
+<td data-name="自部署 OFF"><span class="good">3/3</span> · 0.537</td>
+<td data-name="自部署 low"><span class="good">3/3</span> · 2.190</td>
+<td data-name="原网关 low"><span class="good">3/3</span> · 5.518</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 7.416</td>
+</tr>
+<tr>
+<td data-name="任务">双图验收：抬起<small>checkfailure</small></td>
+<td data-name="类型">视觉</td>
+<td data-name="判分标准" class="left">二选一匹配</td>
+<td data-name="自部署 OFF"><span class="bad">1/3</span> · 0.233</td>
+<td data-name="自部署 low"><span class="good">3/3</span> · 23.838</td>
+<td data-name="原网关 low"><span class="good">3/3</span> · 7.282</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 4.451</td>
+</tr>
+<tr>
+<td data-name="任务">机械臂剩余位移计算<small>calc</small></td>
+<td data-name="类型">无图</td>
+<td data-name="判分标准" class="left">向量相等</td>
+<td data-name="自部署 OFF"><span class="bad">0/3</span> · 0.297</td>
+<td data-name="自部署 low"><span class="good">3/3</span> · 1.109</td>
+<td data-name="原网关 low"><span class="good">3/3</span> · 2.073</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 4.247</td>
+</tr>
+<tr>
+<td data-name="任务">单次位移工具调用<small>tool</small></td>
+<td data-name="类型">无图</td>
+<td data-name="判分标准" class="left">一次调用，名称和参数全匹配</td>
+<td data-name="自部署 OFF"><span class="good">3/3</span> · 0.476</td>
+<td data-name="自部署 low"><span class="good">3/3</span> · 0.760</td>
+<td data-name="原网关 low"><span class="good">3/3</span> · 1.357</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 3.791</td>
+</tr>
+<tr>
+<td data-name="任务">长整数序列生成<small>tokens</small></td>
+<td data-name="类型">无图</td>
+<td data-name="判分标准" class="left">完整数组相等</td>
+<td data-name="自部署 OFF"><span class="good">3/3</span> · 0.865</td>
+<td data-name="自部署 low"><span class="good">3/3</span> · 1.164</td>
+<td data-name="原网关 low"><span class="good">3/3</span> · 1.284</td>
+<td data-name="GPT low"><span class="good">3/3</span> · 6.199</td>
+</tr>
+</tbody></table></div>
+<p>自部署 OFF 的两个界面按钮定位题合计通过 2/6 次；三组 DeepSeek 的单臂闭合按钮定位均只通过 1/3 次。</p>
+</section>
+<section id="warm">
+<div class="tag">03　/　重复请求</div>
+<h2>预热、首轮与长尾</h2>
+<p>每组另有一次预热，不计入正式请求。各轮显示通过数与 P50（秒）。第 1 轮也在预热之后，第 2、3 轮合并作为热态复测，未验证缓存命中。</p>
+<div class="box">
+<table aria-label="预热与热态"><thead><tr>
+<th scope="col">请求配置</th>
+<th scope="col">预热</th>
+<th scope="col">第 1 轮</th>
+<th scope="col">第 2 轮</th>
+<th scope="col">第 3 轮</th>
+<th scope="col">热态通过</th>
+<th scope="col">热态 P50</th>
+<th scope="col">热态 P90</th>
+<th scope="col">热态超 10 秒</th>
+</tr></thead><tbody>
+<tr>
+<td data-name="请求配置">自部署 OFF</td>
+<td data-name="预热">15.329</td>
+<td data-name="第 1 轮">10/14 · 0.389</td>
+<td data-name="第 2 轮">11/14 · 0.340</td>
+<td data-name="第 3 轮">10/14 · 0.464</td>
+<td data-name="热态通过">21/28</td>
+<td data-name="热态 P50">0.362</td>
+<td data-name="热态 P90">0.537</td>
+<td data-name="热态超 10 秒">0</td>
+</tr>
+<tr>
+<td data-name="请求配置">自部署 low</td>
+<td data-name="预热">0.673</td>
+<td data-name="第 1 轮">13/14 · 5.427</td>
+<td data-name="第 2 轮">12/14 · 1.543</td>
+<td data-name="第 3 轮">12/14 · 1.710</td>
+<td data-name="热态通过">24/28</td>
+<td data-name="热态 P50">1.629</td>
+<td data-name="热态 P90">17.951</td>
+<td data-name="热态超 10 秒">5</td>
+</tr>
+<tr>
+<td data-name="请求配置">原网关 low</td>
+<td data-name="预热">1.230</td>
+<td data-name="第 1 轮">11/14 · 3.148</td>
+<td data-name="第 2 轮">13/14 · 2.729</td>
+<td data-name="第 3 轮">12/14 · 3.276</td>
+<td data-name="热态通过">25/28</td>
+<td data-name="热态 P50">3.226</td>
+<td data-name="热态 P90">10.606</td>
+<td data-name="热态超 10 秒">3</td>
+</tr>
+<tr>
+<td data-name="请求配置">GPT low</td>
+<td data-name="预热">5.613</td>
+<td data-name="第 1 轮">14/14 · 5.045</td>
+<td data-name="第 2 轮">14/14 · 5.037</td>
+<td data-name="第 3 轮">14/14 · 4.253</td>
+<td data-name="热态通过">28/28</td>
+<td data-name="热态 P50">4.544</td>
+<td data-name="热态 P90">7.416</td>
+<td data-name="热态超 10 秒">1</td>
+</tr>
+</tbody></table></div>
+<p>自部署 OFF 的预热是该服务在本次测试的首次请求，随后才预热 low。不能从单次预热耗时分离加载、排队、网络和推理时间。</p>
+<h3>未通过的请求也计入耗时</h3>
+<div class="box">
+<table aria-label="静态未通过"><thead><tr>
+<th scope="col">请求配置</th>
+<th scope="col">视觉通过</th>
+<th scope="col">无图通过</th>
+<th scope="col">完成但答错</th>
+<th scope="col">截断</th>
+<th scope="col">流式失败</th>
+</tr></thead><tbody>
+<tr>
+<td data-name="请求配置">自部署 OFF</td>
+<td data-name="视觉通过">25/33</td>
+<td data-name="无图通过">6/9</td>
+<td data-name="完成但答错">11</td>
+<td data-name="截断">0</td>
+<td data-name="流式失败">0</td>
+</tr>
+<tr>
+<td data-name="请求配置">自部署 low</td>
+<td data-name="视觉通过">28/33</td>
+<td data-name="无图通过">9/9</td>
+<td data-name="完成但答错">4</td>
+<td data-name="截断">1</td>
+<td data-name="流式失败">0</td>
+</tr>
+<tr>
+<td data-name="请求配置">原网关 low</td>
+<td data-name="视觉通过">27/33</td>
+<td data-name="无图通过">9/9</td>
+<td data-name="完成但答错">5</td>
+<td data-name="截断">0</td>
+<td data-name="流式失败">1</td>
+</tr>
+<tr>
+<td data-name="请求配置">GPT low</td>
+<td data-name="视觉通过">33/33</td>
+<td data-name="无图通过">9/9</td>
+<td data-name="完成但答错">0</td>
+<td data-name="截断">0</td>
+<td data-name="流式失败">0</td>
+</tr>
+</tbody></table></div>
+<p>自部署 OFF 在首轮双臂按钮定位上耗时 17.682 秒；自部署 low 首轮双图抬起验收耗时 45.356 秒，热态仍有 5/28 次超过 10 秒。</p>
+<p class="note alert">位移估计题 grid 有两次未正常结束：自部署 low 第 2 轮触及 4,096 个 token 上限（27.182 秒）；原网关 low 第 3 轮流式失败（23.312 秒）。</p>
+</section>
+<section id="loop">
+<div class="tag">04　/　19 次正式试验</div>
+<h2>闭环仿真：协议完赛与物理通过</h2>
+<p>模型通过 Responses/MCP 控制 XYZ 增量和夹爪，再观察仿真结果。协议完赛要求收到最终回复；物理目标是否达成由终帧、状态和动作日志人工核验。每个条件和场景组合只运行一次。</p>
+<div class="box">
+<table aria-label="正式闭环汇总"><thead><tr>
+<th scope="col">请求配置</th>
+<th scope="col">协议完赛</th>
+<th scope="col">物理通过</th>
+<th scope="col">完赛首末帧 P50</th>
+<th scope="col">完赛端到端 P50</th>
+</tr></thead><tbody>
+<tr>
+<td data-name="请求配置">GPT low</td>
+<td data-name="协议完赛">5/5</td>
+<td data-name="物理通过">5/5</td>
+<td data-name="完赛首末帧 P50">25.23</td>
+<td data-name="完赛端到端 P50">30.63</td>
+</tr>
+<tr>
+<td data-name="请求配置">原网关 low</td>
+<td data-name="协议完赛">4/5</td>
+<td data-name="物理通过">4/5</td>
+<td data-name="完赛首末帧 P50">34.85</td>
+<td data-name="完赛端到端 P50">40.31</td>
+</tr>
+<tr>
+<td data-name="请求配置">自部署 low</td>
+<td data-name="协议完赛">1/5</td>
+<td data-name="物理通过">2/5</td>
+<td data-name="完赛首末帧 P50">28.62</td>
+<td data-name="完赛端到端 P50">34.28</td>
+</tr>
+<tr>
+<td data-name="请求配置">自部署 OFF</td>
+<td data-name="协议完赛">1/3</td>
+<td data-name="物理通过">1/3</td>
+<td data-name="完赛首末帧 P50">5.09</td>
+<td data-name="完赛端到端 P50">10.38</td>
+</tr>
+<tr>
+<td data-name="请求配置">自部署 high</td>
+<td data-name="协议完赛">0/1</td>
+<td data-name="物理通过">0/1</td>
+<td data-name="完赛首末帧 P50">—</td>
+<td data-name="完赛端到端 P50">—</td>
+</tr>
+</tbody></table></div>
+<p class="note">上表所列中位数只取协议完赛的试验。三组 low 均覆盖相同的 5 个场景，自部署 OFF 覆盖其中 3 个，high 仅试 1 个。</p>
+<h3>逐次试验</h3>
+<p>首末帧指首帧到最后一次动作或观察；wall 从启动到开始核验；端到端计入核验与关页。模型 API 汇总本次试验的模型请求耗时。以下单位均为秒。</p>
+<div class="box" id="formal">
+<div class="tools">
+<select aria-label="条件" data-col="0"><option value="">全部条件</option>
+<option>自部署 OFF</option>
+<option>自部署 low</option>
+<option>原网关 low</option>
+<option>GPT low</option>
+<option>自部署 high</option>
+</select>
+<select aria-label="场景" data-col="1"><option value="">全部场景</option>
+<option>spatial03</option>
+<option>lift_pot</option>
+<option>stack_blocks_two</option>
+<option>balanced_tray</option>
+<option>lemon_hold</option>
+</select>
+<select aria-label="物理结果" data-col="3"><option value="">全部物理结果</option>
+<option>通过</option>
+<option>失败</option>
+<option>未完成</option>
+</select>
+<output aria-live="polite">19 / 19 条</output></div>
+<table aria-label="正式闭环试验"><thead><tr>
+<th scope="col"><button>条件</button></th>
+<th scope="col" class="left"><button>场景</button></th>
+<th scope="col"><button>协议</button></th>
+<th scope="col"><button>物理</button></th>
+<th scope="col"><button>首末帧</button></th>
+<th scope="col"><button>wall</button></th>
+<th scope="col"><button>端到端</button></th>
+<th scope="col"><button>模型 API</button></th>
+<th scope="col"><button>请求/批/回看</button></th>
+</tr></thead><tbody>
+<tr>
+<td data-name="条件">GPT low</td>
+<td data-name="场景" class="left">spatial03</td>
+<td data-name="协议"><span class="good">完赛</span></td>
+<td data-name="物理"><span class="good">通过</span></td>
+<td data-name="首末帧">22.054</td>
+<td data-name="wall">29.378</td>
+<td data-name="端到端">29.573</td>
+<td data-name="模型 API">25.027</td>
+<td data-name="请求/批/回看">5/4/0</td>
+</tr>
+<tr>
+<td data-name="条件">GPT low</td>
+<td data-name="场景" class="left">lift_pot</td>
+<td data-name="协议"><span class="good">完赛</span></td>
+<td data-name="物理"><span class="good">通过</span></td>
+<td data-name="首末帧">25.983</td>
+<td data-name="wall">32.602</td>
+<td data-name="端到端">32.801</td>
+<td data-name="模型 API">29.454</td>
+<td data-name="请求/批/回看">5/4/0</td>
+</tr>
+<tr>
+<td data-name="条件">GPT low</td>
+<td data-name="场景" class="left">stack_blocks_two</td>
+<td data-name="协议"><span class="good">完赛</span></td>
+<td data-name="物理"><span class="good">通过</span></td>
+<td data-name="首末帧">43.457</td>
+<td data-name="wall">48.511</td>
+<td data-name="端到端">48.644</td>
+<td data-name="模型 API">43.283</td>
+<td data-name="请求/批/回看">8/7/0</td>
+</tr>
+<tr>
+<td data-name="条件">GPT low</td>
+<td data-name="场景" class="left">balanced_tray</td>
+<td data-name="协议"><span class="good">完赛</span></td>
+<td data-name="物理"><span class="good">通过</span></td>
+<td data-name="首末帧">25.234</td>
+<td data-name="wall">30.151</td>
+<td data-name="端到端">30.630</td>
+<td data-name="模型 API">27.117</td>
+<td data-name="请求/批/回看">5/3/0</td>
+</tr>
+<tr>
+<td data-name="条件">GPT low</td>
+<td data-name="场景" class="left">lemon_hold</td>
+<td data-name="协议"><span class="good">完赛</span></td>
+<td data-name="物理"><span class="good">通过</span></td>
+<td data-name="首末帧">15.114</td>
+<td data-name="wall">20.447</td>
+<td data-name="端到端">20.841</td>
+<td data-name="模型 API">17.795</td>
+<td data-name="请求/批/回看">4/2/0</td>
+</tr>
+<tr>
+<td data-name="条件">原网关 low</td>
+<td data-name="场景" class="left">spatial03</td>
+<td data-name="协议"><span class="good">完赛</span></td>
+<td data-name="物理"><span class="good">通过</span></td>
+<td data-name="首末帧">97.560</td>
+<td data-name="wall">104.552</td>
+<td data-name="端到端">104.737</td>
+<td data-name="模型 API">89.684</td>
+<td data-name="请求/批/回看">14/12/5</td>
+</tr>
+<tr>
+<td data-name="条件">原网关 low</td>
+<td data-name="场景" class="left">lift_pot</td>
+<td data-name="协议"><span class="good">完赛</span></td>
+<td data-name="物理"><span class="good">通过</span></td>
+<td data-name="首末帧">31.949</td>
+<td data-name="wall">36.374</td>
+<td data-name="端到端">37.500</td>
+<td data-name="模型 API">32.347</td>
+<td data-name="请求/批/回看">8/7/1</td>
+</tr>
+<tr>
+<td data-name="条件">原网关 low</td>
+<td data-name="场景" class="left">stack_blocks_two</td>
+<td data-name="协议"><span class="bad">流式失败</span></td>
+<td data-name="物理"><span class="bad">失败</span></td>
+<td data-name="首末帧">61.877</td>
+<td data-name="wall">93.462</td>
+<td data-name="端到端">93.661</td>
+<td data-name="模型 API">89.341</td>
+<td data-name="请求/批/回看">8/7/1</td>
+</tr>
+<tr>
+<td data-name="条件">原网关 low</td>
+<td data-name="场景" class="left">balanced_tray</td>
+<td data-name="协议"><span class="good">完赛</span></td>
+<td data-name="物理"><span class="good">通过</span></td>
+<td data-name="首末帧">37.745</td>
+<td data-name="wall">42.313</td>
+<td data-name="端到端">43.113</td>
+<td data-name="模型 API">37.306</td>
+<td data-name="请求/批/回看">9/8/1</td>
+</tr>
+<tr>
+<td data-name="条件">原网关 low</td>
+<td data-name="场景" class="left">lemon_hold</td>
+<td data-name="协议"><span class="good">完赛</span></td>
+<td data-name="物理"><span class="good">通过</span></td>
+<td data-name="首末帧">31.252</td>
+<td data-name="wall">36.182</td>
+<td data-name="端到端">37.311</td>
+<td data-name="模型 API">30.906</td>
+<td data-name="请求/批/回看">9/7/0</td>
+</tr>
+<tr>
+<td data-name="条件">自部署 low</td>
+<td data-name="场景" class="left">spatial03</td>
+<td data-name="协议"><span class="bad">截断</span></td>
+<td data-name="物理"><span class="good">通过</span></td>
+<td data-name="首末帧">97.761</td>
+<td data-name="wall">133.615</td>
+<td data-name="端到端">133.807</td>
+<td data-name="模型 API">127.207</td>
+<td data-name="请求/批/回看">10/7/1</td>
+</tr>
+<tr>
+<td data-name="条件">自部署 low</td>
+<td data-name="场景" class="left">lift_pot</td>
+<td data-name="协议"><span class="bad">截断</span></td>
+<td data-name="物理"><span class="bad">失败</span></td>
+<td data-name="首末帧">0.000</td>
+<td data-name="wall">37.957</td>
+<td data-name="端到端">38.102</td>
+<td data-name="模型 API">36.364</td>
+<td data-name="请求/批/回看">1/0/0</td>
+</tr>
+<tr>
+<td data-name="条件">自部署 low</td>
+<td data-name="场景" class="left">stack_blocks_two</td>
+<td data-name="协议"><span class="bad">截断</span></td>
+<td data-name="物理"><span class="bad">失败</span></td>
+<td data-name="首末帧">51.740</td>
+<td data-name="wall">86.049</td>
+<td data-name="端到端">86.185</td>
+<td data-name="模型 API">84.027</td>
+<td data-name="请求/批/回看">3/2/0</td>
+</tr>
+<tr>
+<td data-name="条件">自部署 low</td>
+<td data-name="场景" class="left">balanced_tray</td>
+<td data-name="协议"><span class="bad">截断</span></td>
+<td data-name="物理"><span class="bad">失败</span></td>
+<td data-name="首末帧">6.003</td>
+<td data-name="wall">42.141</td>
+<td data-name="端到端">42.318</td>
+<td data-name="模型 API">40.937</td>
+<td data-name="请求/批/回看">2/0/0</td>
+</tr>
+<tr>
+<td data-name="条件">自部署 low</td>
+<td data-name="场景" class="left">lemon_hold</td>
+<td data-name="协议"><span class="good">完赛</span></td>
+<td data-name="物理"><span class="good">通过</span></td>
+<td data-name="首末帧">28.620</td>
+<td data-name="wall">31.667</td>
+<td data-name="端到端">34.281</td>
+<td data-name="模型 API">28.767</td>
+<td data-name="请求/批/回看">11/3/0</td>
+</tr>
+<tr>
+<td data-name="条件">自部署 OFF</td>
+<td data-name="场景" class="left">spatial03</td>
+<td data-name="协议"><span class="bad">批次用尽</span></td>
+<td data-name="物理"><span class="bad">失败</span></td>
+<td data-name="首末帧">62.720</td>
+<td data-name="wall">66.328</td>
+<td data-name="端到端">68.471</td>
+<td data-name="模型 API">57.655</td>
+<td data-name="请求/批/回看">15/15/6</td>
+</tr>
+<tr>
+<td data-name="条件">自部署 OFF</td>
+<td data-name="场景" class="left">lift_pot</td>
+<td data-name="协议"><span class="good">完赛</span></td>
+<td data-name="物理"><span class="good">通过</span></td>
+<td data-name="首末帧">5.087</td>
+<td data-name="wall">6.794</td>
+<td data-name="端到端">10.383</td>
+<td data-name="模型 API">4.113</td>
+<td data-name="请求/批/回看">6/5/0</td>
+</tr>
+<tr>
+<td data-name="条件">自部署 OFF</td>
+<td data-name="场景" class="left">stack_blocks_two</td>
+<td data-name="协议"><span class="bad">批次用尽</span></td>
+<td data-name="物理"><span class="bad">失败</span></td>
+<td data-name="首末帧">17.151</td>
+<td data-name="wall">19.285</td>
+<td data-name="端到端">21.454</td>
+<td data-name="模型 API">12.103</td>
+<td data-name="请求/批/回看">15/15/0</td>
+</tr>
+<tr>
+<td data-name="条件">自部署 high</td>
+<td data-name="场景" class="left">spatial03</td>
+<td data-name="协议"><span class="bad">超时</span></td>
+<td data-name="物理"><span class="bad">未完成</span></td>
+<td data-name="首末帧">163.506</td>
+<td data-name="wall">195.815</td>
+<td data-name="端到端">195.992</td>
+<td data-name="模型 API">191.895</td>
+<td data-name="请求/批/回看">9/6/1</td>
+</tr>
+</tbody></table></div>
+<p>自部署 low 在 4 个场景耗尽 6,144 个输出 token 的单次预算。放碗任务 spatial03 已在第 7 批达成目标，但第 10 次请求截断，协议未完赛。只有初始帧时，首末帧记为 0。</p>
+<details>
+<summary>闭环设置与抬锅耗时拆解</summary>
+<p>历史策略 adaptive，默认只发当前图，可回看；完整界面 full，单臂 compact，双臂自动 raw（1440 × 900）。上限为 15 批动作、首帧起算 180 秒，在请求前检查，故实际总时间可能超过 180 秒。三路服务并行，自部署各次试验串行。</p>
+<p>正式 OFF 抬锅的动作段为 5.087 秒，完整端到端为 10.383 秒。6 次模型请求合计 4.113 秒，工具合计 2.660 秒，核验前另等 3.456 秒。稳定等待和截图已含在工具时间内。</p>
+</details>
+</section>
+<section id="clips">
+<div class="tag">05　/　实时操作回放</div>
+<h2>自部署 DeepSeek V4.1 Flash (1214) · OFF</h2>
+<p>5 条单臂抓取、3 条双臂协同抬升。7 条动作段用时 3.1–6.1 秒；橙色齿轮用时 20.9 秒，包含 3 次回看和多次修正。录像原速无剪辑，保留模型等待和 4 秒保持复核。</p>
+<a class="replay" href="../../../skydive-in-robotics/web/demos/index.html?model=deepseek">查看 8 条实时回放 →</a>
+<details>
+<summary>实验说明 · OFF 配置与补录分布</summary>
+<p>基准 wrapper 为 <code>deepseek-v4.1-flash-1214</code> 设置 <code>thinking=false</code>、<code>enable_thinking=false</code> 和 <code>thinking_mode=chat</code>。OFF 是本次基准配置，不是通用客户端菜单选项。闭环单次输出预算为 6,144 个 token。</p>
+<p>使用完整界面和 Adaptive 历史，通过 Responses/MCP 控制 XYZ 增量与夹爪。单臂使用 compact 视图，双臂使用 raw（1440 × 900）。</p>
+<p>51 次 OFF 补录中有 6 次连接错误。其余 45 次回执中，33 次达到动作批次上限，3 次达到请求上限，9 次收到最终回复；其中 8 次经人工核验达成目标并收入回放，1 次错抓番茄。另有 3 次 low 补录均报错。</p>
+<p>闭环 CSV 用 <code>formal</code> 标记 19 次正式试验，<code>supplementary</code> 标记 8 条回放。</p>
+</details>
+</section>
+</main>
+<footer id="sources">
+<a download href="benchmark-static-results.csv">静态 CSV（168 行）</a>
+<a download href="closed-loop-results.csv">闭环 CSV（19 正式 + 8 补录）</a>
+<a href="benchmark-static.md">静态判分与复算</a>
+<a href="closed-loop-summary.md">闭环统计与复算</a>
+<a href="#top">回到顶部 ↑</a>
+</footer>
+<script>
+for (const table of document.querySelectorAll(".box[id] table")) {
+  const body = table.tBodies[0];
+  const rows = Array.from(body.rows);
+  const group = table.parentElement;
+  const selects = Array.from(group.querySelectorAll("select"));
+  const search = group.querySelector("input");
+  const output = group.querySelector("output");
+  function filter() {
+    let shown = 0;
+    const query = search?.value.trim().toLowerCase() || "";
+    for (const row of rows) {
+      const pass = selects.every(s => !s.value || row.cells[s.dataset.col].textContent === s.value);
+      row.hidden = !pass || !row.cells[0].textContent.toLowerCase().includes(query);
+      if (!row.hidden) shown++;
+    }
+    output.textContent = shown + " / " + rows.length + " 条";
+  }
+  for (const select of selects) select.addEventListener("change", filter);
+  search?.addEventListener("input", filter);
+  for (const button of table.querySelectorAll("button")) {
+    const th = button.parentElement;
+    button.addEventListener("click", () => {
+      const asc = th.getAttribute("aria-sort") !== "ascending";
+      for (const col of table.querySelectorAll("th")) col.removeAttribute("aria-sort");
+      th.setAttribute("aria-sort", asc ? "ascending" : "descending");
+      const key = r => r.cells[th.cellIndex].textContent;
+      rows.sort((a,b) => {
+        const x = key(a), y = key(b);
+        const diff = parseFloat(x) - parseFloat(y);
+        const order = diff || x.localeCompare(y,"zh-CN",{numeric:true});
+        return asc ? order : -order;
+      });
+      body.append(...rows);
+    });
+  }
+}
+</script>
+</body>
+</html>

@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Fast ASR clients: Built-in local SenseVoice-Small int8 (sherpa-onnx), remote OpenAI-compatible HTTP/WS, and Mock."""
 from __future__ import annotations
 
@@ -5,10 +6,8 @@ import asyncio
 import io
 import json
 import os
-import sys
 import threading
 import time
-import urllib.request
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,12 +18,7 @@ import httpx
 import numpy as np
 
 from ..config import ASRConfig
-
-_SENSEVOICE_FILES = ("tokens.txt", "model.int8.onnx")
-_SENSEVOICE_MIRRORS = (
-    "https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main",
-    "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main",
-)
+from .sensevoice import default_local_asr_dir, ensure_sensevoice_model
 
 
 def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
@@ -35,16 +29,6 @@ def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
         w.setframerate(rate)
         w.writeframes(pcm)
     return buf.getvalue()
-
-
-def default_local_asr_dir() -> Path:
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "Skydive-Agent" / "models" / "sensevoice"
-    if sys.platform == "win32":
-        local_appdata = os.environ.get("LOCALAPPDATA")
-        base = Path(local_appdata) if local_appdata else (Path.home() / "AppData" / "Local")
-        return base / "MiniSkydive" / "models" / "sensevoice"
-    return Path.home() / ".cache" / "skydive-agent" / "models" / "sensevoice"
 
 
 def resolve_sensevoice_dir(configured: str = "") -> Path:
@@ -74,35 +58,6 @@ def resolve_sensevoice_dir(configured: str = "") -> Path:
     return candidates[0] if configured else default_local_asr_dir()
 
 
-def ensure_sensevoice_model(model_dir: Path) -> Path:
-    """Ensure `model.int8.onnx` and `tokens.txt` exist locally, downloading on first run if needed."""
-    model_dir.mkdir(parents=True, exist_ok=True)
-    missing = [f for f in _SENSEVOICE_FILES if not (model_dir / f).is_file() or (model_dir / f).stat().st_size == 0]
-    if not missing:
-        return model_dir
-    for fname in missing:
-        dst = model_dir / fname
-        tmp = model_dir / f".{fname}.part"
-        last_err: Exception | None = None
-        for base in _SENSEVOICE_MIRRORS:
-            url = f"{base}/{fname}"
-            try:
-                print(f"[ASR] Downloading built-in SenseVoice-Small ({fname}) -> {dst} ...", flush=True)
-                req = urllib.request.Request(url, headers={"User-Agent": "MiniSkydive/0.2"})
-                with urllib.request.urlopen(req, timeout=15) as resp, tmp.open("wb") as out:
-                    while chunk := resp.read(256 * 1024):
-                        out.write(chunk)
-                tmp.replace(dst)
-                last_err = None
-                break
-            except Exception as exc:
-                last_err = exc
-                tmp.unlink(missing_ok=True)
-        if last_err is not None:
-            raise RuntimeError(f"Failed to download built-in SenseVoice model ({fname}): {last_err}") from last_err
-    return model_dir
-
-
 @dataclass(frozen=True)
 class ASREvent:
     text: str
@@ -118,7 +73,7 @@ class FastASR(Protocol):
 
 
 class LocalSenseVoiceASR:
-    """Built-in on-device bilingual streaming ASR powered by sherpa-onnx SenseVoice-Small int8 (~20ms partial)."""
+    """Built-in on-device multilingual streaming ASR using sherpa-onnx SenseVoice-Small int8."""
 
     def __init__(self, cfg: ASRConfig, *, auto_download: bool = True):
         self.cfg = cfg
@@ -141,12 +96,9 @@ class LocalSenseVoiceASR:
                     "Built-in local ASR requires `sherpa-onnx` (install with `pip install sherpa-onnx`)."
                 ) from exc
             model_dir = resolve_sensevoice_dir(self.cfg.local_model_dir)
-            if self.auto_download:
-                ensure_sensevoice_model(model_dir)
+            ensure_sensevoice_model(model_dir, auto_download=self.auto_download)
             model_path = model_dir / "model.int8.onnx"
             tokens_path = model_dir / "tokens.txt"
-            if not model_path.is_file() or not tokens_path.is_file():
-                raise FileNotFoundError(f"SenseVoice model files not found in {model_dir}")
             t0 = time.perf_counter()
             threads = max(2, min(4, os.cpu_count() or 4))
             self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
@@ -210,7 +162,7 @@ class HttpFastASR:
         )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         if resp.status_code >= 400:
-            raise RuntimeError(f"ASR HTTP {resp.status_code}: {resp.text[:200]}")
+            raise RuntimeError(f"ASR HTTP {resp.status_code}")
         try:
             payload = resp.json()
             text = str(payload.get("text") or "").strip() if isinstance(payload, dict) else str(payload).strip()

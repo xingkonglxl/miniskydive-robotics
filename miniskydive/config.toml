@@ -1,7 +1,8 @@
-# MiniSkydive configuration
-# Compatible with any OpenAI-style Vision LLM API and ASR endpoint.
-# Every URL, model, and API token below can be set here, via `.env.local`,
-# via `POST /v1/config`, or directly inside the macOS App UI.
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
+# MiniSkydive local configuration for development and source launches.
+# Dialects supported by this build: deepseek, openai, qwen4, openai_realtime,
+# and gemini_live. Remote API compatibility depends on the selected dialect.
+# Keep credentials in environment variables, .env.local, or the App UI.
 
 [server]
 host = "127.0.0.1"  # keep on loopback: the API has no login
@@ -26,9 +27,8 @@ reflect_reasoning_effort = "low"
 [context]
 max_tokens = 32768
 reserve_output_tokens = 4096
-# Pure append-only until crossing threshold -> 100% KV-cache prefix hit!
-# Once full (or right after model finishes outputting above 85%), compact older history into a summary,
-# retain recent fast/slow history tail, and immediately warm-prefill the fresh prefix in GPU KV cache.
+# Append history until the configured threshold, then compact older turns.
+# Prefix-cache and warm-prefill behavior depends on backend support.
 evict_high_ratio = 0.90
 rollover_idle_ratio = 0.85
 evict_target_ratio = 0.50
@@ -55,7 +55,7 @@ partial_min_ms = 300
 partial_interval_ms = 250
 
 [asr]
-# Built-in on-device SenseVoice-Small int8 (`local`, ~20ms streaming, zero API key needed)
+# Built-in on-device SenseVoice-Small int8 (`local`, zero API key needed)
 # Switch to `http` (or toggle in App UI) anytime to use a remote OpenAI-compatible ASR API with its own key.
 mode = "local"  # local | http | ws | auto | mock
 endpoint = "https://api.siliconflow.cn/v1/audio/transcriptions"

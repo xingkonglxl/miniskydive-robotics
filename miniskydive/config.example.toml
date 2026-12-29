@@ -1,0 +1,42 @@
+# MiniSkydive example configuration.
+# Supported dialects include deepseek, openai and qwen4 for chat-completions
+# vision endpoints, plus openai_realtime and gemini_live WebSocket endpoints.
+# Local ASR (SenseVoice) needs no API key; remote ASR follows the configured
+# transcription API. Missing values use AppConfig defaults in config.py.
+# Keep credentials in the App/UI, environment, or a local .env.local file.
+
+[server]
+host = "127.0.0.1"
+
+[llm]
+# Set the endpoint and model for your service before using the agent.
+base_url = "http://127.0.0.1:8000/v1"
+model = "your-vision-model"
+dialect = "deepseek"
+
+[context]
+# Local defaults favor a smaller context and disable persistent desktop memory
+# and shell access. Prefix-cache reuse depends on backend support.
+max_tokens = 32768
+persistent_desktop_memory = false
+restore_recent_memory = false
+
+[vad]
+speech_dbfs = -50.0
+hangover_ms = 300
+
+[asr]
+mode = "local"
+endpoint = "https://api.siliconflow.cn/v1/audio/transcriptions"
+model = "FunAudioLLM/SenseVoiceSmall"
+
+[agent]
+# Rehearsal is the safe baseline. Enable Drive explicitly when real control is desired.
+dry_run = true
+reflect_mode = "always"
+post_action_settle_ms = 180
+proactive_screen_watch = true
+think_frame_interval_ms = 220
+watch_max_edge = 1280
+jpeg_quality = 60
+allow_slow_bash = false

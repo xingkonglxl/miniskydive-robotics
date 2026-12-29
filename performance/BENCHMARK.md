@@ -34,7 +34,7 @@ Playwright 使用本机安装的 Chrome（`channel="chrome"`），无需另外�
 
 ## 三个 GUI 基准入口
 
-`sim_bench.py` 运行单个 GPT/DeepSeek 场景。它和 `browser_case.py` 共用同一条
+`sim_bench.py` 运行固定的 `spatial03` 单场景历史基准。它和 `browser_case.py` 共用同一条
 Playwright 路由：`https://simulator.invalid/miniskydive-robotics/web/#sim` 是测试地址，
 页面资源只从仓库的 `skydive-in-robotics/web` 读取，不使用旧快照。其他来源和缺失文件的请求会被拦下。
 页面离线加载；除 `--dry-run` 外，模型推理仍需连接所配置的服务。
@@ -45,7 +45,7 @@ Playwright 路由：`https://simulator.invalid/miniskydive-robotics/web/#sim` �
   --max-steps 28 --max-seconds 180 --out-dir /tmp/skydive-button
 ```
 
-`loop_bench.py` 指定被测量代码树，比较不同 runtime 或客户端版本的闭环耗时：
+`loop_bench.py` 同样固定 `spatial03`，用于指定被测量代码树，比较不同 runtime 或客户端版本的闭环耗时：
 
 ```bash
 .venv/bin/python performance/loop_bench.py \
@@ -56,7 +56,7 @@ Playwright 路由：`https://simulator.invalid/miniskydive-robotics/web/#sim` �
 
 `numeric_bench.py` 默认启动本地 HTTP 服务，加载
 仓库根目录的 `skydive-in-robotics/web`。以下示例使用默认单臂场景 `spatial03`，
-在数值模式下只允许操作坐标输入区和夹爪控件：
+在数值模式下只允许操作坐标输入区和夹爪控件；需要切换场景、臂型或目标时使用此入口：
 
 ```bash
 .venv/bin/python performance/numeric_bench.py \
@@ -81,9 +81,9 @@ Playwright 路由：`https://simulator.invalid/miniskydive-robotics/web/#sim` �
 
 双臂模式允许操作左右臂 XYZ 增量、夹爪按钮、双臂同步开关及世界系／工具系选择。
 关闭同步时可独立控制每侧，打开后一次操作同步送到两臂。世界系按同一方向移动，
-工具系则以各自夹爪为参照。场景目录中以 `"hold": true` 标记的持物保持任务须
-保持夹紧，放置类任务要松爪退开。双臂只支持
-`--control numeric`，且不能叠加单臂精简布局、批量或坐标提示选项。
+工具系则以各自夹爪为参照。场景目录中以 `"hold": true` 标记的原始持物保持任务在未覆盖策略时须
+保持夹紧；自定义目标应按任务语义选择保持或释放。双臂只支持 `--control numeric`，且不能叠加
+单臂精简布局、批量或坐标提示选项。
 
 - `--scene`：选择场景目录中的任一单臂或双臂场景。
 - `--sim-prompt`：把内置操作说明放入仿真系统提示，避免每轮在目标里重复整段说明。
@@ -95,7 +95,8 @@ Playwright 路由：`https://simulator.invalid/miniskydive-robotics/web/#sim` �
   抓取、抬起、释放和结束等关键节点查看新截图。
 - `--group-xyz`／`--target-xyz`：分别使用每轮一次增量移动或基座系绝对目标。
   这两项与 `--batch-xyz` 三选一，均限单臂数值模式。
-- `--web-root PATH`：覆盖仿真页面目录。
+- `--web-root PATH`：覆盖仿真页面目录；场景 ID、臂型、默认目标和完成策略都从
+  `PATH/src/catalog.js` 读取。单臂从 `PATH/index.html` 启动，双臂从 `PATH/dual/index.html` 启动。
 
 Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code CLI 并读取
 本机 `user` 设置；只有网关放行非交互带图请求时才会产生有效结果。结果同时记录
@@ -129,6 +130,8 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 只有脚本能调用 `reset`（首轮）和 `set_goal`（后续轮）。换目标时保留相机、机械臂与夹持状态，
 清空已发送的文字和图像历史，旧帧失效。每个目标从自己的首帧起限 15 批动作或 180 秒。
 多目标的证据与报告分存于 `round-01/`、`round-02/` 等目录。模型给出末答不保证目标达成，须看图核对。
+受控 Responses 闭环的自定义目标可用 `--keep-closed` 或 `--release` 明确保持夹紧或释放；
+两项仅在单目标运行时允许，上述数值基准脚本不接受这两个选项。
 
 单臂可用 `--ui-mode focus` 隐藏完整工作台（默认 `full`）；界面控件等待上限由
 `--ui-timeout`（1–30000 毫秒，默认 5000）控制。
@@ -149,6 +152,16 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 直接在新图前附上动作前一帧（`auto_review`），无需再发一次请求来调取旧图。
 主动回看和自动补帧每轮合计最多 6 次，均不另计动作批次。原生 Claude Code 自行
 管理图片历史，MCP 无法保证它也按上述策略压缩请求。
+
+### 实时操作回放
+
+[自部署 DeepSeek V4.1 Flash (1214) · OFF](../skydive-in-robotics/web/demos/index.html?model=deepseek)
+的 8 条录像以原速呈现从观察到执行的完整过程。单臂夹起苹果、柠檬、鸡蛋、橙色齿轮与双臂抬托盘采用自定义目标，两次双臂抬锅采用目录目标。
+
+录像保留完整界面（`full`）和模型等待。历史策略为 `adaptive`，单臂使用 `compact` 视图，
+双臂使用 `raw`。动作段从首帧计至末次观测回执，7 条为 3.1–6.1 秒；
+橙色齿轮一例包含 3 次回看和多次修正，用时 20.9 秒。完整片长另含 4 秒保持复核。
+[实验说明](results/deepseek-20261229/README.md)列出请求配置、补录分布和 19 次正式闭环试验的统计方法。
 
 ## 稳定等待
 
@@ -179,7 +192,7 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
   本地处理和末答（如有）。`first_frame_to_last_frame_ms` 仅覆盖本轮首帧到末次新图，
   不含首图之前和末图之后的耗时。
 - `wall_ms` 之外分两段：延后复核和关闭浏览器。复核时从末次观测起补足 2 秒
-  （持物保持任务为 4 秒），再截图。`verification.elapsed_ms` 包括实际补等（`wait_ms`）
+  （目录 `"hold": true` 且未覆盖策略，或显式 `--keep-closed` 时为 4 秒），再截图。`verification.elapsed_ms` 包括实际补等（`wait_ms`）
   和截图及写入（`capture_ms`）。`close_ms` 仅计关闭浏览器。`end_wall_ms` 从闭环
   开始计至关闭结束，已包含上述两段。
 - `stages_ms.model_api_total` 包含末答请求。每次请求的 `first_output_ms` 是从发请求

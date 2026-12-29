@@ -1,30 +1,28 @@
-# MiniSkydive 手机端使用指南（独立 `.apk` 安装包 & ADB 控屏）
+# MiniSkydive 手机端使用指南（Android 源码构建与 ADB 控屏）
 
-MiniSkydive 提供两种安卓手机实时语音控屏方式，均支持**离线语音识别、屏幕画笔圈选与随时开口打断**：
+> 本指南由 MiniSkydive Robotics Lab 基于 [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5`（[Apache-2.0](../LICENSE)）修改；改动及选择性 `dcd095a` 同步范围见 [`UPSTREAMS.md`](../../UPSTREAMS.md)。本仓库不发布 APK，上游 APK 不包含这些改动。
 
-## 方式一 · 手机直接安装独立 App（`.apk`，无需电脑与 ADB）
+## 从源码构建独立 Android App
 
-1. 在安卓手机（Android 11+，`arm64-v8a`）上直接下载并安装 [**`MiniSkydive-Android.apk`**](https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Android.apk)。
-2. 打开 **MiniSkydive**，按界面引导开启 3 项权限：
-   - **无障碍控屏服务**（*MiniSkydive 实时语音控屏*）—— Android 13+ 若无障碍开关置灰，点击界面上的快捷按钮进入 **应用信息 → 右上角 `⋮` → 允许受限设置** 即可开启；
-   - **悬浮窗权限**（用于展示底部悬浮语音胶囊与屏幕画笔标注）；
-   - **麦克风权限**（APK 已内置离线 `SenseVoice-Small int8` + `Silero VAD` 语音引擎，**免配 ASR Key、零联网下载、华为/小米/OPPO/vivo 等机型开箱即用**）。
-3. 填入任意 OpenAI 兼容**视觉大模型**的 Base URL、Model ID 与 API Key（每个输入框旁均配有一键 **粘贴** 按钮），点击 **保存配置并启动悬浮胶囊**，回到桌面直接说话即可操作手机。
+需要 Bash、Python 3、`curl`/`shasum`/`unzip`、JDK 17、Gradle 8.7，以及 Android `platform-tools`、SDK platform 与 build-tools 34。设置 `ANDROID_HOME`（或将 SDK 放在 `$SKYDIVE_ANDROID_TOOLCHAIN/android-sdk`），并确保 `adb` 位于 `PATH`。
 
----
+```bash
+git clone https://github.com/xingkonglxl/miniskydive-robotics.git
+cd miniskydive-robotics/miniskydive
+bash android/package_apk.sh
+adb install -r dist/MiniSkydive-Android-debug.apk
+```
 
-## 方式二 · 电脑通过 USB / 无线 ADB 实时控屏
+脚本会下载并校验 SenseVoice 与 Silero、打入 APK 并运行单元测试。产物是**用于本地测试的 debug APK**，分发前需另行配置发布签名；这只说明 APK 自带语音模型，不代表源码检出或桌面端首次使用均可离线。
 
-1. 在安卓手机上开启 **开发者选项 → USB 调试**（小米/澎湃 OS 请同时勾选「**USB 调试（安全设置）**」以允许模拟点击）。
-2. 用数据线将手机连上电脑（或无线执行 `adb connect <手机IP>:5555`），在手机弹窗点 **允许 USB 调试**。
-3. 任选一种方式切换到 **Android 手机模式**：
-   - **macOS 客户端（`.dmg`）**：打开 **Settings → General → Control Target** → 选择 **`Android Phone (ADB)`** → 点击 **`Open Live Phone Mirror`** 打开实时投屏；
-   - **Windows 客户端（`.exe`）**：点击底部悬浮栏 **`⚙`** → 勾选 **`📱 Android Phone (ADB)`** → **Save & Apply**；
-   - **命令行一键启动**：运行 `./start_phone.sh`（或 `skydive-agent serve --target phone --live`），浏览器访问 `http://127.0.0.1:8790/phone`。
+在 Android 11+（`arm64-v8a`）授予 **无障碍控屏服务**（*MiniSkydive 实时语音控屏*；Android 13+ 若开关置灰，进入 **应用信息 → ⋮ → 允许受限设置**）、**悬浮窗**与**麦克风**权限。填入 OpenAI 兼容视觉服务的 **Base URL**、**Model ID** 与 **API Key**，点击 **保存并启动**；任务文本、截图和对话会发送到该服务。
 
-## 核心支持能力
+App 将视觉密钥和可选 ASR 密钥以**明文**存于应用私有 `SharedPreferences`。远程 ASR 只使用独立 ASR 密钥，留空时请求不带 Authorization 头。修改视觉 Base URL 或 ASR URL 会清空对应的密钥输入框。
 
-- **全内置离线语音识别**：安装包自带 `SenseVoice-Small int8` 与 `Silero VAD`，无需 Google 服务，杜绝首次启动下载模型卡顿；
-- **横竖屏自动对齐**：竖屏与横屏切换时自动同步物理分辨率，触控坐标零偏移；
-- **完整触屏手势与屏幕画笔**：点击、双击、长按、拖拽、避开边缘返回区的自然上下滑动、悬浮屏幕画笔圈选与渐隐；
-- **中文/Emoji 输入与常用应用直启**：原生无障碍文本注入 + 内置微信、支付宝、美团、淘宝、京东、小红书、抖音、B 站、高德、设置、Chrome 等 30+ 常用应用直启。
+## 电脑通过 USB / 无线 ADB 控屏
+
+1. 开启 **开发者选项 → USB 调试**（小米/澎湃 OS 还需启用「**USB 调试（安全设置）**」），用数据线连接，或按 Android 11+ 手机显示的端口执行 `adb pair <IP>:<配对端口>`、`adb connect <IP>:<调试端口>` 并授权；旧环境使用已配置的 ADB 端口。
+2. 用 `adb devices` 确认已授权，然后从以下控制方式中任选一种：
+   - **macOS App**：在 **Settings → General → Control Target** 选择 **Android Phone (ADB)**；如需通过原生语音直接控屏，在 **Behavior** 开启 **Drive mode**。点击 **Open Live Phone Mirror** 会打开网页控制台，还须在页面勾选 **Allow Drive**；断线重连后应重新勾选。
+   - **Windows App**：以 `--live` 启动客户端（源码目录运行 `windows\start_windows.bat --live`，安装后的启动器同样传入 `--live`），选择 **`⚙` → 📱 Android Phone (ADB)** 并点击 **Save & Apply**。默认演练启动不会发送驱动授权。
+   - **CLI / 网页控制台**：在 `miniskydive/` 按仓库根 README 使用已安装的 `miniskydive/.venv`，运行 `./start_phone.sh --live` 并打开 `http://127.0.0.1:8790/phone`；在页面勾选 **Allow Drive**，断线重连后需重新勾选。请用此方式替代上述任一 App 方式，避免两个后端争用同一端口。

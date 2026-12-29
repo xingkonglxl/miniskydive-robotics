@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Unit tests for the zero-dependency Skydive Computer Use MCP stdio server."""
 from __future__ import annotations
 

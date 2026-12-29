@@ -26,8 +26,26 @@ const url = (path) => new URL(path, home).href;
       });
     await page.goto(home);
     await page.waitForSelector('#welcome[open] #enterDual');
-    assert.match(await page.getAttribute('#changelog', 'href'), /\/blob\/main\/CHANGELOG\.md/);
-    for (const width of [1440, 1280, 1152, 1024, 921, 768, 560, 390]) {
+    const project = 'MiniSkydive Robotics Lab';
+    const repo = 'https://github.com/xingkonglxl/miniskydive-robotics';
+    assert.equal((await page.textContent('#welcomeTitle')).trim(), project);
+    for (const [selector, suffix] of [
+      ['.repo-link', ''],
+      ['#starRepo', ''],
+      ['.welcome-nav a', '/blob/main/skydive-in-robotics/docs/guide.zh-CN.md'],
+      ['#feedbackLink', '/issues/new'],
+      ['#changelog', '/blob/main/skydive-in-robotics/CHANGELOG.md'],
+    ])
+      assert.equal(await page.getAttribute(selector, 'href'), repo + suffix);
+    await page.getByRole('link', { name: '实时回放' }).click();
+    assert.equal(page.url(), url('demos/index.html'));
+    assert.equal(await page.title(), '实时操作回放 · ' + project);
+    await page.goBack();
+    await page.waitForSelector('#welcome[open]');
+    const credits = await page.innerText('.welcome-meta');
+    for (const text of ['上游代码 MIT', '原创代码 Apache-2.0', '视频/封面 CC BY 4.0', 'xingkonglxl'])
+      assert(credits.includes(text));
+    for (const width of [1440, 1280, 1152, 1024, 921, 768, 560, 390, 320]) {
       await page.setViewportSize({ width, height: 870 });
       const result = await page.evaluate(() => {
         const style = (id) => {
@@ -35,16 +53,17 @@ const url = (path) => new URL(path, home).href;
           const css = getComputedStyle(button);
           return [css.color, css.backgroundColor, button.offsetWidth, button.offsetHeight];
         };
-        const welcome = document.getElementById('welcome');
         return {
           single: style('enterSim'),
           dual: style('enterDual'),
-          overflow: welcome.scrollWidth - welcome.clientWidth,
+          overflow: [...document.querySelectorAll('#welcome, #welcomeTitle')].some(
+            (el) => el.scrollWidth > el.clientWidth,
+          ),
         };
       });
       assert.deepEqual(result.single, result.dual);
       assert.equal(result.single[1], 'rgb(33, 95, 241)');
-      assert.equal(result.overflow, 0);
+      assert.equal(result.overflow, false, 'Welcome overflow at ' + width);
     }
     await page.setViewportSize({ width: 1440, height: 870 });
     if (process.env.HOME_SCREENSHOT) await page.screenshot({ path: process.env.HOME_SCREENSHOT });
@@ -68,6 +87,22 @@ const url = (path) => new URL(path, home).href;
     await page.goto(dual + '?task=stack_blocks_two');
     await waitForScene('stack_blocks_two');
     console.log('PASS home, both arms, both tasks, back, single-arm focus and bookmarks');
+
+    const local = await browser.newPage({ viewport: { width: 1440, height: 870 } });
+    local.on('pageerror', (error) => errors.push(error.message));
+    await local.route('http://127.0.0.1:8765/**', (route) => {
+      const pathname = decodeURIComponent(new URL(route.request().url()).pathname);
+      if (pathname === '/health') return route.fulfill({ status: 503, body: 'offline test' });
+      return route.fulfill({
+        path: path.join(__dirname, '../web', pathname === '/' ? 'index.html' : pathname.slice(1)),
+      });
+    });
+    await local.goto('http://127.0.0.1:8765/');
+    await local.waitForFunction(() => window.skydive && !document.querySelector('main')?.inert);
+    assert.equal(await local.evaluate(() => document.getElementById('welcome').open), false);
+    await local.close();
+    console.log('PASS localhost without hash closes welcome and starts the single arm');
+
     const phone = await browser.newPage({
       isMobile: true,
       hasTouch: true,

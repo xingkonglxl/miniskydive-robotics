@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Zero-build HTML5 Live Console (`/console` and `/phone`) for Android Phone & Windows/Desktop control.
 
 Connects directly to `/v1/session` WebSocket:
@@ -104,12 +105,16 @@ CONSOLE_HTML = r"""<!DOCTYPE html>
       <option value="auto">Auto (Host Desktop)</option>
       <option value="android">📱 Android Phone (ADB)</option>
       <option value="windows">🪟 Windows Desktop</option>
+      <option value="linux">🐧 Linux Desktop</option>
       <option value="macos">🍎 macOS Desktop</option>
     </select>
     <select id="serialSelect" title="ADB Device Serial">
       <option value="">Auto ADB Device</option>
     </select>
     <button id="refreshDevBtn" title="Refresh ADB devices">↻</button>
+    <label style="font-size:12px;color:var(--muted)">
+      <input id="driveConsent" type="checkbox" /> Allow Drive
+    </label>
     <button id="micBtn">🎙 Start Voice</button>
     <button id="stopBtn" class="danger" style="display:none">■ Stop (Esc)</button>
   </div>
@@ -142,6 +147,7 @@ const statusDot = document.getElementById("statusDot");
 const statusText = document.getElementById("statusText");
 const stopBtn = document.getElementById("stopBtn");
 const micBtn = document.getElementById("micBtn");
+const driveConsent = document.getElementById("driveConsent");
 const targetSelect = document.getElementById("targetSelect");
 const serialSelect = document.getElementById("serialSelect");
 const screenImg = document.getElementById("screenImg");
@@ -263,21 +269,30 @@ function showRipple(nx, ny) {
   setTimeout(() => c.remove(), 480);
 }
 
-function connectWS() {
+function connectWS(allowed = false) {
+  driveConsent.disabled = true;
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   ws = new WebSocket(`${proto}//${location.host}/v1/session`);
   ws.binaryType = "arraybuffer";
   ws.onopen = () => {
     ws.send(JSON.stringify({
       type: "session.create",
-      data: { client: "MiniSkydive-WebConsole/0.1", mode: "drive", modes: ["drive", "dry-run"], drive_consent: true }
+      data: {
+        client: "MiniSkydive-WebConsole/0.1",
+        mode: allowed ? "drive" : "dry-run",
+        modes: ["drive", "dry-run"],
+        drive_consent: allowed
+      }
     }));
   };
   ws.onmessage = (ev) => {
     if (typeof ev.data !== "string") return;
     const msg = JSON.parse(ev.data);
     const t = msg.type, d = msg.data || {};
-    if (t === "computer.label.updated") {
+    if (t === "session.created") {
+      driveConsent.checked = d.mode === "drive";
+      driveConsent.disabled = d.drive_locked === true;
+    } else if (t === "computer.label.updated") {
       const lbl = d.detail || d.label || "Listening";
       statusText.textContent = lbl.toUpperCase();
       const working = ["working", "action", "thinking"].includes(lbl.toLowerCase());
@@ -300,10 +315,19 @@ function connectWS() {
     }
   };
   ws.onclose = () => {
+    driveConsent.checked = false;
+    driveConsent.disabled = true;
     statusText.textContent = "RECONNECTING";
     setTimeout(connectWS, 1200);
   };
 }
+
+driveConsent.onchange = () => {
+  stopNow();
+  ws.onclose = ws.onmessage = null;
+  ws.close(1000, "mode-change");
+  connectWS(driveConsent.checked);
+};
 
 function sendPrompt() {
   const inp = document.getElementById("promptInput");

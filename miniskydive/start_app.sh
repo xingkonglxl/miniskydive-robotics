@@ -1,191 +1,174 @@
 #!/bin/bash
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")" && pwd)"
-if [ -f "$ROOT/.env.local" ]; then
-  # Optional user-local overrides (SKYDIVE_DS_LLM_BASE_URL, SKYDIVE_DS_LLM_MODEL,
-  # SKYDIVE_DS_LLM_API_KEY, SKYDIVE_DS_ASR_ENDPOINT, REMOTE_SSH_TARGET, etc.)
-  set -a
-  # shellcheck disable=SC1091
-  source "$ROOT/.env.local"
-  set +a
-fi
-
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP="$ROOT/app/build/MiniSkydive.app"
-LOG_DIR="$HOME/Library/Logs/Skydive-Agent"
-LOG_FILE="$LOG_DIR/brain.log"
 CONFIG_FILE="${SKYDIVE_CONFIG_FILE:-$ROOT/config.toml}"
+PORT_BRAIN="${PORT_BRAIN:-}"
 
-REMOTE_SSH_TARGET="${REMOTE_SSH_TARGET:-}"
-REMOTE_SSH_PORT="${REMOTE_SSH_PORT:-22}"
-SKIP_TUNNEL="${SKIP_TUNNEL:-0}"
+[[ "$CONFIG_FILE" == "~/"* ]] && CONFIG_FILE="$HOME/${CONFIG_FILE#\~/}"
+[[ "$CONFIG_FILE" == /* ]] || CONFIG_FILE="$PWD/$CONFIG_FILE"
 
-PORT_LLM="${PORT_LLM:-8002}"
-PORT_ASR="${PORT_ASR:-8001}"
-PORT_BRAIN="${PORT_BRAIN:-8790}"
-LLM_URL="${SKYDIVE_API_BASE_URL:-${SKYDIVE_DS_LLM_BASE_URL:-http://127.0.0.1:${PORT_LLM}/v1}}"
-ASR_URL="${SKYDIVE_ASR_URL:-${SKYDIVE_DS_ASR_ENDPOINT:-http://127.0.0.1:${PORT_ASR}/v1/audio/transcriptions}}"
+usage() {
+  cat <<'EOF'
+Usage:
+  ./start_app.sh [app]
+  ./start_app.sh {brain|phone} [--dry-run | --live]
+  ./start_phone.sh [--dry-run | --live]   # alias for phone mode
+  ./start_app.sh {doctor|stop|help}
 
-ensure_installed() {
-  if [ ! -x "$ROOT/.venv/bin/skydive-agent" ]; then
-    echo "[ERR] Python environment not installed yet. Run: ./install.sh" >&2
-    exit 1
+Commands:
+  app     Build if needed and open MiniSkydive.app; Swift owns the backend and Drive switch.
+  brain   Run the Python backend in the foreground (default: --dry-run).
+  phone   Run the Android-target backend in the foreground (default: --dry-run).
+          Open the printed /phone path on the loopback server to use it.
+  doctor  Check local config, VAD, and permissions without network calls or secret output.
+  stop    Quit this repository's MiniSkydive.app; Swift stops only the backend it owns.
+          Stop foreground brain/phone processes with Ctrl+C.
+  help    Show this help.
+
+Flags:
+  --dry-run  Disable real device actions (default).
+  --live     Enable real device actions; brain and phone only.
+
+Environment:
+  SKYDIVE_CONFIG_FILE  Config path for brain, phone, and doctor.
+  PORT_BRAIN           Optional loopback port override for brain/phone; config.toml otherwise decides.
+EOF
+}
+
+fail() {
+  local code="$1"
+  shift
+  echo "[ERR] $*" >&2
+  [[ "$code" != 2 ]] || echo "Run '$0 --help' for usage." >&2
+  exit "$code"
+}
+
+need_venv() {
+  [[ -x "$ROOT/.venv/bin/python" && -x "$ROOT/.venv/bin/skydive-agent" ]] ||
+    fail 1 "Python environment not installed yet. Run: ./install.sh"
+}
+
+need_config() {
+  [[ -f "$CONFIG_FILE" && -r "$CONFIG_FILE" ]] ||
+    fail 2 "Config file not found or unreadable: $CONFIG_FILE"
+}
+
+validate_port() {
+  [[ -z "$PORT_BRAIN" ]] && return 0
+  if [[ ! "$PORT_BRAIN" =~ ^[0-9]{1,5}$ ]] || ((10#$PORT_BRAIN < 1 || 10#$PORT_BRAIN > 65535)); then
+    fail 2 "PORT_BRAIN must be an integer from 1 to 65535."
   fi
 }
 
-ensure_remote_tunnel() {
-  if [ "$SKIP_TUNNEL" = "1" ] || [ -z "$REMOTE_SSH_TARGET" ]; then
-    return 0
-  fi
-  if curl -sS --max-time 2 "http://127.0.0.1:${PORT_LLM}/v1/models" >/dev/null 2>&1 \
-     && nc -z 127.0.0.1 "${PORT_ASR}" 2>/dev/null; then
-    return 0
-  fi
-  echo "[..] Connecting SSH tunnel to ${REMOTE_SSH_TARGET} (port ${REMOTE_SSH_PORT})..."
-  echo "     Forwarding 8000 (vLLM) + 8002 (Session Image-Dedup) + ${PORT_ASR} (ASR)"
-  pkill -f "127.0.0.1:8000:127.0.0.1:8000" 2>/dev/null || true
-  pkill -f "127.0.0.1:8002:127.0.0.1:8002" 2>/dev/null || true
-  pkill -f "127.0.0.1:${PORT_ASR}:127.0.0.1:8001" 2>/dev/null || true
+run_backend() {
+  local target="$1" display="backend" flag="--dry-run"
+  shift
+  [[ $# -le 1 ]] || fail 2 "Specify at most one of --dry-run or --live."
+  case "${1:-}" in
+    "") ;;
+    --dry-run|--live) flag="$1" ;;
+    *) fail 2 "Unsupported $target option: $1" ;;
+  esac
+  [[ "$target" == "phone" ]] && display="Android backend"
 
-  if ssh -fN -p "${REMOTE_SSH_PORT}" \
-    -o ConnectTimeout=8 \
-    -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes \
-    -L "127.0.0.1:8000:127.0.0.1:8000" \
-    -L "127.0.0.1:8002:127.0.0.1:8002" \
-    -L "127.0.0.1:${PORT_ASR}:127.0.0.1:8001" \
-    "${REMOTE_SSH_TARGET}"; then
-    sleep 0.5
-  else
-    echo "[WARN] Automatic SSH tunnel failed. You can open it manually in another terminal:" >&2
-    echo "       ssh -N -p ${REMOTE_SSH_PORT} -L 127.0.0.1:8000:127.0.0.1:8000 -L 127.0.0.1:8002:127.0.0.1:8002 -L 127.0.0.1:${PORT_ASR}:127.0.0.1:8001 ${REMOTE_SSH_TARGET}" >&2
-  fi
+  need_venv
+  need_config
+  validate_port
+  cd "$ROOT"
+
+  local -a args=(serve --config "$CONFIG_FILE" --host 127.0.0.1)
+  [[ -n "$PORT_BRAIN" ]] && args+=(--port "$PORT_BRAIN")
+  [[ "$target" == "phone" ]] && args+=(--target android)
+  echo "[..] Starting $display in ${flag#--} mode on loopback."
+  [[ "$target" == "phone" ]] && echo "[..] Phone console path: /phone"
+  exec "$ROOT/.venv/bin/skydive-agent" "${args[@]}" "$flag"
 }
 
-check_services() {
-  local llm_root="${LLM_URL%/v1}"
-  if curl -sS --max-time 2 "${LLM_URL}/models" >/dev/null 2>&1; then
-    echo "[OK] LLM endpoint reachable on ${LLM_URL}"
-  elif [[ "$LLM_URL" == "http://127.0.0.1:8002/v1" ]] && curl -sS --max-time 2 "http://127.0.0.1:8000/v1/models" >/dev/null 2>&1; then
-    export SKYDIVE_API_BASE_URL="http://127.0.0.1:8000/v1"
-    LLM_URL="${SKYDIVE_API_BASE_URL}"
-    llm_root="${LLM_URL%/v1}"
-    echo "[OK] Dedup proxy 8002 not listening; using H800 vLLM directly on ${LLM_URL}"
-  elif [ -n "${SKYDIVE_FALLBACK_API_BASE_URL:-}" ]; then
-    export SKYDIVE_API_BASE_URL="${SKYDIVE_FALLBACK_API_BASE_URL}"
-    if [ -n "${SKYDIVE_FALLBACK_MODEL:-}" ]; then
-      export SKYDIVE_MODEL="${SKYDIVE_FALLBACK_MODEL}"
-    fi
-    if [ -n "${SKYDIVE_FALLBACK_API_TOKEN:-}" ]; then
-      export SKYDIVE_API_TOKEN="${SKYDIVE_FALLBACK_API_TOKEN}"
-    fi
-    LLM_URL="${SKYDIVE_API_BASE_URL}"
-    llm_root="${LLM_URL%/v1}"
-    echo "[FALLBACK] Primary LLM unreachable -> using fallback API ${LLM_URL} (${SKYDIVE_MODEL:-default})"
-  else
-    echo "[WARN] LLM endpoint NOT reachable on ${LLM_URL} (configure SKYDIVE_DS_LLM_BASE_URL in .env.local or Settings)"
-  fi
-  if curl -sfS --max-time 2 "${llm_root}/_dedup_health" 2>/dev/null | grep -q '"image_dedup"'; then
-    echo "[OK] Session-isolated Image-Dedup Proxy active on ${llm_root}"
-  fi
-  local asr_mode="${SKYDIVE_ASR_MODE:-${SKYDIVE_DS_ASR_MODE:-local}}"
-  if [ "$asr_mode" = "local" ]; then
-    echo "[OK] Built-in local streaming ASR enabled (SenseVoice-Small int8, on-device)"
-  elif [[ "$ASR_URL" == http://127.0.0.1:* ]]; then
-    if nc -z 127.0.0.1 "${PORT_ASR}" 2>/dev/null; then
-      echo "[OK] Remote ASR endpoint reachable on ${ASR_URL}"
-    else
-      echo "[WARN] Remote ASR port 127.0.0.1:${PORT_ASR} is not listening (switch to local ASR in Settings or start remote ASR)"
-    fi
-  else
-    echo "[OK] Configured remote ASR endpoint: ${ASR_URL}"
-  fi
-}
-
-ensure_brain() {
-  ensure_installed
-  if curl -sS --max-time 2 "http://127.0.0.1:${PORT_BRAIN}/health" >/dev/null 2>&1; then
-    echo "[OK] SkyDive brain already running on http://127.0.0.1:${PORT_BRAIN}"
-    return 0
-  fi
-  mkdir -p "$LOG_DIR"
-  echo "[..] Starting SkyDive brain on 127.0.0.1:${PORT_BRAIN} (log: ${LOG_FILE})..."
-  (
-    cd "$ROOT"
-    nohup "$ROOT/.venv/bin/skydive-agent" serve \
-      --config "$CONFIG_FILE" \
-      --host 127.0.0.1 --port "${PORT_BRAIN}" \
-      >"$LOG_FILE" 2>&1 </dev/null &
-  )
-  for _ in $(seq 1 30); do
-    if curl -sS --max-time 1 "http://127.0.0.1:${PORT_BRAIN}/health" >/dev/null 2>&1; then
-      echo "[OK] SkyDive brain is ready on ws://127.0.0.1:${PORT_BRAIN}/v1/session"
-      return 0
-    fi
-    sleep 0.5
-  done
-  echo "[ERR] Brain failed to start; tail of ${LOG_FILE}:" >&2
-  tail -n 20 "$LOG_FILE" >&2 || true
-  return 1
-}
-
-MODE="${1:-app}"
-case "$MODE" in
-  app)
-    ensure_installed
-    ensure_remote_tunnel
-    check_services
-    if [ ! -d "$APP" ]; then
-      echo "[..] Building MiniSkydive.app..."
-      "$ROOT/app/scripts/bundle.sh"
-    fi
-    ensure_brain
-    pkill -x MiniSkydive 2>/dev/null || true
-    pkill -x Skydive-Agent 2>/dev/null || true
-    sleep 0.3
-    echo "[OK] Launching MiniSkydive.app..."
-    open "$APP"
-    ;;
-  brain)
-    ensure_installed
-    ensure_remote_tunnel
-    check_services
-    cd "$ROOT"
-    exec "$ROOT/.venv/bin/skydive-agent" serve --config "$CONFIG_FILE" --host 127.0.0.1 --port "${PORT_BRAIN}"
-    ;;
-  tunnel)
-    ensure_remote_tunnel
-    check_services
-    ;;
-  stop)
-    pkill -x MiniSkydive 2>/dev/null || true
-    pkill -x Skydive-Agent 2>/dev/null || true
-    pkill -f "skydive_agent\.cli serve|skydive-agent serve" 2>/dev/null || true
-    if [ "${2:-}" = "--all" ]; then
-      pkill -f "127.0.0.1:8000:127.0.0.1:8000" 2>/dev/null || true
-      pkill -f "127.0.0.1:8002:127.0.0.1:8002" 2>/dev/null || true
-      pkill -f "127.0.0.1:${PORT_ASR}:127.0.0.1:8001" 2>/dev/null || true
-      echo "[OK] Stopped MiniSkydive.app, brain, and SSH tunnel."
-    else
-      echo "[OK] Stopped MiniSkydive.app and brain (run '$0 stop --all' to also close SSH tunnel)."
-    fi
-    ;;
-  doctor)
-    ensure_installed
-    check_services
-    cd "$ROOT"
-    "$ROOT/.venv/bin/python" -c "
+run_doctor() {
+  [[ $# -eq 0 ]] || fail 2 "doctor accepts no arguments."
+  need_venv
+  need_config
+  cd "$ROOT"
+  "$ROOT/.venv/bin/python" - "$CONFIG_FILE" <<'PY'
+import sys
 from skydive_agent.actions.executor import check_macos_permissions
 from skydive_agent.audio.vad import make_vad
 from skydive_agent.config import load_config
-cfg = load_config('$CONFIG_FILE')
-print('Config LLM:', cfg.llm.dialect, cfg.llm.model, cfg.llm.base_url)
-print('Config ASR:', cfg.asr.mode, cfg.asr.model, cfg.asr.endpoint)
-print('Local VAD:', make_vad(cfg.vad).backend_name)
-print('macOS perms:', check_macos_permissions())
-"
+
+cfg = load_config(sys.argv[1])
+def state(value: object) -> str:
+    return "present" if value else "missing"
+
+print("Launcher default: dry-run (use --live to enable real actions)")
+print("Config dry_run:", cfg.agent.dry_run)
+print("LLM:", cfg.llm.dialect, cfg.llm.model, f"key={state(cfg.llm.api_key())}",
+      f"fallback_configured={bool(cfg.llm.fallback_base_url)}")
+print("ASR:", cfg.asr.mode, cfg.asr.model, f"key={state(cfg.asr.api_key())}")
+print("Local VAD:", make_vad(cfg.vad).backend_name)
+perms = check_macos_permissions()
+print("Permissions:", f"screen_recording={perms.get('screen_recording')}",
+      f"accessibility={perms.get('accessibility')}", f"quartz_available={perms.get('quartz_available')}")
+PY
+}
+
+run_stop() {
+  [[ $# -eq 0 ]] || fail 2 "stop accepts no arguments."
+  need_venv
+  cd "$ROOT"
+  "$ROOT/.venv/bin/python" - "$APP" <<'PY'
+import sys
+from pathlib import Path
+try:
+    from AppKit import NSRunningApplication
+except Exception as exc:
+    print(f"[ERR] PyObjC AppKit is unavailable ({exc}); quit MiniSkydive from its menu.", file=sys.stderr)
+    raise SystemExit(1)
+
+target = Path(sys.argv[1]).resolve()
+apps = NSRunningApplication.runningApplicationsWithBundleIdentifier_("ai.miniskydive.app")
+matches = [app for app in apps if app.bundleURL() and Path(app.bundleURL().path()).resolve() == target]
+if not matches:
+    print("[INFO] This repository's MiniSkydive.app is not running.")
+    raise SystemExit(0)
+results = [app.terminate() for app in matches]
+if not all(results):
+    print("[WARN] macOS did not accept the quit request; quit MiniSkydive from its menu.", file=sys.stderr)
+    raise SystemExit(1)
+print("[OK] Requested this repository's MiniSkydive.app to quit.")
+PY
+}
+
+[[ $# -gt 0 ]] || set -- app
+MODE="$1"
+shift
+
+if [[ $# -eq 1 && ( "$1" == "-h" || "$1" == "--help" ) ]]; then
+  case "$MODE" in app|brain|phone|doctor|stop) usage; exit 0 ;; esac
+fi
+
+case "$MODE" in
+  -h|--help|help)
+    [[ $# -eq 0 ]] || fail 2 "help accepts no arguments."
+    usage
     ;;
-  *)
-    echo "Usage: $0 [app|brain|tunnel|stop [--all]|doctor]"
-    exit 2
+  app)
+    [[ $# -eq 0 ]] || fail 2 "app accepts no flags; use the Drive switch in MiniSkydive.app."
+    [[ -z "${SKYDIVE_CONFIG_FILE:-}" ]] ||
+      fail 2 "app uses saved app settings; SKYDIVE_CONFIG_FILE applies to brain, phone, and doctor."
+    need_venv
+    need_config
+    if [[ ! -d "$APP" ]]; then
+      echo "[..] Building MiniSkydive.app..."
+      "$ROOT/app/scripts/bundle.sh"
+    fi
+    echo "[OK] Opening MiniSkydive.app; Swift will manage its backend and saved settings."
+    open "$APP"
     ;;
+  brain|phone) run_backend "$MODE" "$@" ;;
+  doctor) run_doctor "$@" ;;
+  stop) run_stop "$@" ;;
+  *) fail 2 "Unknown command: $MODE" ;;
 esac

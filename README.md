@@ -1,56 +1,77 @@
 # MiniSkydive Robotics Lab
 
-本项目将 MiniSkydive 桌面助手与浏览器机械臂仿真器放在一起，提供可复现的屏幕操作实验。
-仿真在浏览器本地运行，不需要登录、模型密钥或安装桌面助手。
+从单臂抓取到双臂协同，在浏览器里观察视觉模型如何根据画面调整机械臂动作。
+可直接手动操作，也可连接 MiniSkydive 桌面助手和视觉模型服务，复现屏幕操作实验。
+
+**[如何观看全部 28 条录像](#立即体验)** · [实测报告](performance/results/deepseek-20261229/) · [桌面助手](#miniskydive)
+
+## 实时操作回放
+
+**点击封面打开原速 MP4。** 标注的是从首帧到末次观测的动作段，包含模型等待。完整录像还保留了片尾复核。
+
+| 自部署 DeepSeek V4.1 Flash (1214) · OFF | GPT-6.3 Astra · low |
+| :---: | :---: |
+| [![单臂夹起红苹果，动作段 3.6 秒](skydive-in-robotics/web/demos/deepseek-local-off-apple_dish-1.jpg)](skydive-in-robotics/web/demos/deepseek-local-off-apple_dish-1.mp4?raw=true) | [![单臂桌面取碗，动作段 16.0 秒](skydive-in-robotics/web/demos/spatial03.jpg)](skydive-in-robotics/web/demos/spatial03.mp4?raw=true) |
+| **单臂 · 夹起红苹果**　3.6 秒 | **单臂 · 桌面取碗**　16.0 秒 |
+| [![双臂水平抬锅，动作段 6.1 秒](skydive-in-robotics/web/demos/deepseek-local-off-lift_pot-1.jpg)](skydive-in-robotics/web/demos/deepseek-local-off-lift_pot-1.mp4?raw=true) | [![双臂长板平举，动作段 11.4 秒](skydive-in-robotics/web/demos/pallet.jpg)](skydive-in-robotics/web/demos/pallet.mp4?raw=true) |
+| **双臂 · 水平抬锅**　6.1 秒 | **双臂 · 长板平举**　11.4 秒 |
+
+DeepSeek 的 8 条录像中，7 条动作段为 3.1–6.1 秒。抬起橙色齿轮用时 20.9 秒，完整保留了 3 次回看和多次修正。
+[正式闭环试验](performance/results/deepseek-20261229/closed-loop-summary.md)另列 19 次运行的耗时与物理核验结果。
+
+这 28 条录像及对应 28 张封面采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，
+署名 **MiniSkydive Robotics Lab (xingkonglxl)**，来源
+[MiniSkydive Robotics Lab](https://github.com/xingkonglxl/miniskydive-robotics)。
 
 ## 立即体验
 
-**[下载仿真站 ZIP](https://github.com/xingkonglxl/miniskydive-robotics/archive/refs/heads/gh-pages.zip)** · [查看独立站点分支](https://github.com/xingkonglxl/miniskydive-robotics/tree/gh-pages)
+[下载离线版（ZIP）](https://github.com/xingkonglxl/miniskydive-robotics/archive/refs/heads/gh-pages.zip) · [独立站点分支](https://github.com/xingkonglxl/miniskydive-robotics/tree/gh-pages) · [回放页源码](skydive-in-robotics/web/demos/index.html)
 
-在电脑上解压整个 ZIP，双击根目录的 `index.html`。从首页进入单臂数值专注版、
-拖拽控制台、点按控制或双臂协同。页面离线提供 50 个单臂和 50 个双臂仿真任务，原有的
-7 个单臂任务和 3 个双臂任务完整保留。首页可搜索场景、类别或任务说明，按单臂或双臂筛选；
+解压后双击根目录的 `index.html`，选择「实时操作回放」，即可按模型和臂型浏览 8 条 DeepSeek 与 20 条 GPT 录像。
+也可直接打开离线版的 `web/demos/index.html`。
+
+手动操作无需登录、密钥或桌面助手。从首页进入单臂数值专注版、
+拖拽控制台、点按控制或双臂协同。离线目录中的 50 个单臂、50 个双臂任务保留了
+7 个单臂和 3 个双臂原有布局，其余 43 个单臂和 47 个双臂任务采用参数化桌面布局。
+首页可搜索场景、类别或任务说明，按单臂或双臂筛选；
 每个场景卡片都显示任务目标。MuJoCo WebAssembly、Three.js、28 种 Kenney CC0 食物模型及
 其余模型、材质和源文件均已打包，断网也能运行。浏览器需支持 WebGL、WebAssembly 和
 `DecompressionStream`。
 
-## 实测视频
-
-打开解压后的 `index.html`，点「实测视频」即可离线观看单臂、双臂各 10 条录像，或点下面的封面打开 MP4。
-
-| 单臂 · 桌面取碗 · 16.0 秒 | 双臂 · 抬锅 · 18.7 秒 |
-| --- | --- |
-| [![桌面取碗](skydive-in-robotics/web/demos/spatial03.jpg)](skydive-in-robotics/web/demos/spatial03.mp4) | [![双臂抬锅](skydive-in-robotics/web/demos/lift_pot.jpg)](skydive-in-robotics/web/demos/lift_pot.mp4) |
-
-这些是 [Responses 视觉闭环](performance/BENCHMARK.md#受控-responses-闭环) 的精选成功样本，不能用来估算全场景成功率。
-GPT-6.3 Astra 看仿真截图后决定 XYZ 增量与夹爪动作，工具操作页面控件。视频以原速保留模型等待，
-标注的耗时从首帧算到末次观测回执，片尾另含结果复核。4 条双臂录像使用自定义目标，播放器下方显示实际指令。
+**语音操作（macOS）**：仿真网页本身不采集声音。打开 [MiniSkydive 桌面助手](miniskydive/README.zh-CN.md#快速开始)，
+选择视觉模型和本地语音识别，开启浮窗麦克风。允许屏幕录制后可先演练；
+要实际点击和输入，还需授予辅助功能权限并开启「桌面控制」。例如在单臂数值界面说「把夹爪向上移动 10 毫米」。
 
 ## 在同一布局换目标
 
 单臂、双臂页面都可以点目标旁的铅笔，输入一句话后按回车。物体、夹持状态和相机保持原位。
-页面修改只更新任务说明。要让模型接着执行，在 MCP 会话中明确要求换目标，或在受控基准里重复使用
+修改说明不会自动生成新物体、碰撞体、操作技能或成功判据；目标是否达成仍需看图核对。
+要让模型接着执行，在 MCP 会话中明确要求换目标，或在受控基准里重复使用
 `--goal`（[连续任务示例](performance/BENCHMARK.md#受控-responses-闭环)）。
 
 ## 独立站点部署
 
 `gh-pages` 分支用于发布同一份静态站点：部署后的根目录 `index.html` 是含 100 个任务的
-离线目录，`web/` 保存单臂与双臂仿真器、模型、许可和依赖。当前尚未启用托管，仓库有访问权限的用户可直接下载。
+离线目录，`web/` 保存单臂与双臂仿真器、模型、许可和依赖；当前尚未启用托管，可直接从
+该分支或下方离线包脚本获取同一份资源。
 启用 GitHub Pages 时，在 **Settings → Pages → Deploy from a branch** 选择
 `gh-pages` 和 `/ (root)`，保存后等待部署完成。默认地址为
 `https://xingkonglxl.github.io/miniskydive-robotics/`。
+启用后可直接访问 `web/demos/index.html` 观看录像，无需下载 ZIP。
 
-在仓库根目录构建和验证与独立站点同结构的离线包（构建仅需 Python 3，验证另需 Python
-Playwright 和 Chrome）。`check_package.py` 会在断网模式下解包，检查 100 个场景入口、
-搜索与臂型筛选、四条主入口、真实动作和录像播放：
+在仓库根目录构建和验证与独立站点同结构的离线包。构建仅需 Python 3；断网验证还需
+Playwright 和 Chrome，请先按[下方说明](#miniskydive)创建根目录 `.venv` 并安装
+`performance/requirements.txt`。`check_package.py` 会检查 100 个场景入口、搜索与臂型
+筛选、四条主入口、真实动作和录像播放：
 
 ```sh
-python3 skydive-in-robotics/packaging/package_sim.py --output /tmp/MiniSkydive-Simulator.zip
-python3 skydive-in-robotics/packaging/check_package.py /tmp/MiniSkydive-Simulator.zip
+.venv/bin/python skydive-in-robotics/packaging/package_sim.py --output /tmp/MiniSkydive-Simulator.zip
+.venv/bin/python skydive-in-robotics/packaging/check_package.py /tmp/MiniSkydive-Simulator.zip
 ```
 
-更新站点时，将解压后 `MiniSkydive-Simulator/` 中的 `index.html`、`LICENSE.txt`
-和整个 `web/` 替换到 `gh-pages` 工作树根目录，核对变更后提交。保持入口与资源的相对位置。
+更新站点时，将解压后 `MiniSkydive-Simulator/` 中的 `index.html`、`LICENSE.txt`、
+`LICENSE-APACHE.txt`、`UPSTREAMS.md` 和整个 `web/` 替换到 `gh-pages` 工作树根目录，核对变更后提交。
+保持入口与资源的相对位置。
 离线站点默认从 `file://` 读取资源；`web/assets/food.js` 与 `web/licenses/food.txt` 会和其他
 模型及许可一并进入包中。
 
@@ -107,6 +128,9 @@ MiniSkydive 每轮把点击输入框、输入 XYZ、按回车放在同一段回�
 「桌面布置」4 项、「堆叠搭建」8 项、「协同搬运」11 项、「中央接力」6 项和「双臂分拣」3 项。
 完整 ID、名称和目标可在首页场景目录或仿真器菜单中选择；打开菜单即可看到任务说明。
 
+仿真使用 Franka Panda，夹爪最大开度为 80 mm。MCP 只操作 XYZ 增量和夹爪，单臂采用基座系，
+双臂采用共享世界系。这里的动作和碰撞均为简化仿真，不能直接用于通用真机控制。
+
 所有场景都使用本地 MuJoCo WebAssembly 物理与本地材质资源。原有 10 个场景保留各自模型与
 碰撞形状；新增桌面场景使用 28 种 Kenney Food Kit 2.0 CC0 食物模型和其他本地物件。食物外观
 是完整视觉网格，碰撞采用扁底、简化圆柱或盒体等近似几何，桌盘、篮筐、立柱和孔座也使用近似
@@ -128,6 +152,21 @@ stdio MCP 的五个工具操作全部 100 个单臂和双臂场景：用 `reset`
 `recall` 和自动补帧。原生 Claude Code
 如何处理历史图片由客户端决定，MCP 不保证相同的压缩策略。
 
+## 隐私与数据边界
+
+- 配置视觉模型后，MiniSkydive 会把用户指令、屏幕截图和必要的对话历史发送到该端点；
+  配置了备用模型时，故障转移后的请求会发往备用端点。远程 ASR 和实时语音服务会接收音频。
+- 桌面设置把 API 密钥以**明文**保存在本机文件中，不使用系统钥匙串。macOS 写入
+  `~/Library/Application Support/Skydive-Agent/credentials.json`，Windows 写入
+  `%LOCALAPPDATA%\MiniSkydive\settings.json`，Linux 默认写入 `~/.config/miniskydive/settings.json`。
+  更换服务地址后须重新输入密钥；macOS 旧版未绑定服务地址的密钥也需重新输入一次。
+- 命令行可用环境变量或 `.env.local` 配置密钥；桥接令牌单独保存在仓库外。
+  打包脚本使用仓库中的无凭据模板 `miniskydive/config.example.toml`，不会打包本机的
+  `config.toml`、`.env.local` 或桥接令牌。
+- 会话历史、屏幕帧与受控基准日志保存在本机配置的 `runs_dir` 或命令指定的
+  `--out-dir` 中；独立 MCP 仅在指定 `--record-dir` 时落盘证据。分享前请检查视频、日志
+  和证据中的个人信息。
+
 ## 目录
 
 - `miniskydive/`：基于 MiG-NJU/MiniSkydive `19013b5` 的桌面端与 Python 运行时，并按 [`UPSTREAMS.md`](UPSTREAMS.md) 的选择性同步范围纳入上游主线 `dcd095a` 的本地兼容修复；不宣称完整重基，未纳入的 Windows UI 重写、Skydive-Arena 和 macOS 13 兼容组仍仅在上游。包含本机 GPT/DeepSeek 推理强度设置、GPT 快速闭环、实时帧控制、桌面控制及对应测试。
@@ -138,32 +177,48 @@ stdio MCP 的五个工具操作全部 100 个单臂和双臂场景：用 `reset`
 
 ## MiniSkydive
 
+本仓库提供修改后的源码，未发布桌面端或 Android 安装包。以下命令都从仓库根目录执行。
+Python 测试和基准共用根目录的 `.venv`，需要 Python 3.11+：
+
 ```bash
-cd miniskydive
+python3 -c 'import sys; assert sys.version_info >= (3, 11), "MiniSkydive requires Python 3.11+"'
 python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -e '.[dev]'
-pytest -q -k 'not test_compiled_windows_exe_pe64_headers_and_zero_secrets'
+.venv/bin/python -m pip install -e './miniskydive[dev]'
+.venv/bin/python -m pytest -q miniskydive/tests -k 'not test_compiled_windows_exe_pe64_headers_and_zero_secrets'
+```
+
+上述测试排除了依赖本地 `miniskydive/dist/` 产物的 Windows 安装包检查。
+macOS App 的源码启动脚本单独使用 `miniskydive/.venv`，由安装脚本创建。需 macOS 14+ 和
+Xcode Command Line Tools，详见[桌面端说明](miniskydive/README.zh-CN.md#快速开始)。
+其他平台见 [Windows](miniskydive/docs/windows.zh-CN.md)、[Linux](miniskydive/docs/linux.zh-CN.md)、[Android](miniskydive/docs/phone.zh-CN.md)。
+
+```bash
+./miniskydive/install.sh
+./miniskydive/start_app.sh
 ```
 
 启动桌面版或后端前，先在本机配置模型端点，或在应用设置里填写自己的 OpenAI
-兼容视觉模型。默认配置是占位值；可复制 `miniskydive/.env.example` 为同目录
-`.env.local`，设置 `SKYDIVE_API_BASE_URL`、`SKYDIVE_MODEL` 和 `SKYDIVE_API_TOKEN`。
-Silero VAD 模型权重不随仓库分发；需要运行 VAD 测试时另装
-`silero-vad`（或提供模型路径），例如 `python -m pip install --no-deps silero-vad`。
-Windows 安装包构建测试依赖未入库的 `dist/` 产物，默认排除。
+兼容视觉模型。默认配置是占位值；可运行
+`cp -n miniskydive/.env.example miniskydive/.env.local`，设置
+`SKYDIVE_API_BASE_URL`、`SKYDIVE_MODEL` 和 `SKYDIVE_API_TOKEN`。
+打包脚本只复制无凭据的 `miniskydive/config.example.toml`；本地开发和临时实验可修改
+受 Git 跟踪的 `config.toml`，但请始终把真实密钥放在 `.env.local` 或环境变量中。
+
+默认语音识别在本机运行；源码首次使用时，若无缓存，SenseVoice 会联网下载模型和词表。
+Silero VAD 缺失或无法加载时退回能量检测（`energy`），更容易受环境噪声影响。
+首次使用不保证离线可用，识别延迟取决于设备与音频。可用
+`.venv/bin/python -m pip install --no-deps silero-vad` 为测试环境补装 Silero 权重。
 
 ### 基准与报告
 
 ```bash
-cd performance
-../miniskydive/.venv/bin/python -m pip install -r requirements.txt
-../miniskydive/.venv/bin/python -B sim_bench.py --dry-run --control axis \
+.venv/bin/python -m pip install -r performance/requirements.txt
+.venv/bin/python -B performance/sim_bench.py --dry-run --sim-prompt --control axis \
   --out-dir /tmp/skydive-smoke
 ```
 
-基准只加载本地模拟器和隔离的无头 Chrome，模型依据截图输出可见控件上的动作；它
-不会操作真实桌面。原始图片与日志留在本机，交付时应通过脚本参数显式提供证据
+基准需本机安装 Chrome。`--dry-run` 只在隔离的无头浏览器中操作仿真器，不请求模型。
+实测会把仿真截图发送到配置的模型服务。原始图片与日志留在本机，交付时应通过脚本参数显式提供证据
 目录。报告输入要求见 `performance/REPORTS.md`。
 
 ### 本机桥接与联调
@@ -178,8 +233,7 @@ cd performance
 持有。自测只使用临时假服务：
 
 ```bash
-cd integrations/valen
-npm test
+npm --prefix integrations/valen test
 ```
 
 桥接是可选功能。macOS 应用、Python 和 Node 启动时读取同一份
@@ -199,13 +253,13 @@ npm test
 `port` 为桥接监听端口，`upstream_port` 对应已运行的本地 `POST /responses` 适配器。
 令牌单独保存在仓库外，仅文件所有者可读写（32–4096 个可见 ASCII 字符，权限 600）。
 若 DeepSeek 实际回执使用不同的 ID，可加 `deepseek_receipt` 指定唯一允许的别名。
-在 `integrations/valen` 下执行 `npm start`，重启应用后选择 GPT 或 DeepSeek。
-命令行后端需在 `.env.local` 中设置 `SKYDIVE_API_BASE_URL=http://127.0.0.1:41001/v1`
+执行 `npm --prefix integrations/valen start`，重启应用后选择 GPT 或 DeepSeek。
+命令行后端需在 `miniskydive/.env.local` 中设置 `SKYDIVE_API_BASE_URL=http://127.0.0.1:41001/v1`
 及对应 `SKYDIVE_MODEL`；基准直接使用桥接配置。
 
-`verify_models.py` 会向该桥接发送合成图片；`verify_installed.py`
-还要求 MiniSkydive 已登记安装路径并具备本机 SenseVoice、Silero VAD 和 macOS
-`say`/`afconvert`。这些脚本不会自动下载模型或写入真实凭据。
+`verify_models.py` 向该桥接发送合成图片，核对动作与复核阶段的模型回执。
+`verify_installed.py` 只校验合成语音到模拟点击的流程，不能确认实际服务档；
+需先登记 macOS App 源码安装路径，并准备本地语音模型及 `say`/`afconvert`。
 
 ## 上游与许可
 
@@ -213,3 +267,8 @@ npm test
 MiniSkydive 主线 `dcd095a` 是选择性同步，具体纳入与排除范围以 `UPSTREAMS.md` 为准；
 仿真器新增的 Kenney Food Kit 2.0 食物模型采用 CC0，改编与来源说明见
 `skydive-in-robotics/web/licenses/food.txt`。
+
+本仓库新增的原创代码与文档采用 [Apache-2.0](LICENSE)，署名 MiniSkydive Robotics Lab (xingkonglxl)。
+`miniskydive/` 的上游导入树及派生文件沿用 Apache-2.0，语音模型和运行时另见[第三方声明](miniskydive/THIRD_PARTY_NOTICES.md)。
+`skydive-in-robotics/` 的上游导入树及派生文件沿用 MIT，第三方素材见 [web/licenses/](skydive-in-robotics/web/licenses/)。
+各上游、第三方组件和素材继续遵循各自原有条款；媒体署名与完整许可边界见 [`UPSTREAMS.md`](UPSTREAMS.md)。

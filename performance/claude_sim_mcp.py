@@ -61,6 +61,11 @@ def task(scene, view="metric", *, recall=True, goal=None, hold=None, initialized
         else ""
     )
     finish_note = numeric.finish_instruction(keep_closed)
+    switch_note = (
+        ""
+        if initialized
+        else "若之后 set_goal 换目标，以新回执的 finish_instruction 为准，旧结束方式失效。"
+    )
     stop_note = "勿尝试重建布局。" if initialized else "勿 reset 重试。"
     start = (
         "布局已就绪，从附带的最新画面继续。以本轮目标为准，不要重置或自行更改目标。"
@@ -76,7 +81,7 @@ def task(scene, view="metric", *, recall=True, goal=None, hold=None, initialized
         "看清后合并XYZ接近，按物体可见高度估计夹持Z，水平已对齐时勿横移。"
         "需要新抓取时显式close；读数约80mm表示张开。若已夹持，按新目标继续，不要重复抓取。"
         "相邻安全动作可合并，如闭合与试提。夹取前、试提后、最后均看图核对。空抓时复查水平和高度。"
-        f"{finish_note}若回执提示未到位，按新图核对实际位置，勿假设本批已完整执行；"
+        f"{finish_note}{switch_note}若回执提示未到位，按新图核对实际位置，勿假设本批已完整执行；"
         "如两指已在目标两侧，可直接原地闭合；否则先抬起再对准，避免在低位横移推挤。"
         "若回执提示读数已变化而拒绝动作，按返回的新图继续下一批，勿仅因此停止。"
         f"{review}"
@@ -105,7 +110,7 @@ class Reset(Observe):
 
 
 class SetGoal(Observe):
-    """Change the explicitly requested goal without resetting; preserve the pose, return a fresh frame, and invalidate old frames."""
+    """Change goal without resetting; preserve pose, return a fresh frame with an overriding finish_instruction, and invalidate old frames."""
 
     goal: Goal
 
@@ -668,6 +673,8 @@ class Simulator:
             info["layout_reset"] = True
         if isinstance(request, SetGoal):
             info.update(goal_changed=True, layout_reset=False, recalls=self.recalls)
+        if isinstance(request, (Reset, SetGoal)):
+            info["finish_instruction"] = numeric.finish_instruction(self.hold)
         info.update(
             {
                 "capture_ms": capture_ms,

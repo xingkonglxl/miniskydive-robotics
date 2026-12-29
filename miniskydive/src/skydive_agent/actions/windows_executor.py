@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Native Windows 10/11 executor (`WindowsExecutor`) and GDI/MSS screen capture.
 
 Zero mandatory extra C extensions beyond standard Python `ctypes` (`user32`, `gdi32`, `shcore`) + `Pillow`:

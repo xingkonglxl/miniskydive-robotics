@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Strict full-stack simulation & binary verification tests for Windows (.exe, Win32 GDI/SendInput/Esc, and live Floating Client)."""
 from __future__ import annotations
 
@@ -5,6 +6,7 @@ import asyncio
 import ctypes
 import io
 import json
+import os
 import socket
 import struct
 import sys
@@ -15,9 +17,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, AsyncIterator
 
+import pytest
 import uvicorn
 from PIL import Image
 
+from linux import miniskydive_linux
 from skydive_agent.actions import esc_monitor as esc_mod
 from skydive_agent.actions.esc_monitor import GlobalEscMonitor
 from skydive_agent.actions.parser import parse_action_line, scroll_pixels_to_ticks
@@ -40,7 +44,7 @@ from skydive_agent.actions.windows_executor import (
 from skydive_agent.agent.runtime import SkyDiveRuntime
 from skydive_agent.api.server import create_app
 from skydive_agent.audio.asr import MockASR
-from skydive_agent.config import AppConfig, VADConfig
+from skydive_agent.config import AppConfig, VADConfig, sanitize_ascii_field
 from skydive_agent.context.history_store import HistoryStore
 from skydive_agent.llm.client import LLMCallResult
 from skydive_agent.types import ScreenFrame
@@ -65,6 +69,11 @@ def _inspect_pe64(raw: bytes) -> dict[str, int]:
         "magic": magic,
         "subsystem": subsystem,
     }
+
+
+def _replace_entry(entry: Any, value: str) -> None:
+    entry.delete(0, "end")
+    entry.insert(0, value)
 
 
 def test_compiled_windows_exe_pe64_headers_and_zero_secrets():
@@ -398,17 +407,18 @@ class _RecordingTk:
             def winfo_x(self) -> int: return 200
             def winfo_y(self) -> int: return 800
 
-            def insert(self, _idx: Any, txt: str) -> None:
-                self._val = txt
+            def insert(self, idx: Any, txt: str) -> None:
+                pos = len(self._val) if idx == "end" else max(0, min(len(self._val), int(idx)))
+                self._val = self._val[:pos] + str(txt) + self._val[pos:]
 
             def get(self) -> str:
                 return self._val
 
-            def delete(self, first: Any, _last: Any = None) -> None:
+            def delete(self, first: Any, last: Any = None) -> None:
                 if first == "all":
                     recorder.deleted_ids.extend(list(recorder.created_items.keys()))
                     recorder.created_items.clear()
-                elif isinstance(first, int):
+                elif isinstance(first, int) and last is None:
                     recorder.deleted_ids.append(first)
                     recorder.created_items.pop(first, None)
                 else:
@@ -559,7 +569,9 @@ def test_strict_miniskydive_windows_client_live_websocket_e2e(tmp_path, monkeypa
         f"ws://127.0.0.1:{port}/v1/session",
         max_edge=640,
         tk_module=tk_rec,
+        live=True,
     )
+    assert win_client.mode_lbl.kw["text"] == "DRY-RUN"
     # 1. Verify overlay HWND received WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
     style = fake_win.window_styles[101]
     assert (style & 0x00080000) and (style & 0x00000020) and (style & 0x00000080) and (style & 0x08000000)
@@ -596,6 +608,7 @@ def test_strict_miniskydive_windows_client_live_websocket_e2e(tmp_path, monkeypa
                 break
             time.sleep(0.04)
 
+        assert win_client.mode_lbl.kw["text"] == "DRIVE"
         assert llm.calls == 2, "Expected Step 1 actions + fresh_frame confirmation + Step 2 done"
         assert saw_working_stop_btn or not win_client.stop_btn.packed
 
@@ -625,8 +638,8 @@ def test_strict_miniskydive_windows_client_live_websocket_e2e(tmp_path, monkeypa
 
         # 5. Test Settings Dialog (`⚙`) GET + Save & Apply POST round-trip against live server!
         win_client._open_settings_dialog()
-        # Last 2 entries created in dialog are url_e, mod_e, key_e, asr_key_e => entries[1]=url, entries[2]=model
-        tk_rec.entries[2].insert(0, "win11-verified-model")
+        # Dialog entries are url, model, LLM key, ASR key, ASR endpoint => entries[2] is model.
+        _replace_entry(tk_rec.entries[2], "win11-verified-model")
         tk_rec.buttons_by_text["Save & Apply"].kw["command"]()
         assert rt.cfg.llm.model == "win11-verified-model"
     finally:
@@ -646,8 +659,8 @@ def test_windows_settings_persistence_ime_sanitize_and_diff_mask(tmp_path: Path,
     spec.loader.exec_module(mod)
 
     # 1. IME smart-dash & zero-width sanitization
-    assert mod._clean_ascii_field("my–vision—model\u200b") == "my-vision-model"
-    assert mod._clean_ascii_field("https：//api.example.com／v1") == "https://api.example.com/v1"
+    assert sanitize_ascii_field("my–vision—model\u200b") == "my-vision-model"
+    assert sanitize_ascii_field("https：//api.example.com／v1") == "https://api.example.com/v1"
 
     # 2. Settings persistence across restarts
     fake_settings = tmp_path / "settings.json"
@@ -669,7 +682,137 @@ def test_windows_settings_persistence_ime_sanitize_and_diff_mask(tmp_path: Path,
     assert mod._compute_masked_screen_diff(base, content_changed) > 0.10
 
 
-def test_ascii_token_position42_sanitization_and_windows_hidpi_layout(monkeypatch: Any) -> None:
+@pytest.mark.parametrize("mod, client_cls, prefix", [
+    (miniskydive_win, miniskydive_win.MiniSkydiveWindowsClient, "win"),
+    (miniskydive_linux, miniskydive_linux.MiniSkydiveLinuxClient, "linux"),
+])
+def test_desktop_settings_secret_lifecycle(tmp_path, monkeypatch, mod, client_cls, prefix):
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr(mod, f"_{prefix}_settings_path", lambda: path)
+    old, new = "https://old.example/v1", "https://new.example/v1"
+    asr_old = "https://asr-old.example/v1/audio/transcriptions"
+    asr_new = "https://asr-new.example/v1/audio/transcriptions"
+    path.write_text(json.dumps({
+        "url": old,
+        "token": "old",
+        "asr_mode": "http",
+        "asr_endpoint": asr_old,
+        "asr_api_key": "asr",
+    }))
+    if os.name == "posix":
+        path.chmod(0o644)
+    posts = []
+    server_cfg = {
+        "url": old,
+        "model": "your-vision-model",
+        "llm": {"dialect": "deepseek", "base_url": old, "model": "your-vision-model"},
+        "asr": {"mode": "http", "endpoint": asr_old},
+    }
+
+    def fake_open(req, timeout):
+        if isinstance(req, str):
+            return io.BytesIO(json.dumps(server_cfg).encode())
+        payload = json.loads(req.data) if req.data else {}
+        if req.full_url.endswith("/v1/config"):
+            posts.append(payload)
+            if "url" in payload:
+                server_cfg["url"] = server_cfg["llm"]["base_url"] = payload["url"]
+            if "model" in payload:
+                server_cfg["model"] = server_cfg["llm"]["model"] = payload["model"]
+            if "dialect" in payload:
+                server_cfg["llm"]["dialect"] = payload["dialect"]
+            if "asr_mode" in payload:
+                server_cfg["asr"]["mode"] = payload["asr_mode"]
+            if payload.get("asr_endpoint"):
+                server_cfg["asr"]["endpoint"] = payload["asr_endpoint"]
+        return io.BytesIO(b"{}")
+
+    monkeypatch.setattr(mod._NO_PROXY_OPENER, "open", fake_open)
+    tk = _RecordingTk()
+    client = client_cls.__new__(client_cls)
+    client.tk, client.root, client.ws_url = tk, tk.Tk(), "ws://127.0.0.1:8790/v1/session"
+    client.fresh_backend = False
+    client.launch_target = None
+    client.virtual_cursor_enabled, client.dpi_scale = True, 1.0
+    client.screen_w, client.screen_h, client.origin_x, client.origin_y = 1280, 800, 0, 0
+
+    for url, key, expected in [(old + "/", "", "old"), (new, "", ""), (old, "new", "new")]:
+        client._open_settings_dialog()
+        url_e, _, key_e, asr_key_e, asr_endpoint_e = tk.entries[-5:]
+        assert key_e.get() == asr_key_e.get() == ""
+        assert asr_endpoint_e.get() == asr_old
+        _replace_entry(url_e, url)
+        _replace_entry(key_e, key)
+        tk.buttons_by_text["Save & Apply"].kw["command"]()
+        assert posts[-1].get("token") == (None if expected == "old" else expected)
+        saved = json.loads(path.read_text())
+        assert saved["token"] == expected
+        assert saved["asr_api_key"] == "asr" and saved["asr_endpoint"] == asr_old
+        posts.clear()
+        client._hydrate_saved_settings_to_backend()
+        assert posts[0]["url"] == url and posts[0]["token"] == expected
+        assert posts[0]["asr"]["api_key"] == "asr"
+    if prefix == "linux" and os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
+        assert list(tmp_path.iterdir()) == [path]
+
+    client._open_settings_dialog()
+    _, _, _, asr_key_e, asr_endpoint_e = tk.entries[-5:]
+    _replace_entry(asr_key_e, "asr-two")
+    _replace_entry(asr_endpoint_e, asr_new)
+    tk.buttons_by_text["Save & Apply"].kw["command"]()
+    assert posts[-1]["asr_endpoint"] == asr_new
+    assert posts[-1]["asr_api_key"] == "asr-two"
+    saved = json.loads(path.read_text())
+    assert saved["asr_endpoint"] == asr_new and saved["asr_api_key"] == "asr-two"
+
+    posts.clear()
+    client._open_settings_dialog()
+    _, _, _, _, asr_endpoint_e = tk.entries[-5:]
+    _replace_entry(asr_endpoint_e, asr_old)
+    tk.buttons_by_text["Save & Apply"].kw["command"]()
+    assert "asr_api_key" not in posts[-1]
+    saved = json.loads(path.read_text())
+    assert saved["asr_endpoint"] == asr_old and "asr_api_key" not in saved
+
+    before_invalid_save = len(posts)
+    client._open_settings_dialog()
+    _, _, _, asr_key_e, asr_endpoint_e = tk.entries[-5:]
+    _replace_entry(asr_key_e, "unbound")
+    asr_endpoint_e.delete(0, "end")
+    tk.buttons_by_text["Save & Apply"].kw["command"]()
+    assert len(posts) == before_invalid_save
+    assert "asr_api_key" not in json.loads(path.read_text())
+
+    client._open_settings_dialog()
+    _, _, _, _, asr_endpoint_e = tk.entries[-5:]
+    local_radio = next(
+        r for r in reversed(tk.radiobuttons)
+        if r.kw.get("text") in ("Local", "Local SenseVoice")
+    )
+    local_radio.kw["variable"].set(local_radio.kw["value"])
+    asr_endpoint_e.delete(0, "end")
+    tk.buttons_by_text["Save & Apply"].kw["command"]()
+    assert posts[-1]["asr_api_key"] == "" and posts[-1]["asr_endpoint"] == ""
+    saved = json.loads(path.read_text())
+    assert saved["asr_endpoint"] == "" and "asr_api_key" not in saved
+
+    client._open_settings_dialog()
+    url_e, model_e = tk.entries[-5:-3]
+    _replace_entry(url_e, "http://127.0.0.1:8000/v1")
+    for text, expected_url, expected_model in [
+        ("OpenAI Realtime", "wss://api.openai.com/v1/realtime", "gpt-4o-realtime-preview"),
+        ("OpenAI HTTP", "http://127.0.0.1:8000/v1", "your-vision-model"),
+    ]:
+        button = tk.buttons_by_text[text].kw
+        button["variable"].set(button["value"])
+        button["command"]()
+        assert url_e.get() == expected_url and model_e.get() == expected_model
+    tk.buttons_by_text["Save & Apply"].kw["command"]()
+    assert posts[-1]["dialect"] == "openai" and posts[-1]["token"] == ""
+
+
+def test_ascii_token_position42_sanitization_and_windows_hidpi_layout(tmp_path: Path, monkeypatch: Any) -> None:
     from skydive_agent.config import LLMConfig, sanitize_api_token
     from skydive_agent.llm.client import UnifiedDualModeLLM
 
@@ -677,7 +820,7 @@ def test_ascii_token_position42_sanitization_and_windows_hidpi_layout(monkeypatc
     #    "Bearer " (7 chars) + "sk-" + 32 hex chars (35 chars) => index 42 is trailing '\xdf' ('ß' from Option+S)!
     dirty_key = "sk-" + ("a" * 32) + "\xdf\xa0"
     assert sanitize_api_token(dirty_key) == "sk-" + ("a" * 32)
-    assert miniskydive_win._clean_ascii_field(dirty_key) == "sk-" + ("a" * 32)
+    assert sanitize_ascii_field(dirty_key) == "sk-" + ("a" * 32)
 
     cfg = LLMConfig(base_url="https://api.example.com/v1\xdf", model="vlm-fast\xdf", api_key_value=dirty_key)
     client = UnifiedDualModeLLM(cfg, session_id="sess_1\xdf")
@@ -691,6 +834,12 @@ def test_ascii_token_position42_sanitization_and_windows_hidpi_layout(monkeypatc
 
     # 2. High-DPI (175% = 168 DPI on 2560x1600 laptop) Floating Bar & Settings Dialog unclipped layout + button order
     monkeypatch.setattr(miniskydive_win, "get_windows_primary_bounds", lambda: (0, 0, 2560, 1600))
+    monkeypatch.setattr(miniskydive_win, "_win_settings_path", lambda: tmp_path / "settings.json")
+
+    def offline_open(*_args: Any, **_kwargs: Any) -> Any:
+        raise OSError("offline test")
+
+    monkeypatch.setattr(miniskydive_win._NO_PROXY_OPENER, "open", offline_open)
     right_packed_order: list[str] = []
     geometries: dict[str, str] = {}
 

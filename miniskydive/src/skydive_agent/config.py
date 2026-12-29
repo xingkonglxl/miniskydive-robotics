@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Typed configuration for skydive-agent (defaults -> TOML -> SKYDIVE_DS_* env overrides)."""
 from __future__ import annotations
 
@@ -56,7 +57,7 @@ class ServerConfig:
 
 @dataclass
 class LLMConfig:
-    dialect: str = "deepseek"  # OpenAI-compatible wire dialect ("deepseek" | "qwen4")
+    dialect: str = "deepseek"  # HTTP dialects include vllm (CLI/config only); GUI choices vary by platform.
     base_url: str = "http://127.0.0.1:8000/v1"
     model: str = "your-vision-model"
     api_key_env: str = "SKYDIVE_API_TOKEN"
@@ -160,7 +161,7 @@ class AgentConfig:
     reflect_mode: str = "smart"  # "smart" (skip slow only for pure non-GUI Q&A; ALWAYS verify GUI tasks) | "always"
     coord_space: str = "pixel"  # "pixel" (native WxH screenshot pixels) | "normalized" (0..1000)
     device_target: str = "auto"  # "auto" (macos/windows/linux host) | "macos" | "windows" | "linux" | "android" ("phone")
-    adb_serial: str = ""  # Optional Android ADB device serial (e.g. "emulator-5554" or "192.168.1.20:5555")
+    adb_serial: str = ""  # Optional Android ADB serial, e.g. "emulator-5554" or "<host>:<port>"
     adb_path: str = "adb"
     dry_run: bool = True
     virtual_cursor: bool = True  # Show smooth click-through AI virtual pointer overlay on desktop shells
@@ -228,6 +229,18 @@ def _load_local_env(env_path: Path) -> None:
         pass
 
 
+def _load_api_key(target: LLMConfig | ASRConfig, desktop_name: str, *fallback_names: str) -> None:
+    # An explicit desktop value, including an empty one, takes precedence over the shell.
+    if (token := os.environ.get(desktop_name)) is not None:
+        target.api_key_value = sanitize_api_token(token)
+        target.api_key_cleared = not target.api_key_value
+        return
+    for name in fallback_names:
+        if token := os.environ.get(name):
+            target.api_key_value = token
+            return
+
+
 def load_config(path: str | Path | None = None) -> AppConfig:
     cfg = AppConfig()
     if path is not None:
@@ -263,13 +276,10 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         cfg.llm.base_url = v.rstrip("/")
     if v := (os.environ.get("SKYDIVE_MODEL") or os.environ.get("SKYDIVE_DS_LLM_MODEL")):
         cfg.llm.model = v
-    if v := (
-        os.environ.get("SKYDIVE_LLM_API_KEY")
-        or os.environ.get("SKYDIVE_API_TOKEN")
-        or os.environ.get("SKYDIVE_DS_LLM_API_KEY")
-        or os.environ.get("OPENAI_API_KEY")
-    ):
-        cfg.llm.api_key_value = v
+    _load_api_key(
+        cfg.llm, "SKYDIVE_DESKTOP_LLM_TOKEN",
+        "SKYDIVE_LLM_API_KEY", "SKYDIVE_API_TOKEN", "SKYDIVE_DS_LLM_API_KEY", "OPENAI_API_KEY",
+    )
     if v := (os.environ.get("SKYDIVE_FALLBACK_API_BASE_URL") or os.environ.get("SKYDIVE_FALLBACK_LLM_BASE_URL")):
         cfg.llm.fallback_base_url = v.rstrip("/")
     if v := (os.environ.get("SKYDIVE_FALLBACK_MODEL") or os.environ.get("SKYDIVE_FALLBACK_LLM_MODEL")):
@@ -284,12 +294,10 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         cfg.asr.endpoint = v
     if v := (os.environ.get("SKYDIVE_ASR_MODEL") or os.environ.get("SKYDIVE_DS_ASR_MODEL")):
         cfg.asr.model = v
-    if v := (
-        os.environ.get("SKYDIVE_ASR_API_KEY")
-        or os.environ.get("SKYDIVE_ASR_TOKEN")
-        or os.environ.get("SKYDIVE_DS_ASR_API_KEY")
-    ):
-        cfg.asr.api_key_value = v
+    _load_api_key(
+        cfg.asr, "SKYDIVE_DESKTOP_ASR_TOKEN",
+        "SKYDIVE_ASR_API_KEY", "SKYDIVE_ASR_TOKEN", "SKYDIVE_DS_ASR_API_KEY",
+    )
     if v := os.environ.get("SKYDIVE_DS_DRY_RUN"):
         cfg.agent.dry_run = v.lower() in {"1", "true", "yes", "on"}
     if v := (os.environ.get("SKYDIVE_TARGET") or os.environ.get("SKYDIVE_DEVICE_TARGET")):

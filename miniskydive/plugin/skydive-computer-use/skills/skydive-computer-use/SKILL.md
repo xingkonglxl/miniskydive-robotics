@@ -1,22 +1,23 @@
 ---
 name: skydive-computer-use
-description: Operate macOS, Windows 10/11, or a connected Android Phone (ADB) via the Skydive Computer Use MCP server — capture live screenshots, click/tap/type/scroll/drag with exact pixel coordinates, sketch smooth curves/shapes, launch apps/URLs, or delegate autonomous visual tasks to a running MiniSkydive daemon.
+description: Operate macOS, Windows 10/11, Linux, or a connected Android Phone (ADB) via the Skydive Computer Use MCP server — capture screenshots, click/tap/type/scroll/drag with exact pixel coordinates, sketch shapes, launch apps/URLs, or delegate visual tasks to a running MiniSkydive daemon.
 ---
+
+> Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 
 # Skydive Computer Use
 
-Use the `skydive-computer-use` MCP server to see and operate **macOS**, **Windows 10/11**, or an **Android Phone (USB / Wireless ADB)** reliably from Antigravity, Codex, Claude Code, or any MCP-compatible agent harness.
+Use the `skydive-computer-use` MCP server to see and operate **macOS**, **Windows 10/11**, **Linux**, or an **Android Phone (USB / Wireless ADB)** from Antigravity, Codex, Claude Code, or any MCP-compatible agent harness.
 
 ## Available MCP Tools
 
-- **`computer_screenshot`**: Capture the current screen (`target`: `"auto"` default host desktop, `"macos"`, `"windows"`, or `"phone"`/`"android"`) as JPEG and inspect its exact pixel dimensions (`W x H`). Always call this first before clicking/tapping or typing into an unfamiliar screen state.
+- **`computer_screenshot`**: Capture the current screen (`target`: `"auto"` default host desktop, `"macos"`, `"windows"`, `"linux"`, or `"phone"`/`"android"`) as JPEG and inspect its exact pixel dimensions (`W x H`). Always call this first before clicking/tapping or typing into an unfamiliar screen state.
 - **`computer_action`**: Execute one or more GUI/touch commands using exact pixel coordinates matching the latest screenshot (`0, 0` = top-left; `W, H` = bottom-right). Returns a fresh post-action screenshot by default (`return_screenshot: true`). Pass optional `target: "phone"` (and `adb_serial`) to control an Android phone over ADB.
   - Pointer / Touch: `move X Y`, `click X Y [left|right|middle]`, `double_click X Y`, `right_click X Y`, `drag X1 Y1 X2 Y2`, `mouse_down X Y`, `mouse_up X Y`, `scroll X Y DX DY`
-  - Screen Overlay (zero-mouse-hijack transparent HUD ink, labels & subtitles): `pen X1 Y1 X2 Y2 ... [color=...] [width=N] [ttl=MS]`, `marker X1 Y1 X2 Y2 ... [color=...] [width=N] [ttl=MS]`, `label X Y "text" [color=...]`, `caption "subtitle" [ttl=MS]`, `clear`
   - Drawing (continuous spline curves on open canvases/whiteboards/touchscreens): `stroke X1 Y1 X2 Y2 ...`, `circle CX CY R [SEGMENTS]`, `ellipse CX CY RX RY [ANGLE]`
   - Keyboard / Hardware Keys: `type "text"` (supports Unicode/CJK), `press KEY` (`enter`, `esc`/`back`, `home`, `recent`, etc.), `hotkey KEY+KEY`
   - System / Timing: `open_app "App Name"` (e.g. `"Google Chrome"`, `"微信"`), `open_url "https://..."`, `wait MS`
-- **`computer_open`**: Convenience wrapper to open an app (`app`) or URL (`url`) directly on macOS, Windows, or Android (`target: "phone"`).
+- **`computer_open`**: Convenience wrapper to open an app (`app`) or URL (`url`) directly on macOS, Windows, Linux, or Android (`target: "phone"`).
 - **`computer_delegate`**: Check health of a running `MiniSkydive` daemon (`http://127.0.0.1:8790`) or delegate a multi-step natural-language desktop/phone goal to it.
 
 ## Operating Procedure
@@ -32,4 +33,5 @@ Use the `skydive-computer-use` MCP server to see and operate **macOS**, **Window
 
 - **macOS**: Grant **Screen Recording** and **Accessibility** under *System Settings → Privacy & Security*.
 - **Windows 10/11**: Works out of the box via Win32 GDI/Per-Monitor DPI v2 capture and `SendInput`.
-- **Android Phone**: Enable **USB Debugging** in *Developer Options* and connect via USB (or `adb connect <phone-ip>:5555`).
+- **Linux**: Grant desktop input permissions for X11; on Wayland use a desktop environment that permits input control (or an XWayland session).
+- **Android Phone**: Enable **USB Debugging** in *Developer Options* and connect via USB. For Android 11+ wireless debugging, use the pairing and debug ports shown on the phone (`adb pair <ip>:<pairing-port>` once, then `adb connect <ip>:<debug-port>`); for older devices use the configured TCP/IP port.

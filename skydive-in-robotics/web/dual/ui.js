@@ -10,6 +10,7 @@
     linked = false,
     frame = 'world',
     shownScene,
+    shownRevision,
     timer,
     goalEditor;
   const task = $('task');
@@ -85,6 +86,7 @@
   const mm = stepPicker('mm', 'mm', [1, 2, 5, 10, 20, 50], 100);
   const deg = stepPicker('deg', '°', [0.1, 0.5, 1, 2, 5, 10], 45);
   const active = new Map();
+  const indicators = {};
   let pending = [],
     request = 0;
   function stopKeys() {
@@ -96,6 +98,7 @@
   }
   function stop() {
     stopKeys();
+    for (const side of sides) indicators[side].cancelGesture();
     gizmo?.stop();
   }
   function send(batch) {
@@ -135,8 +138,8 @@
     if (batch.length) run(() => send(batch));
     if (active.size && !request) request = requestAnimationFrame(pump);
   }
-  function enqueue(part) {
-    pending.push(part);
+  function enqueue(part, pointerId) {
+    pending.push({ ...part, pointerId });
     if (!request) request = requestAnimationFrame(pump);
   }
   function bind(el, part) {
@@ -147,7 +150,7 @@
       if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
       e.preventDefault();
       if (e.isTrusted) el.setPointerCapture(e.pointerId);
-      enqueue(part);
+      enqueue(part, e.pointerId);
       if (part.gap === undefined) {
         active.set(e.pointerId, { el, part, next: performance.now() + 350 });
         el.classList.add('held');
@@ -164,6 +167,9 @@
       press.el.classList.remove('held');
       active.delete(e.pointerId);
     }
+    if (e.type === 'pointercancel') {
+      pending = pending.filter((entry) => entry.pointerId !== e.pointerId);
+    }
   }
   for (const event of ['pointerup', 'pointercancel']) window.addEventListener(event, release, true);
   window.addEventListener('blur', stop);
@@ -177,7 +183,6 @@
     parent.append(el);
     bind(el, part);
   }
-  const indicators = {};
   function moveEE(ee, frame, side) {
     const command = { frame, ee };
     api.step(linked ? { left: command, right: command } : { [side]: command });
@@ -238,23 +243,41 @@
     grip.append(slider);
     button(grip, name + '开度增加 1 mm', icon('plus'), { side, code: 'gap+', value: 1 }, 'nudge');
     button(grip, name + '张开夹爪', '张开', { side, code: 'open', gap: 80 });
-    let sliding = false;
+    let sliding = false,
+      cancelled = false,
+      measured;
+    function showWidth(width) {
+      slider.value = width;
+      slider.style.setProperty('--fill', width * 1.25 + '%');
+    }
+    // The browser can keep sending input after a reset until the pointer is lifted.
+    function cancelGesture() {
+      cancelled = true;
+      if (sliding) showWidth(measured);
+      sliding = false;
+    }
+    slider.onpointercancel = cancelGesture;
+    slider.onpointerdown = () => {
+      cancelled = false;
+    };
     slider.oninput = () => {
+      if (cancelled && slider.matches(':active')) return showWidth(measured);
       sliding = true;
-      slider.style.setProperty('--fill', slider.value * 1.25 + '%');
+      showWidth(slider.value);
     };
     slider.onchange = () => {
+      if (!sliding) return;
       sliding = false;
       run(() => send([{ side, code: 'slider', gap: +slider.value }]));
     };
-    slider.onpointercancel = () => {
-      sliding = false;
-      render(api.getState());
-    };
     indicators[side] = {
-      slider,
       out: grip.querySelector('output'),
-      sliding: () => sliding,
+      cancelGesture,
+      updateWidth(width, changed) {
+        measured = width;
+        if (!sliding) showWidth(width);
+        else if (changed) cancelGesture();
+      },
       ...vectorControl(panel, side),
     };
     const pads = document.createElement('div');
@@ -316,6 +339,8 @@
     $('panels').append(panel);
   }
   function render(state) {
+    const changed = shownRevision !== state.revision;
+    shownRevision = state.revision;
     const sceneChanged = state.sceneId !== shownScene || task.value !== state.sceneId;
     if (sceneChanged) {
       shownScene = state.sceneId;
@@ -325,13 +350,10 @@
     goalEditor?.render(state);
     for (const side of sides) {
       const width = state[side].gripperMm;
-      const { slider, out, sliding, position } = indicators[side];
+      const { out, position, updateWidth } = indicators[side];
       const xyz = state[side].tcp.positionMm.map((n, i) => axes[i] + ' ' + n.toFixed(1)).join('  ');
       if (position.value !== xyz) position.value = xyz;
-      if (!sliding()) {
-        slider.value = width;
-        slider.style.setProperty('--fill', width * 1.25 + '%');
-      }
+      updateWidth(width, changed);
       if (out.value !== width.toFixed(1)) out.value = width.toFixed(1);
     }
   }
@@ -347,17 +369,15 @@
     document.body.classList.toggle('linked', on);
     for (const side of sides) indicators[side].submit.textContent = on ? '双臂 ↵' : '应用 ↵';
   }
+  function interrupt() {
+    goalEditor?.close();
+    sync(false);
+  }
   function setMode(mode) {
     stop();
     document.body.classList.toggle('drag-mode', mode === 'drag');
     for (const name of ['drag', 'button']) pressed($(name + 'Mode'), name === mode);
     clearVectors();
-  }
-  function change(fn) {
-    goalEditor?.close();
-    sync(false);
-    run(fn);
-    render(api.getState());
   }
   $('sync').onclick = () => sync(!linked);
   $('dragMode').onclick = () => setMode('drag');
@@ -375,9 +395,11 @@
     else if (gizmo?.active()) gizmo.stop();
     else sync(false);
   });
-  task.onchange = () => change(() => api.selectScene(task.value));
-  $('reset').onclick = () => change(() => api.reset());
-  $('shuffleTask').onclick = () => change(() => api.randomize());
+  task.onchange = () => {
+    if (!run(() => api.selectScene(task.value))) task.value = shownScene;
+  };
+  $('reset').onclick = () => run(api.reset);
+  $('shuffleTask').onclick = () => run(api.randomize);
   function fatal(e) {
     stop();
     document.querySelector('main').inert = true;
@@ -387,7 +409,7 @@
   }
   document.querySelector('main').inert = true;
   (async () => {
-    api = window.createDualSimulation(await window.loadPhysicsEngine(), render, fatal);
+    api = window.createDualSimulation(await window.loadPhysicsEngine(), render, fatal, interrupt);
     window.skydive = api;
     goalEditor = window.SkydiveInstruction.editor({
       scenes: window.RobotScenes.dual,

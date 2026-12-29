@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 import AppKit
 import MiniSkydiveKit
 import SwiftUI
@@ -151,7 +152,7 @@ struct FloatingCompanionView: View {
             let busy = vm.activeTask != nil || vm.phase == .working
             let word = vm.phaseLabel.trimmingCharacters(in: .whitespacesAndNewlines)
             if !vm.liveEnabled && !busy {
-                return (vm.driveMode ? "开启语音" : "演练 · 开启语音", MSDesign.amber, false)
+                return (vm.driveIsActive ? "开启语音" : "演练 · 开启语音", MSDesign.amber, false)
             }
             let lower = word.lowercased()
             if lower.contains("plan") || lower.contains("think") {
@@ -567,20 +568,25 @@ struct FloatingCompanionView: View {
                 Text("桥接模型使用本机授权，无需填写密钥。切换即保存。")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Toggle("桌面控制（关闭时只演练）", isOn: $vm.driveMode)
+            Toggle(
+                "桌面控制（关闭时只演练）",
+                isOn: vm.driveModeBinding
+            )
                 .toggleStyle(.switch).controlSize(.small)
-                .disabled(vm.setupCheck)
+                .disabled(vm.setupCheck || vm.driveModeLocked)
+            Text(vm.driveStatusText)
+                .font(.caption).foregroundStyle(vm.driveModeLocked ? MSDesign.amber : .secondary)
 
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
                 GridRow {
                     Text("LLM URL").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-                    TextField("https://api.example.com/v1", text: $vm.llmBaseURL)
+                    TextField("https://api.example.com/v1", text: $vm.llm.url)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11.5, design: .monospaced))
                 }
                 GridRow {
                     Text("Model").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-                    TextField("your-vision-model", text: $vm.llmModel)
+                    TextField("your-vision-model", text: $vm.llm.model)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11.5, design: .monospaced))
                 }

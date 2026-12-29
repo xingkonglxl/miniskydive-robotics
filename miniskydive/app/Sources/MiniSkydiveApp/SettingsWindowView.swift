@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 import AppKit
 import MiniSkydiveKit
 import SwiftUI
@@ -95,15 +96,17 @@ struct SettingsWindowView: View {
             }
 
             Section("Vision Reasoning LLM & Realtime API") {
-                Picker("Protocol", selection: $vm.llmDialect) {
+                Picker("Protocol", selection: Binding(get: { vm.llm.dialect }, set: vm.applyDialectSelection)) {
                     Text("HTTP VLM").tag("deepseek")
+                    Text("OpenAI HTTP").tag("openai")
+                    Text("Qwen4 HTTP").tag("qwen4")
                     Text("OpenAI Realtime").tag("openai_realtime")
                     Text("Gemini Live").tag("gemini_live")
                 }
                 .pickerStyle(.segmented)
-                TextField(vm.llmDialect == "deepseek" ? "API Base URL" : "Realtime WebSocket URL (optional)", text: $vm.llmBaseURL)
+                TextField(vm.llm.usesHTTP ? "API Base URL" : "Realtime WebSocket URL (optional)", text: $vm.llm.url)
                     .font(.system(.body, design: .monospaced))
-                TextField(vm.llmDialect == "deepseek" ? "Vision Model" : "Realtime Model ID", text: $vm.llmModel)
+                TextField(vm.llm.usesHTTP ? "Vision Model" : "Realtime Model ID", text: $vm.llm.model)
                     .font(.system(.body, design: .monospaced))
                 if !vm.usingBridge {
                     HStack {
@@ -206,7 +209,7 @@ struct SettingsWindowView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("Connect an Android phone with USB Debugging enabled (or `adb connect <ip>:5555`). Speak into your Mac mic to control the phone.")
+                        Text("Connect with USB debugging, or for Android 11+ run `adb pair <ip>:<pairing-port>` then `adb connect <ip>:<debug-port>` using the ports shown on the phone.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -214,9 +217,12 @@ struct SettingsWindowView: View {
             }
 
             Section("Behavior") {
-                Toggle("桌面控制（Drive mode）", isOn: $vm.driveMode)
-                    .disabled(vm.setupCheck)
-                Text("先在 Permissions 中允许屏幕录制和辅助功能，再开启桌面控制。关闭时只演练；切换模式会停止任务并重连。点击浮窗麦克风开启语音。")
+                Toggle(
+                    "桌面控制（Drive mode）",
+                    isOn: vm.driveModeBinding
+                )
+                    .disabled(vm.setupCheck || vm.driveModeLocked)
+                Text(vm.driveStatusText + " 先在 Permissions 中允许屏幕录制和辅助功能；切换模式会停止任务并重连。")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Show virtual AI cursor overlay", isOn: $vm.virtualCursorEnabled)
                 Toggle("Route short replies & transcripts to bottom captions", isOn: $vm.routeRepliesToCaptions)

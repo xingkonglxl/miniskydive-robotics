@@ -11,7 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 from skydive_agent.agent.runtime import SkyDiveRuntime
 from skydive_agent.api.server import create_app
 from skydive_agent.audio.asr import MockASR
-from skydive_agent.config import AppConfig, ServerConfig, VADConfig
+from skydive_agent.config import AgentConfig, AppConfig, ServerConfig, VADConfig
 from skydive_agent.context.history_store import HistoryStore
 
 BRAIN = "http://127.0.0.1:8790"
@@ -38,18 +38,63 @@ class CountingLLM:
         return None
 
 
-def _app(tmp_path, cfg: AppConfig | None = None):
+def _app(tmp_path, cfg: AppConfig | None = None, *, force_dry_run: bool = False):
     cfg = cfg or AppConfig(vad=VADConfig(backend="energy"))
     cfg.context.runs_dir = str(tmp_path)
     llm = CountingLLM()
     rt = SkyDiveRuntime(
         cfg, llm=llm, asr=MockASR("x"), history=HistoryStore(tmp_path, session_id="sec")
     )
-    return create_app(runtime=rt), llm
+    return create_app(runtime=rt, force_dry_run=force_dry_run), llm
 
 
 def _llm_cfg(client: TestClient) -> dict:
     return client.get("/v1/config").json()["llm"]
+
+
+@pytest.mark.parametrize(
+    ("force_dry_run", "payload", "expected"),
+    [
+        (True, {"mode": "drive", "modes": ["drive"], "drive_consent": True}, "dry-run"),
+        (False, {"drive_consent": True}, "dry-run"),
+        (False, {"mode": "drive", "modes": ["drive"], "drive_consent": False}, "dry-run"),
+        (False, {"mode": "drive", "modes": ["dry-run"], "drive_consent": True}, "dry-run"),
+        (False, {"mode": "background", "modes": ["background"], "drive_consent": True}, "dry-run"),
+        (False, {"mode": "drive", "modes": ["drive"], "drive_consent": True}, "drive"),
+        (False, {"mode": "drive", "drive_consent": True}, "drive"),
+    ],
+)
+def test_session_mode_requires_explicit_negotiation_and_revocation_is_one_way(
+    tmp_path, force_dry_run, payload, expected
+):
+    cfg = AppConfig(
+        vad=VADConfig(backend="energy"),
+        agent=AgentConfig(dry_run=False),
+    )
+    app, _ = _app(tmp_path, cfg, force_dry_run=force_dry_run)
+    with TestClient(app, base_url=BRAIN) as client:
+        with client.websocket_connect(WS_SESSION) as ws:
+            ws.send_json({"type": "session.create", "data": payload})
+            created = ws.receive_json()
+            assert created["type"] == "session.created"
+            assert created["data"]["mode"] == expected
+            assert created["data"]["drive_locked"] is force_dry_run
+            session, = app.state.sessions._app_sessions.values()
+            assert session.mode == expected
+            assert session.runtime.cfg.agent.dry_run is (expected == "dry-run")
+            assert session.runtime.cfg.agent.allow_slow_bash is (expected == "drive")
+
+            # client.state may revoke consent but must never upgrade a dry-run session.
+            ws.send_json({
+                "type": "client.state",
+                "data": {"drive_consent": expected == "dry-run"},
+            })
+            ws.send_json({"type": "live.stop", "data": {}})
+            while ws.receive_json()["type"] != "live.state":
+                pass
+            assert session.mode == "dry-run"
+            assert session.runtime.cfg.agent.dry_run is True
+            assert session.runtime.cfg.agent.allow_slow_bash is False
 
 
 def test_cross_site_config_post_is_refused(tmp_path):

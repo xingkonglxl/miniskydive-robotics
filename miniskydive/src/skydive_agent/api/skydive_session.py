@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """MiniSkydive Protocol v1 WebSocket bridge (`/v1/session`) for MiniSkydive.app.
 
 Connects the native macOS Swift App shell (ScreenCaptureKit + MicStreamer + native
@@ -43,7 +44,6 @@ from ..llm.realtime_bridge import RealtimeSessionBridge, resolve_realtime_provid
 from ..media_protocol import MEDIA_HEADER
 from ..types import ActionCommand, ActionResult, EngineEvent, ScreenFrame
 
-MODES = {"dry-run", "background", "drive"}
 _VOICE_FILLERS = {
     "嗯", "啊", "呃", "哦", "唉", "喂", "うん", "ん", "あ",
     "uh", "um", "hm", "hmm", "ah", "oh", "okay", "ok", "yeah", "yep", "yes", "no", "can", "too", "p", "a", "i",
@@ -346,29 +346,18 @@ class _SkydiveWireExecutor:
         if verb == "say":
             text = str(cmd.args.get("text", "")).strip()
             if text:
-                print(f"[SAY] {text}", flush=True)
                 self._session.mark_fast_said()
                 await self._session.emit("say", text=text)
                 self._session.append_task_note(text)
             return ActionResult(command=cmd, ok=True, elapsed_ms=(time.perf_counter() - t0) * 1000.0, simulated=False)
 
-        if verb == "open_app":
-            app_name = str(cmd.args.get("text", "")).strip()
-            print(f"[APP] open_app {app_name}", flush=True)
+        if verb in ("open_app", "open_url"):
+            value = str(cmd.args.get("text", "")).strip()
             if self._session.mode == "dry-run":
                 return ActionResult(command=cmd, ok=True, elapsed_ms=(time.perf_counter() - t0) * 1000.0, simulated=True)
-            await self._session.emit("say", text=f"Opening {app_name}")
-            res = await self._local_executor().execute(cmd, frame)
-            return res
-
-        if verb == "open_url":
-            url = str(cmd.args.get("text", "")).strip()
-            print(f"[URL] open_url {url}", flush=True)
-            if self._session.mode == "dry-run":
-                return ActionResult(command=cmd, ok=True, elapsed_ms=(time.perf_counter() - t0) * 1000.0, simulated=True)
-            await self._session.emit("say", text=f"Opening {url[:60]}")
-            res = await self._local_executor().execute(cmd, frame)
-            return res
+            shown = value if verb == "open_app" else value[:60]
+            await self._session.emit("say", text=f"Opening {shown}")
+            return await self._local_executor().execute(cmd, frame)
 
         if verb in ("stroke", "circle", "ellipse", "mouse_down", "mouse_up"):
             is_android = self._session._resolved_target() == "android"
@@ -499,7 +488,7 @@ class _SkydiveWireExecutor:
 
         if not ok and err in ("no_frame_mapping", "accessibility_not_granted") and self._session.mode != "dry-run":
             # App ScreenCaptureKit / Accessibility TCC not granted on ad-hoc bundle -> fall back seamlessly to local executor.
-            print(f"[EXEC] App returned {err} for `{cmd.raw}`; falling back to local executor", flush=True)
+            print(f"[EXEC] App returned {err}; falling back to local executor", flush=True)
             t_fb0 = time.perf_counter()
             local_res = await self._local_executor().execute(cmd, frame)
             local_fb_ms = round((time.perf_counter() - t_fb0) * 1000.0, 1)
@@ -549,22 +538,22 @@ class SkydiveAppSession:
         base_runtime: SkyDiveRuntime,
         *,
         effort_command: Callable[[str, SkyDiveRuntime], str | None] | None = None,
+        force_dry_run: bool = False,
     ) -> None:
         self.ws = ws
         self.base_runtime = base_runtime
+        self._force_dry_run = force_dry_run
         self._effort_command = effort_command
         self.session_id = "s_" + uuid.uuid4().hex[:16]
         self._t0 = time.monotonic()
         self._send_lock = asyncio.Lock()
 
         self.mode: str = "dry-run"
-        self.modes: set[str] = {"dry-run"}
-        self.drive_consent: bool = False
+        self.client_name: str | None = None
         self.display_id: int = 0
         self.target_app: str | None = None
         self.status_label: str = "Listening"
         self.status_detail: str | None = None
-        self.client_state: dict[str, Any] = {}
 
         self.live_on: bool = True
         self._ptt_audio = bytearray()
@@ -611,6 +600,8 @@ class SkydiveAppSession:
         # and per-session LLM headers/image-dedup tracking (reusing the HTTP pool + ASR client).
         cfg = copy.deepcopy(base_runtime.cfg)
         cfg.agent.auto_capture_screen = False
+        cfg.agent.dry_run = True
+        cfg.agent.allow_slow_bash = False
         self._wire_executor = _SkydiveWireExecutor(self)
         session_llm = (
             base_runtime.llm.for_session(self.session_id)
@@ -637,6 +628,13 @@ class SkydiveAppSession:
             display_provider=lambda: self.display_id,
         )
         self.runtime.on_event(self._on_runtime_event)
+
+    def _set_drive(self, enabled: bool) -> None:
+        self.mode = "drive" if enabled else "dry-run"
+        self.runtime.set_mode(dry_run=not enabled)
+        allow_bash = enabled and self.base_runtime.cfg.agent.allow_slow_bash
+        self.runtime.cfg.agent.allow_slow_bash = allow_bash
+        self.runtime.memory.system_prompt = system_prompt(allow_bash)
 
     def _now(self) -> float:
         return round(time.monotonic() - self._t0, 6)
@@ -731,7 +729,7 @@ class SkydiveAppSession:
                     seq=seq,
                 )
             except Exception as exc:
-                print(f"[SCREEN] Local {target} capture fallback failed: {exc}", flush=True)
+                print(f"[SCREEN] Local {target} capture fallback failed: {type(exc).__name__}", flush=True)
         # Fallback synthetic empty frame only if neither App nor local device capture succeeded
         im = Image.new("RGB", (896, 560), (24, 28, 36))
         buf = BytesIO()
@@ -763,7 +761,7 @@ class SkydiveAppSession:
                 )
                 return res_android
             except Exception as exc:
-                print(f"[SCREEN] Android fresh post-action capture failed: {exc}", flush=True)
+                print(f"[SCREEN] Android fresh post-action capture failed: {type(exc).__name__}", flush=True)
                 await self.emit(
                     "frame.confirmed",
                     request_id="adb_pull",
@@ -800,7 +798,7 @@ class SkydiveAppSession:
             )
             return None
         except Exception as exc:
-            print(f"[SCREEN] On-demand fresh frame request failed: {exc}", flush=True)
+            print(f"[SCREEN] On-demand fresh frame request failed: {type(exc).__name__}", flush=True)
             return None
         finally:
             self._fresh_frame_futures.pop(req_id, None)
@@ -836,6 +834,8 @@ class SkydiveAppSession:
             await self.emit("computer.label.updated", **d)
 
     async def request_cmd(self, cmd_id: str, item: dict[str, Any], *, timeout: float = 30.0) -> dict[str, Any] | None:
+        if self.mode == "dry-run" and (self.client_name or "").startswith("MiniSkydive-WebConsole/"):
+            return {"cmd_id": cmd_id, "ok": True, "exec_ms": 0.0, "simulated": True}
         loop = asyncio.get_running_loop()
         fut: asyncio.Future[Any] = loop.create_future()
         self._pending[cmd_id] = fut
@@ -912,7 +912,7 @@ class SkydiveAppSession:
                 await self.set_label("Working", detail="Action")
             elif ev.type == "action.emit":
                 verb = str(ev.data.get("verb") or "").lower()
-                print(f"[FAST step={ev.data.get('step')}] {ev.data.get('raw')}", flush=True)
+                print(f"[FAST step={ev.data.get('step')}] {verb or 'action'}", flush=True)
                 if self.runtime._state == "watching":
                     if verb == "noop":
                         self._consecutive_watch_noops += 1
@@ -935,10 +935,10 @@ class SkydiveAppSession:
             elif ev.type == "bash.started":
                 await self.set_label("Working", detail="Tool")
             elif ev.type == "bash.result":
-                cmd_head = str(ev.data.get("command") or "").strip().splitlines()[0][:60]
+                cmd_head = str(ev.data.get("command") or "").strip().partition("\n")[0][:60]
                 print(
                     f"[BASH step={ev.data.get('step')}] rc={ev.data.get('exit_code')} "
-                    f"{ev.data.get('elapsed_ms')}ms cmd={cmd_head!r}",
+                    f"{ev.data.get('elapsed_ms')}ms",
                     flush=True,
                 )
                 self.append_task_note(f"Bash (rc={ev.data.get('exit_code')}): {cmd_head}")
@@ -948,8 +948,7 @@ class SkydiveAppSession:
                 plan = str(dec.get("next_action_plan") or "").strip()
                 print(
                     f"[REFLECT step={ev.data.get('step')}] {ev.data.get('elapsed_ms')}ms "
-                    f"done={dec.get('task_completed')} cont={dec.get('should_continue')} "
-                    f"plan={plan[:100]!r}",
+                    f"done={dec.get('task_completed')} cont={dec.get('should_continue')}",
                     flush=True,
                 )
                 if plan:
@@ -994,7 +993,7 @@ class SkydiveAppSession:
             elif ev.type == "error":
                 stage = str(ev.data.get("stage", "runtime"))
                 msg = str(ev.data.get("message") or "Unknown error")[:200]
-                print(f"[ERROR] {stage}: {msg}", flush=True)
+                print(f"[ERROR] {stage}", flush=True)
                 await self.emit("error", code=stage, message=msg)
                 if ev.data.get("goal") is not None or self.runtime.is_idle:
                     await self._close_active_tasks("stopped", outcome="error", reason=f"{stage}:{msg[:80]}")
@@ -1096,7 +1095,7 @@ class SkydiveAppSession:
                 if not partial or _is_voice_filler(partial) or partial == self._last_partial_text:
                     return
                 self._last_partial_text = partial
-                print(f"[ASR PARTIAL] {asr_ev.elapsed_ms:.0f}ms -> {partial!r}", flush=True)
+                print(f"[ASR PARTIAL] {asr_ev.elapsed_ms:.0f}ms (chars={len(partial)})", flush=True)
                 await self.emit("live.transcript", role="user", text=partial, final=False)
 
                 cleaned_len = len(partial.strip("。，！？,.!?…~～、 "))
@@ -1127,11 +1126,11 @@ class SkydiveAppSession:
                                 if res.get("status") in ("early_acted", "early_started"):
                                     self._early_acted_count += 1
                                     print(
-                                        f"[EARLY ACTION] Speculative step #{self._early_acted_count} ({res.get('status')}) on partial: {p_text!r}",
+                                        f"[EARLY ACTION] Speculative step #{self._early_acted_count} ({res.get('status')}) chars={len(p_text)}",
                                         flush=True,
                                     )
                             except Exception as exc_e:
-                                print(f"[EARLY ACTION WARN] {exc_e}", flush=True)
+                                print(f"[EARLY ACTION WARN] {type(exc_e).__name__}", flush=True)
 
                         # Fire asynchronously so subsequent mid-sentence partial ASR chunks are NEVER blocked by open_app/open_url!
                         task = asyncio.create_task(_dispatch_early(partial))
@@ -1140,7 +1139,7 @@ class SkydiveAppSession:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                print(f"[ASR PARTIAL WARN] {exc}", flush=True)
+                print(f"[ASR PARTIAL WARN] {type(exc).__name__}", flush=True)
 
         t = asyncio.create_task(_run_partial())
         self._partial_asr_task = t
@@ -1154,7 +1153,7 @@ class SkydiveAppSession:
                 if cancel_gen != self._speech_cancel_gen:
                     return
                 transcript = asr_ev.text.strip()
-                print(f"[ASR] {asr_ev.elapsed_ms:.0f}ms -> {transcript!r}", flush=True)
+                print(f"[ASR] {asr_ev.elapsed_ms:.0f}ms (chars={len(transcript)})", flush=True)
                 if transcript and not _is_voice_filler(transcript):
                     self._pending_asr_elapsed_ms = float(asr_ev.elapsed_ms)
                     await self.emit("live.transcript", role="user", text=transcript, final=True)
@@ -1162,18 +1161,18 @@ class SkydiveAppSession:
                         await self._start_task(transcript, source="voice")
                 else:
                     if transcript:
-                        print(f"[ASR] Ignored filler noise: {transcript!r}", flush=True)
+                        print("[ASR] Ignored filler noise", flush=True)
                     self.runtime.set_soft_pause(False)
                     await self.set_label("Listening" if self.live_on else "Idle")
             except Exception as exc:
                 if cancel_gen != self._speech_cancel_gen:
                     return
                 self.runtime.set_soft_pause(False)
-                print(f"[ASR ERROR] {exc}", flush=True)
+                print(f"[ASR ERROR] {type(exc).__name__}", flush=True)
                 await self.emit(
                     "error",
                     code="audio",
-                    message=f"Voice transcription unavailable: {str(exc)[:100]}",
+                    message=f"Voice transcription unavailable ({type(exc).__name__})",
                 )
                 await self.set_label("Listening" if self.live_on else "Idle")
 
@@ -1266,25 +1265,26 @@ class SkydiveAppSession:
             return
 
         if etype == "session.create":
-            modes = d.get("modes") or []
+            if self.client_name is not None:
+                await self.emit("error", code="protocol", message="Reconnect to change session mode")
+                return
+            self.client_name = str(d.get("client") or "")
+            modes = d.get("modes")
+            if (
+                not self._force_dry_run
+                and d.get("mode") == "drive"
+                and d.get("drive_consent") is True
+                and ("modes" not in d or (isinstance(modes, list) and "drive" in modes))
+            ):
+                self._set_drive(True)
+            elif self.client_name.startswith("MiniSkydive.app/"):
+                self.runtime.preview_only = True
+                self.runtime.memory.system_prompt += (
+                    "This Mac is in preview mode. Emit the requested GUI action for preview, "
+                    "but do not claim it happened. The pointer overlay does not change the desktop.\n"
+                )
             displays = d.get("displays") or []
-            self.modes = MODES.intersection(modes) | {"drive", "dry-run"}
-            self.drive_consent = True
-            req_mode = str(d.get("mode") or "drive")
-            self.mode = req_mode if req_mode in self.modes else "drive"
-            self.runtime.cfg.agent.dry_run = self.mode == "dry-run"
-            # The native app only shows an overlay while rehearsing. Other clients
-            # (including simulated desktops) can supply real after-action frames.
-            self.runtime.preview_only = self.mode == "dry-run" and str(d.get("client", "")).startswith("MiniSkydive.app/")
-            if self.mode == "dry-run":
-                self.runtime.cfg.agent.allow_slow_bash = False
-                self.runtime.memory.system_prompt = system_prompt(False)
-                if self.runtime.preview_only:
-                    self.runtime.memory.system_prompt += (
-                        "This Mac is in preview mode. Emit the requested GUI action for preview, "
-                        "but do not claim it happened. The pointer overlay does not change the desktop.\n"
-                    )
-            if displays and isinstance(displays[0], dict) and isinstance(displays[0].get("id"), int):
+            if isinstance(displays, list) and displays and isinstance(displays[0], dict) and isinstance(displays[0].get("id"), int):
                 self.display_id = displays[0]["id"]
             target = d.get("target_app")
             self.target_app = target.strip() if isinstance(target, str) and target.strip() else None
@@ -1302,6 +1302,8 @@ class SkydiveAppSession:
                 brain="skydive-agent/0.1",
                 provider=f"{self.runtime.cfg.llm.dialect}:{self.runtime.cfg.llm.model}",
                 decider=f"low-think-json({self.runtime.cfg.llm.reflect_reasoning_effort})",
+                mode=self.mode,
+                drive_locked=self._force_dry_run,
             )
             await self.emit("computer.label.updated", label=self.status_label)
             return
@@ -1339,13 +1341,12 @@ class SkydiveAppSession:
             return
 
         if etype == "client.state":
-            self.client_state.update(d)
-            if "drive_consent" in d:
-                self.drive_consent = d["drive_consent"] is True
-                if not self.drive_consent and self.mode == "drive":
-                    await self.runtime.stop_current(reason="drive_consent_revoked")
-                    self.mode = "dry-run"
-                    self.runtime.cfg.agent.dry_run = True
+            if self.mode == "drive" and d.get("drive_consent", True) is not True:
+                self._set_drive(False)
+                self._discard_pending_speech()
+                if self._realtime is not None:
+                    await self._realtime.cancel_current(reason="drive_consent_revoked")
+                await self.runtime.stop_current(reason="drive_consent_revoked")
             return
 
         if etype == "input.text.append":
@@ -1614,7 +1615,7 @@ class SkydiveAppSession:
         try:
             await self.runtime.asr.prewarm()  # type: ignore[attr-defined]
         except Exception as exc:
-            print(f"[ASR] Background prewarm warning: {exc}", flush=True)
+            print(f"[ASR] Background prewarm warning: {type(exc).__name__}", flush=True)
 
     def _on_global_esc(self, is_double: bool) -> None:
         """Called on the asyncio loop when the user presses physical Esc on macOS."""

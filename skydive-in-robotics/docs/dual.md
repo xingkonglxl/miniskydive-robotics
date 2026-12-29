@@ -1,10 +1,10 @@
-# Dual-arm guide · 双臂仿真指南
+# MiniSkydive Robotics Lab · Dual-arm guide · 双臂仿真指南
 
-[Standalone simulator · 下载独立站点](../../README.md#立即体验) · [Local URLs · 本地入口](../../README.md#本地启动与直达入口)
+[Home · 项目首页](https://github.com/xingkonglxl/miniskydive-robotics) · [Offline setup · 离线体验](../../README.md#立即体验) · [Local URLs · 本地入口](../../README.md#本地启动与直达入口) · [Guide · 操作指南](guide.zh-CN.md)
 
-Choose **双臂仿真** on the home page. For offline use, keep the `web/` directory intact and open [`web/dual/index.html`](../web/dual/index.html). Two Franka Panda arms share a MuJoCo scene. The main view shows both arms, and each wrist camera shows one grasp.
+Choose **双臂仿真** on the simulator welcome page. For offline use, keep the `web/` directory intact and open `web/dual/index.html` locally. Two Franka Panda arms share a MuJoCo scene. The main view shows both arms, and each wrist camera shows one grasp.
 
-在首页选择「双臂仿真」。离线使用时，保留完整的 `web/` 目录，打开 `web/dual/index.html`。两台 Franka Panda 共用一个 MuJoCo 场景。用主视角观察双臂配合，用左右腕相机检查各自的抓取位置。
+在仿真器欢迎页选择「双臂仿真」。离线使用时，保留完整的 `web/` 目录，打开 `web/dual/index.html`。两台 Franka Panda 共用一个 MuJoCo 场景。用主视角观察双臂配合，用左右腕相机检查各自的抓取位置。
 
 The dual-arm page includes 50 tasks grouped by category; the original three—pot lifting, block stacking and two-color sorting—remain available. Select a task in the menu, which uses the browser's native keyboard controls, or open a direct link with `?task=<ID>` such as `dual/index.html?task=breakfast`. The selected task's instruction and source category appear above the cameras.
 
@@ -109,6 +109,6 @@ The original three tasks remain in the 50-task catalog. The first two adapt Robo
 
 原有三项任务保留在 50 项目录中；前两项参考 RoboTwin 2.0 的抬锅、积木堆叠及布局采样规则，沿用上游 MIT 许可。网页版使用自建几何体、相机与基座布局、物理参数和随机序列。锅盖与锅身为同一刚体。实验结果仅适用于本仿真环境。
 
-The other 47 tasks are local tabletop exercises. Their food visuals use 28 converted [Kenney Food Kit 2.0](https://kenney.nl/assets/food-kit) models under CC0; see [`food.txt`](../web/licenses/food.txt). Detailed food meshes are visual only. Contact uses simplified flat bases, cylinders, boxes and combined tabletop shapes defined in `web/src/tabletop.js`, so object silhouettes should not be read as exact collision geometry.
+The other 47 tasks are local tabletop exercises. Their food visuals use 19 of the 28 converted [Kenney Food Kit 2.0](https://kenney.nl/assets/food-kit) models under CC0; see [`food.txt`](../web/licenses/food.txt). Detailed food meshes are visual only. Contact uses simplified flat bases, cylinders, boxes and combined tabletop shapes defined in `web/src/tabletop.js`, so object silhouettes should not be read as exact collision geometry.
 
-其余 47 项为本仓库的桌面练习。食物外观使用 28 种 CC0 许可的 [Kenney Food Kit 2.0](https://kenney.nl/assets/food-kit) 转换模型，来源与转换说明见 [`food.txt`](../web/licenses/food.txt)。精细食物网格只用于渲染；接触碰撞采用 `web/src/tabletop.js` 定义的扁底、简化圆柱、盒体和组合体，画面轮廓不等于精确碰撞几何。
+其余 47 项为本仓库的桌面练习。双臂场景使用共享模型库中 28 种 [Kenney Food Kit 2.0](https://kenney.nl/assets/food-kit) CC0 食物模型中的 19 种，来源与转换说明见 [`food.txt`](../web/licenses/food.txt)。精细食物网格只用于渲染；接触碰撞采用 `web/src/tabletop.js` 定义的扁底、简化圆柱、盒体和组合体，画面轮廓不等于精确碰撞几何。

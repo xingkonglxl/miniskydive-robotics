@@ -311,16 +311,25 @@ async def stream(
             if not text:
                 continue
             if text == "[DONE]":
-                break
+                raise RuntimeError(f"{model} 流式响应缺少完成事件")
 
-            event = json.loads(text)
+            try:
+                event = json.loads(text)
+            except json.JSONDecodeError:
+                raise RuntimeError(f"{model} 流式响应包含无效事件") from None
+            if not isinstance(event, dict):
+                raise RuntimeError(f"{model} 流式响应包含无效事件")
             kind = event.get("type")
             if kind == "response.output_text.delta" and event.get("delta"):
                 seen = True
                 yield event["delta"]
             elif kind == "response.completed":
                 result = event.get("response")
-                result = result if isinstance(result, dict) else {}
+                if (
+                    not isinstance(result, dict) or result.get("error")
+                    or result.get("status", "completed") != "completed"
+                ):
+                    raise RuntimeError(f"{model} 模型返回失败或输出未完成")
                 raw = result.get("usage")
                 raw = raw if isinstance(raw, dict) else {}
                 usage.update(raw)

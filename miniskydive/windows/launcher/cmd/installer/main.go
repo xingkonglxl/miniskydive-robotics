@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 package main
 
 import (
@@ -38,7 +39,13 @@ func main() {
 	extractOnly := flag.String("extract-to", "", "Extract payload to directory without launching (for testing/CI)")
 	noShortcut := flag.Bool("no-shortcut", false, "Skip Desktop/Start Menu shortcut creation")
 	phone := flag.Bool("phone", false, "Launch in Android Phone ADB mode after install")
+	live := flag.Bool("live", false, "Allow real desktop actions (default: rehearsal)")
+	dryRun := flag.Bool("dry-run", false, "Explicitly disable real desktop actions")
 	flag.Parse()
+	if *live && *dryRun {
+		fmt.Fprintln(os.Stderr, "[MiniSkydive] Choose only one of --dry-run or --live.")
+		os.Exit(2)
+	}
 
 	installDir := *extractOnly
 	if installDir == "" {
@@ -70,6 +77,9 @@ func main() {
 	args := []string{}
 	if *phone {
 		args = append(args, "--phone")
+	}
+	if *live {
+		args = append(args, "--live")
 	}
 	fmt.Println("==> Launching MiniSkydive...")
 	cmd := exec.Command(exe, args...)

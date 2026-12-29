@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 import AppKit
 import CoreGraphics
 import Foundation
@@ -22,6 +23,26 @@ public extension SkydiveSessionDelegate {
     func sessionDidMoveVirtualCursor(atDisplayPoint point: CGPoint, verb: String) {}
 }
 
+public enum ConfigUpdateError: Error, Equatable, Sendable {
+    case insecureCredentialTransport
+    case rejected(statusCode: Int)
+    case unconfirmed(statusCode: Int?)
+}
+
+extension ConfigUpdateError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .insecureCredentialTransport:
+            return "A remote control server requires wss:// or https:// before credentials can be sent."
+        case .rejected(let statusCode):
+            return "Backend rejected the configuration (HTTP \(statusCode))."
+        case .unconfirmed(let statusCode):
+            return statusCode.map { "Backend response could not be confirmed (HTTP \($0))." }
+                ?? "Backend response could not be confirmed."
+        }
+    }
+}
+
 /// Clean-room WebSocket + HTTP client connecting MiniSkydive macOS UI, ScreenCaptureEngine,
 /// MicCaptureEngine, and QuartzActionExecutor to the Python `skydive-agent` backend.
 public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
@@ -36,7 +57,8 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
     private var wsURL: URL
     public let setupCheck = UserDefaults.standard.bool(forKey: "ms.setupCheck")
     private var canCapture: Bool { !setupCheck && !isStopped && CGPreflightScreenCaptureAccess() }
-    private var driveMode = false
+    private var requestedDriveMode = false
+    public private(set) var negotiatedDriveMode: NegotiatedDriveMode = .pending
     private var wantLive = false
     private var includeOwnWindows: Bool = false
     private var isStopped: Bool = true
@@ -63,8 +85,8 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
 
     public func setDriveMode(_ enabled: Bool) {
         let next = enabled && !setupCheck
-        guard next != driveMode else { return }
-        driveMode = next
+        guard next != requestedDriveMode else { return }
+        requestedDriveMode = next
         // Drive is negotiated at session.create. Cancel the old session before
         // accepting any commands in the replacement session.
         guard !isStopped else { return }
@@ -82,7 +104,7 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
 
     public func connect(liveOn: Bool, driveMode: Bool, includeOwnWindows: Bool) {
         self.wantLive = liveOn && !setupCheck
-        self.driveMode = driveMode && !setupCheck
+        self.requestedDriveMode = driveMode && !setupCheck
         self.includeOwnWindows = includeOwnWindows
         self.isStopped = false
         self.reconnectAttempt = 0
@@ -91,6 +113,8 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
 
     public func disconnect() {
         isStopped = true
+        negotiatedDriveMode = .pending
+        sessionId = ""
         reconnectTask?.cancel()
         reconnectTask = nil
         receiveTask?.cancel()
@@ -135,41 +159,64 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
 
     public static func httpBaseURL(from wsURL: URL) -> URL {
         var comps = URLComponents(url: wsURL, resolvingAgainstBaseURL: false) ?? URLComponents()
-        comps.scheme = (comps.scheme == "wss") ? "https" : "http"
+        let scheme = comps.scheme?.lowercased()
+        comps.scheme = (scheme == "wss" || scheme == "https") ? "https" : "http"
         comps.path = ""
         comps.query = nil
         return comps.url ?? URL(string: MiniSkydiveConstants.defaultBrainHTTPURL)!
+    }
+
+    public static func validateConfigTransport(wsURL: URL, containsCredential: Bool) throws {
+        guard containsCredential, !BrainLauncher.isLocalURL(wsURL) else { return }
+        let scheme = wsURL.scheme?.lowercased()
+        guard scheme == "wss" || scheme == "https" else {
+            throw ConfigUpdateError.insecureCredentialTransport
+        }
     }
 
     public static func fetchRuntimeConfig(wsURL: URL) async -> BackendRuntimeConfig? {
         let url = httpBaseURL(from: wsURL).appendingPathComponent("v1/config")
         var req = URLRequest(url: url)
         req.timeoutInterval = 3.0
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return nil
-            }
-            let llm = obj["llm"] as? [String: Any] ?? [:]
-            let asr = obj["asr"] as? [String: Any] ?? [:]
-            let cap = obj["capture"] as? [String: Any] ?? [:]
-            return BackendRuntimeConfig(
-                llmDialect: (llm["dialect"] as? String) ?? "deepseek",
-                llmBaseURL: (llm["base_url"] as? String) ?? (obj["url"] as? String) ?? "",
-                llmModel: (llm["model"] as? String) ?? (obj["model"] as? String) ?? "",
-                llmHasToken: (llm["has_api_key"] as? Bool) ?? (obj["has_token"] as? Bool) ?? false,
-                virtualCursor: (obj["virtual_cursor"] as? Bool) ?? true,
-                asrMode: (asr["mode"] as? String) ?? "local",
-                asrEndpoint: (asr["endpoint"] as? String) ?? "https://api.siliconflow.cn/v1/audio/transcriptions",
-                asrModel: (asr["model"] as? String) ?? "FunAudioLLM/SenseVoiceSmall",
-                asrHasToken: (asr["has_api_key"] as? Bool) ?? (obj["asr_has_token"] as? Bool) ?? false,
-                captureMaxEdge: (cap["max_edge"] as? Int) ?? 1280,
-                captureJpegQuality: (cap["jpeg_quality"] as? Int) ?? 58
-            )
-        } catch {
-            return nil
+        guard let (data, response) = try? await URLSession.shared.data(for: req) else { return nil }
+        return try? configResponse(data: data, response: response).get()
+    }
+
+    static func configResponse(
+        data: Data,
+        response: URLResponse
+    ) -> Result<BackendRuntimeConfig, ConfigUpdateError> {
+        guard let status = (response as? HTTPURLResponse)?.statusCode else {
+            return .failure(.unconfirmed(statusCode: nil))
         }
+        if (400..<500).contains(status) { return .failure(.rejected(statusCode: status)) }
+        guard (200..<300).contains(status),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return .failure(.unconfirmed(statusCode: status))
+        }
+        let llm = obj["llm"] as? [String: Any] ?? [:]
+        let asr = obj["asr"] as? [String: Any] ?? [:]
+        let cap = obj["capture"] as? [String: Any] ?? [:]
+        // An empty or partial acknowledgment must not erase saved credentials.
+        guard let url = (llm["base_url"] as? String) ?? (obj["url"] as? String),
+              let model = (llm["model"] as? String) ?? (obj["model"] as? String),
+              let hasToken = (llm["has_api_key"] as? Bool) ?? (obj["has_token"] as? Bool),
+              let asrHasToken = (asr["has_api_key"] as? Bool) ?? (obj["asr_has_token"] as? Bool) else {
+            return .failure(.unconfirmed(statusCode: status))
+        }
+        return .success(BackendRuntimeConfig(
+            llmDialect: (llm["dialect"] as? String) ?? "deepseek",
+            llmBaseURL: url,
+            llmModel: model,
+            llmHasToken: hasToken,
+            virtualCursor: (obj["virtual_cursor"] as? Bool) ?? true,
+            asrMode: (asr["mode"] as? String) ?? "local",
+            asrEndpoint: (asr["endpoint"] as? String) ?? "https://api.siliconflow.cn/v1/audio/transcriptions",
+            asrModel: (asr["model"] as? String) ?? "FunAudioLLM/SenseVoiceSmall",
+            asrHasToken: asrHasToken,
+            captureMaxEdge: (cap["max_edge"] as? Int) ?? 1280,
+            captureJpegQuality: (cap["jpeg_quality"] as? Int) ?? 58
+        ))
     }
 
     public static func postRuntimeConfig(
@@ -186,6 +233,16 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
         asrToken: String?,
         clearASRToken: Bool
     ) async -> Result<BackendRuntimeConfig, Error> {
+        let trimmedLLMToken = llmToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let trimmedASRToken = asrToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let containsCredential = (!clearLLMToken && !trimmedLLMToken.isEmpty)
+            || (!clearASRToken && !trimmedASRToken.isEmpty)
+        do {
+            try validateConfigTransport(wsURL: wsURL, containsCredential: containsCredential)
+        } catch {
+            return .failure(error)
+        }
+
         let url = httpBaseURL(from: wsURL).appendingPathComponent("v1/config")
         var payload: [String: Any] = [
             "dialect": llmDialect.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -195,8 +252,8 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
         ]
         if clearLLMToken {
             payload["token"] = ""
-        } else if let tok = llmToken?.trimmingCharacters(in: .whitespacesAndNewlines), !tok.isEmpty {
-            payload["token"] = tok
+        } else if !trimmedLLMToken.isEmpty {
+            payload["token"] = trimmedLLMToken
         }
 
         var asrPayload: [String: Any] = [
@@ -206,8 +263,8 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
         ]
         if clearASRToken {
             asrPayload["token"] = ""
-        } else if let atok = asrToken?.trimmingCharacters(in: .whitespacesAndNewlines), !atok.isEmpty {
-            asrPayload["token"] = atok
+        } else if !trimmedASRToken.isEmpty {
+            asrPayload["token"] = trimmedASRToken
         }
         payload["asr"] = asrPayload
 
@@ -218,24 +275,7 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
         do {
             req.httpBody = try JSONSerialization.data(withJSONObject: payload)
             let (data, resp) = try await URLSession.shared.data(for: req)
-            guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                let msg = String(data: data, encoding: .utf8) ?? "HTTP error"
-                return .failure(NSError(domain: "MiniSkydive", code: 10, userInfo: [NSLocalizedDescriptionKey: msg]))
-            }
-            if let fetched = await fetchRuntimeConfig(wsURL: wsURL) {
-                return .success(fetched)
-            }
-            return .success(BackendRuntimeConfig(
-                llmDialect: llmDialect,
-                llmBaseURL: llmBaseURL,
-                llmModel: llmModel,
-                llmHasToken: !clearLLMToken && !(llmToken ?? "").isEmpty,
-                virtualCursor: virtualCursor,
-                asrMode: asrMode,
-                asrEndpoint: asrEndpoint,
-                asrModel: asrModel,
-                asrHasToken: !clearASRToken && !(asrToken ?? "").isEmpty
-            ))
+            return configResponse(data: data, response: resp).mapError { $0 as Error }
         } catch {
             return .failure(error)
         }
@@ -251,6 +291,8 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
         webSocket = nil
         old?.cancel(with: .goingAway, reason: nil)
 
+        negotiatedDriveMode = .pending
+        sessionId = ""
         notifyMain { $0.sessionDidChangeConnection(.connecting, detail: "Connecting to \(self.wsURL.host ?? "127.0.0.1")") }
 
         sessionStartTime = CFAbsoluteTimeGetCurrent()
@@ -295,7 +337,8 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
         }
         sendJSON(type: "session.create", data: [
             "client": MiniSkydiveConstants.clientName,
-            "mode": driveMode ? "drive" : "dry-run",
+            "mode": requestedDriveMode ? "drive" : "dry-run",
+            "drive_consent": requestedDriveMode,
             "live": false, // Only opt into audio through the explicit live.start below.
             "modes": ["drive", "dry-run"],
             "displays": displays,
@@ -312,10 +355,10 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
                     guard task === self.webSocket, !Task.isCancelled else { return }
                     switch message {
                     case .string(let text):
-                        self.handleIncomingJSON(text)
+                        self.handleIncomingJSON(text, from: task)
                     case .data(let data):
                         if let text = String(data: data, encoding: .utf8), text.first == "{" {
-                            self.handleIncomingJSON(text)
+                            self.handleIncomingJSON(text, from: task)
                         }
                     @unknown default:
                         break
@@ -333,12 +376,14 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
     private func scheduleReconnect(reason: String) {
         guard !isStopped else { return }
         webSocket = nil
+        sessionId = ""
         receiveTask?.cancel()
         micCapture.stop()
         Task { await screenCapture.stop() }
 
         reconnectAttempt += 1
         let delay = min(6.0, pow(1.5, Double(min(reconnectAttempt, 5))) * 0.5)
+        negotiatedDriveMode = .pending
         notifyMain { $0.sessionDidChangeConnection(.unreachable, detail: reason) }
 
         reconnectTask?.cancel()
@@ -468,7 +513,8 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
         return nil
     }
 
-    private func handleIncomingJSON(_ rawText: String) {
+    private func handleIncomingJSON(_ rawText: String, from source: URLSessionWebSocketTask) {
+        guard source === webSocket else { return }
         guard let data = rawText.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let type = obj["type"] as? String else {
@@ -479,7 +525,12 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
         switch type {
         case "session.created":
             sessionId = (d["session"] as? String) ?? ""
-            notifyMain { $0.sessionDidChangeConnection(.connected, detail: d["provider"] as? String) }
+            negotiatedDriveMode = Self.parseNegotiatedDriveMode(
+                requestedDrive: requestedDriveMode,
+                response: d
+            )
+            let provider = d["provider"] as? String
+            notifyMain { $0.sessionDidChangeConnection(.connected, detail: provider) }
             Task { await retryScreenCaptureIfNeeded() }
             if wantLive {
                 DispatchQueue.main.async { [weak self] in
@@ -586,18 +637,22 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
                 guard let cmdId = item["cmd_id"] as? String,
                       let line = item["line"] as? String else { return nil }
                 let seq = UInt32((item["frame_seq"] as? NSNumber)?.intValue ?? 0)
-                let mode = (item["mode"] as? String) ?? (driveMode ? "drive" : "dry-run")
+                let mode = (item["mode"] as? String) ?? "dry-run"
                 let target = item["target"] as? [String: Any]
                 let disp = (target?["display"] as? NSNumber)?.intValue
                 return IncomingCommand(cmdId: cmdId, line: line, frameSeq: seq, mode: mode, displayId: disp)
             }
-            guard !cmds.isEmpty, let source = webSocket else { return }
+            guard !cmds.isEmpty else { return }
             Task { [weak self] in
                 guard let self else { return }
                 var results: [[String: Any]] = []
                 for cmd in cmds {
                     guard self.webSocket === source else { return }
-                    guard !self.setupCheck, cmd.mode == "dry-run" || (cmd.mode == "drive" && self.driveMode) else {
+                    guard !self.setupCheck, Self.commandModeAllowed(
+                        cmd.mode,
+                        requestedDrive: self.requestedDriveMode,
+                        negotiatedDriveMode: self.negotiatedDriveMode
+                    ) else {
                         results.append(["cmd_id": cmd.cmdId, "ok": false, "error": "control_disabled"])
                         continue
                     }
@@ -656,5 +711,22 @@ public final class SkydiveSessionClient: NSObject, URLSessionWebSocketDelegate {
             guard let delegate = self?.delegate else { return }
             block(delegate)
         }
+    }
+
+    public static func parseNegotiatedDriveMode(
+        requestedDrive: Bool,
+        response: [String: Any]
+    ) -> NegotiatedDriveMode {
+        let mode = response["mode"] as? String
+        let locked = (response["drive_locked"] as? Bool) ?? false
+        return requestedDrive && !locked && mode == "drive" ? .drive : .dryRun(locked: locked)
+    }
+
+    public static func commandModeAllowed(
+        _ mode: String,
+        requestedDrive: Bool,
+        negotiatedDriveMode: NegotiatedDriveMode
+    ) -> Bool {
+        return mode == "dry-run" || (mode == "drive" && requestedDrive && negotiatedDriveMode == .drive)
     }
 }

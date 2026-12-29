@@ -1,6 +1,7 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Android Phone / Tablet real-time ADB executor (`AndroidExecutor`) and fast `screencap` capture.
 
-Supports USB and wireless ADB (`adb connect <ip>:5555`) with zero mobile app installation required:
+Supports USB and wireless ADB using the port shown by the device with zero mobile app installation required:
   - Fast raw pipe screen capture (`adb exec-out screencap -p`) with automatic portrait/landscape tracking
   - Subpixel coordinate mapping from Vision-LLM frame pixels (or 0..1000 normalized) to physical touch pixels
   - Tap, double-tap, long-press, swipe/drag, natural touchscreen scroll, and smooth multi-point stroke drawing

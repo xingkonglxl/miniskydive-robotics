@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import httpx
+import pytest
 from starlette.testclient import TestClient
 
 from skydive_agent.agent.runtime import SkyDiveRuntime
@@ -317,9 +318,11 @@ def test_speed_is_session_local_and_reports_completed_route(tmp_path, monkeypatc
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
             monkeypatch.setattr(llm, "_client", http)
             messages = [{"role": "user", "content": "test"}]
-            assert [s async for s in llm.stream_fast_action(messages)] == ["ok"]
             if missing_completion:
+                with pytest.raises(RuntimeError, match="缺少完成事件"):
+                    _ = [s async for s in llm.stream_fast_action(messages)]
                 return
+            assert [s async for s in llm.stream_fast_action(messages)] == ["ok"]
             assert llm.last_usage["response_effort"] == llm.cfg.bridge_effort
             return (await llm.reflect_low_thinking(messages)).usage
 

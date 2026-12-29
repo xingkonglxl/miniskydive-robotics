@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Native Linux (X11 / Wayland / Xvfb) executor (`LinuxExecutor`) and screen capture.
 
 Works out-of-the-box across Ubuntu, Debian, Fedora, Arch, and Xvfb virtual displays:

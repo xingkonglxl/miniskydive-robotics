@@ -1,10 +1,13 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Tests for automatic LLM failover when the primary endpoint becomes unreachable."""
 from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import asdict
 
 import httpx
+import pytest
 
 from skydive_agent.config import LLMConfig, load_config
 from skydive_agent.llm.client import UnifiedDualModeLLM
@@ -37,6 +40,26 @@ def test_load_config_reads_sibling_env_local_fallback(tmp_path, monkeypatch):
     assert cfg.llm.fallback_api_key_value == "dummy-token-123"
 
 
+def test_desktop_owned_tokens_block_ambient_credentials(tmp_path, monkeypatch):
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text("[llm]\nmodel = 'vision'\n[asr]\nmode = 'http'\n", encoding="utf-8")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-ambient")
+    monkeypatch.setenv("SKYDIVE_LLM_API_KEY", "sk-ambient-llm")
+    monkeypatch.setenv("SKYDIVE_ASR_API_KEY", "sk-ambient-asr")
+    monkeypatch.setenv("SKYDIVE_DESKTOP_LLM_TOKEN", "")
+    monkeypatch.setenv("SKYDIVE_DESKTOP_ASR_TOKEN", "")
+
+    cfg = load_config(cfg_file)
+    assert cfg.llm.api_key() is None
+    assert cfg.asr.api_key() is None
+
+    monkeypatch.setenv("SKYDIVE_DESKTOP_LLM_TOKEN", "sk-desktop-llm")
+    monkeypatch.setenv("SKYDIVE_DESKTOP_ASR_TOKEN", "sk-desktop-asr")
+    cfg = load_config(cfg_file)
+    assert cfg.llm.api_key() == "sk-desktop-llm"
+    assert cfg.asr.api_key() == "sk-desktop-asr"
+
+
 def test_stream_fast_action_and_reflect_auto_failover_when_primary_offline():
     seen: list[tuple[str, str, str]] = []
 
@@ -51,6 +74,7 @@ def test_stream_fast_action_and_reflect_auto_failover_when_primary_offline():
         if body.get("stream"):
             sse = (
                 'data: {"choices":[{"delta":{"content":"say \\"ok\\"\\ndone \\"ok\\""}}]}\n\n'
+                'data: {"choices":[],"usage":{"completion_tokens":5}}\n\n'
                 "data: [DONE]\n\n"
             )
             return httpx.Response(200, text=sse, headers={"Content-Type": "text/event-stream"})
@@ -82,6 +106,7 @@ def test_stream_fast_action_and_reflect_auto_failover_when_primary_offline():
             async for delta in llm.stream_fast_action([{"role": "user", "content": "hi"}]):
                 chunks.append(delta)
             assert "say" in "".join(chunks)
+            assert llm.last_usage == {"completion_tokens": 5}
             res = await llm.reflect_low_thinking([{"role": "user", "content": "check"}])
             assert '"task_completed": true' in res.content
 
@@ -90,3 +115,63 @@ def test_stream_fast_action_and_reflect_auto_failover_when_primary_offline():
     assert all(url == "https://fallback.example.com/v1/chat/completions" for url, _, _ in seen)
     assert all(model == "fallback-flash" for _, model, _ in seen)
     assert all(auth == "Bearer dummy-secret-key" for _, _, auth in seen)
+
+
+def test_fallback_is_request_scoped_and_never_reuses_primary_key(monkeypatch):
+    monkeypatch.setenv("SKYDIVE_API_TOKEN", "primary-test")
+    seen = []
+
+    def handler(request):
+        model = json.loads(request.content)["model"]
+        seen.append((request.url.host, request.url.path, request.url.query.decode(), model,
+                     request.headers.get("Authorization")))
+        if len(seen) == 1:
+            return httpx.Response(503)
+        return httpx.Response(200, text="data: [DONE]\n\n")
+
+    async def run():
+        cfg = LLMConfig(
+            base_url="https://primary.example/v1", model="primary",
+            fallback_base_url="https://backup.example?version=2", fallback_model="backup",
+        )
+        before = asdict(cfg)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            base = UnifiedDualModeLLM(cfg, http_client=http)
+            first, second = base.for_session("first"), base.for_session("second")
+            for llm in (first, second, first):
+                assert [chunk async for chunk in llm.stream_fast_action([])] == []
+            assert asdict(cfg) == before
+
+    asyncio.run(run())
+    primary = ("primary.example", "/v1/chat/completions", "", "primary", "Bearer primary-test")
+    backup = ("backup.example", "/v1/chat/completions", "version=2", "backup", None)
+    assert seen == [primary, backup, primary, primary]
+
+
+def test_stream_transport_error_after_start_never_replays_on_fallback():
+    class BrokenStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'data: {"choices":[{"delta":{"content":"click 1 2"}}]}\n\n'
+            raise httpx.ReadError("dropped")
+
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.host)
+        return httpx.Response(200, stream=BrokenStream())
+
+    async def run():
+        cfg = LLMConfig(
+            base_url="https://primary.example/v1",
+            fallback_base_url="https://backup.example/v1",
+        )
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            llm = UnifiedDualModeLLM(cfg, http_client=http)
+            chunks = []
+            with pytest.raises(RuntimeError, match="LLM transport error: ReadError"):
+                async for chunk in llm.stream_fast_action([]):
+                    chunks.append(chunk)
+            return chunks
+
+    assert asyncio.run(run()) == ["click 1 2"]
+    assert seen == ["primary.example"]

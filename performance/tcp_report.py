@@ -12,6 +12,7 @@ import argparse
 import base64
 import html
 import json
+import math
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -408,6 +409,19 @@ def enriched_action(action: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def measured_gripper(state: dict[str, Any], name: str, phase: str) -> float:
+    require("gripperMm" in state, f"Missing gripperMm in {name} {phase} state")
+    value = state["gripperMm"]
+    invalid = f"Invalid gripperMm in {name} {phase} state"
+    require(not isinstance(value, bool), invalid)
+    try:
+        measured = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"Invalid benchmark evidence: {invalid}") from exc
+    require(math.isfinite(measured), invalid)
+    return measured
+
+
 def load_run(run_dir: Path, name: str, config: dict[str, Any]) -> dict[str, Any]:
     path = run_dir / name
     case_path = path / "case.json"
@@ -549,8 +563,8 @@ def load_run(run_dir: Path, name: str, config: dict[str, Any]) -> dict[str, Any]
         "initial_tcp": initial_tcp,
         "final_tcp": final_tcp,
         "delta_tcp": [final_tcp[i] - initial_tcp[i] for i in range(3)],
-        "initial_grip": float(initial_state.get("gripperMm", 80)),
-        "final_grip": float(final_state.get("gripperMm", 80)),
+        "initial_grip": measured_gripper(initial_state, name, "initial"),
+        "final_grip": measured_gripper(final_state, name, "final"),
         "fast_calls": fast_calls,
         "steps": case.get("steps") or [],
         "model_input": case["model_input"],

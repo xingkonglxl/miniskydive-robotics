@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 import AppKit
 import Foundation
 import SwiftUI
@@ -31,6 +32,12 @@ public enum ConnectionStatus: String, Equatable, Sendable {
     case connecting
     case connected
     case unreachable
+}
+
+public enum NegotiatedDriveMode: Equatable, Sendable {
+    case pending
+    case dryRun(locked: Bool)
+    case drive
 }
 
 public enum AgentPhase: String, Equatable, Sendable {

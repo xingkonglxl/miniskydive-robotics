@@ -1,30 +1,28 @@
-# MiniSkydive Phone Control (Android Standalone `.apk` & ADB)
+# MiniSkydive Phone Control (Android Source Build & ADB)
 
-MiniSkydive supports two ways to control an Android phone with real-time voice, screen annotations, and instant barge-in:
+> Modified by MiniSkydive Robotics Lab from [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5` ([Apache-2.0](../LICENSE)); local changes and selective `dcd095a` syncs are listed in [`UPSTREAMS.md`](../../UPSTREAMS.md). This repository publishes no APK; upstream APKs do not contain these changes.
 
-## Option 1 · Standalone Android App (`.apk`, No Computer or ADB Needed)
+## Build the standalone Android app
 
-1. Download [**`MiniSkydive-Android.apk`**](https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Android.apk) directly onto your Android 11+ (`arm64-v8a`) phone and install it.
-2. Open **MiniSkydive** and grant the 3 required permissions:
-   - **Accessibility Service** (*MiniSkydive 实时语音控屏*) — on Android 13+, if the switch is grayed out, tap **Allow Restricted Settings** in *App Info → ⋮* first;
-   - **Display Over Other Apps** (Floating Capsule & Screen Ink);
-   - **Microphone** (built-in offline `SenseVoice-Small int8` + `Silero VAD` are pre-bundled inside the APK — **zero ASR key or model download required**).
-3. Paste your OpenAI-compatible **Vision LLM** Base URL, Model ID, and API Key (one-tap **Paste** button next to every field), then tap **Save & Launch Floating Capsule**.
+Requires Bash, Python 3, `curl`/`shasum`/`unzip`, JDK 17, Gradle 8.7, and Android Platform Tools, SDK platform, and build-tools 34. Set `ANDROID_HOME` (or place the SDK at `$SKYDIVE_ANDROID_TOOLCHAIN/android-sdk`) and put `adb` on `PATH`.
 
----
+```bash
+git clone https://github.com/xingkonglxl/miniskydive-robotics.git
+cd miniskydive-robotics/miniskydive
+bash android/package_apk.sh
+adb install -r dist/MiniSkydive-Android-debug.apk
+```
 
-## Option 2 · Control from Desktop via USB or Wireless ADB
+The script downloads and verifies SenseVoice and Silero, stages them in the APK, and runs unit tests. The resulting **debug APK is for local testing**; configure release signing separately before distribution. Source checkout and desktop first use may still download.
 
-1. On your Android phone, enable **Developer Options → USB Debugging** (and *USB Debugging (Security Settings)* on Xiaomi/HyperOS so touch injection is permitted).
-2. Connect the phone via USB cable (or wirelessly via `adb connect <phone-ip>:5555`) and tap **Allow USB debugging** on the phone screen.
-3. Switch MiniSkydive's **Control Target** to **Android Phone (ADB)** in any of three ways:
-   - **macOS App (`.dmg`)**: Open **Settings → General → Control Target** → select **`Android Phone (ADB)`** → click **`Open Live Phone Mirror`**.
-   - **Windows App (`.exe`)**: Click **`⚙`** on the Floating Bar → select **`📱 Android Phone (ADB)`** → **Save & Apply**.
-   - **CLI / Source**: Run `./start_phone.sh` (or `skydive-agent serve --target phone --live`) and open `http://127.0.0.1:8790/phone`.
+On Android 11+ (`arm64-v8a`), grant **Accessibility Service** (*MiniSkydive 实时语音控屏*; on Android 13+ use **App Info → ⋮ → Allow Restricted Settings** if grayed out), **Display Over Other Apps**, and **Microphone**. Enter an OpenAI-compatible vision **Base URL**, **Model ID**, and **API Key**, then tap **保存并启动 / Save & Launch**; task text, screenshots, and conversation data go to that service.
 
-## Features
+The app stores vision and optional ASR keys as **plaintext in app-private `SharedPreferences`**. Remote ASR uses only the independent ASR key. Leave it blank to send requests without an Authorization header. Changing the vision Base URL or ASR URL clears the corresponding key field.
 
-- **100% Bundled Offline Speech Engine**: Pre-packaged `SenseVoice-Small int8` + `Silero VAD` inside the `.apk` — works offline on all Android ROMs without Google Play Services or first-launch HuggingFace downloads.
-- **Automatic Orientation Sync**: Tracks portrait (`1080×2400`) and landscape (`2400×1080`) rotation automatically with subpixel touch mapping.
-- **Natural Touch Gestures & Screen Ink**: Tap, double-tap, long-press, drag, natural edge-safe touch scrolling, and floating screen annotations (`pen`, `marker`, `circle`, `ellipse`, `label`, `caption`).
-- **Chinese / Unicode Input & Direct App Launch**: Native Accessibility `ACTION_SET_TEXT` / clipboard input plus built-in package aliases for 30+ popular apps (`WeChat`, `Alipay`, `Meituan`, `Taobao`, `JD`, `Xiaohongshu`, `Douyin`, `Bilibili`, `Chrome`, `Settings`, etc.).
+## Control a phone from a desktop via ADB
+
+1. Enable **Developer Options → USB Debugging** (Xiaomi/HyperOS also needs *USB Debugging (Security Settings)*), connect by USB or pair Android 11+ wireless debugging, and approve the device prompt. For wireless ADB, use `adb pair <ip>:<pairing-port>` and `adb connect <ip>:<debug-port>` with the ports shown on the phone; older setups use the configured ADB port.
+2. Confirm authorization in `adb devices`, then choose **one** of these control paths:
+   - **macOS app:** In **Settings → General → Control Target**, select **Android Phone (ADB)**. Enable **Drive mode** under **Behavior** for native voice control. **Open Live Phone Mirror** opens the browser console, where you must also check **Allow Drive**; re-check it after any reconnect.
+   - **Windows app:** Start the app with `--live` (for source: `windows\start_windows.bat --live`; pass `--live` to an installed launcher too), select **`⚙` → 📱 Android Phone (ADB)** as the target, and click **Save & Apply**. A default rehearsal launch does not grant drive consent.
+   - **CLI / web console:** From `miniskydive/`, use the installed `miniskydive/.venv` (see the root README), run `./start_phone.sh --live`, and open `http://127.0.0.1:8790/phone`. Check **Allow Drive** in the page and re-check it after any reconnect. Use this path instead of either app path so two backends do not compete for the same port.

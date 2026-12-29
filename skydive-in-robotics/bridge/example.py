@@ -20,7 +20,9 @@ def call(method, *args):
     except HTTPError as error:
         reply = json.load(error)
     except URLError as error:
-        raise RuntimeError("请先运行 python3 server.py 并在浏览器打开首页") from error
+        raise RuntimeError(
+            "请先运行 python3 server.py 并在浏览器打开 http://127.0.0.1:8765/#sim"
+        ) from error
     if not reply["ok"]:
         raise RuntimeError(reply["error"])
     return reply["result"]
@@ -28,10 +30,8 @@ def call(method, *args):
 
 def snapshot(camera="wrist"):
     """调用 snapshot('main') 或 snapshot('wrist') 保存当前帧到工作目录。"""
-    header, data = call("capture", camera).split(",", 1)
-    suffix = {"data:image/jpeg": ".jpg", "data:image/webp": ".webp"}.get(
-        header.split(";")[0], ".png")
-    path = Path(camera + suffix)
+    _, data = call("capture", camera).split(",", 1)
+    path = Path(camera + ".png")
     path.write_bytes(base64.b64decode(data))
     return path
 

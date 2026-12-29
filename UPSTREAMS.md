@@ -1,6 +1,6 @@
 # Upstream sources
 
-This private workspace combines two public projects and keeps their licenses
+This repository combines two public projects and keeps their upstream licenses
 inside the corresponding directories.
 
 | Directory | Upstream | Baseline revision | License |
@@ -10,8 +10,22 @@ inside the corresponding directories.
 
 The initial Git history imports each upstream tree separately and then joins
 them in a merge commit. Later commits contain the local modifications.
-`integrations/valen/` contains the local loopback bridge used during the
-MiniSkydive setup and its tests.
+`integrations/valen/` contains the optional loopback bridge and its tests.
+
+The upstream licenses cover the imported trees and their derived files. Original
+code and documentation added to this repository by MiniSkydive Robotics Lab
+(xingkonglxl) are licensed under the Apache License 2.0 in the repository-root
+`LICENSE` (included as `LICENSE-APACHE.txt` in offline simulator packages). The
+28 recordings and 28 poster images under `skydive-in-robotics/web/demos/` are
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
+attribution: MiniSkydive Robotics Lab (xingkonglxl),
+https://github.com/xingkonglxl/miniskydive-robotics. Third-party components and
+assets retain their separate terms and notices.
+
+The real-time replay collection includes 20 GPT-6.3 Astra · low recordings and
+8 self-hosted DeepSeek V4.1 Flash (1214) · OFF recordings. The
+[benchmark report](https://github.com/xingkonglxl/miniskydive-robotics/tree/main/performance/results/deepseek-20261229/)
+lists the 19 formal closed-loop trials separately.
 
 ## MiniSkydive selective sync
 

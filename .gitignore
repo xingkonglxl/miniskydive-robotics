@@ -13,6 +13,7 @@ venv/
 
 # Local model weights, build products and packaging artifacts
 miniskydive/models
+miniskydive/build/
 miniskydive/app/.build/
 miniskydive/app/build/
 miniskydive/android/.gradle/
@@ -41,6 +42,13 @@ performance/loop-speed/report.html
 performance/*.log
 performance/*-desktop.jpg
 performance/*-mobile.jpg
+performance/effort-live.png
+performance/paired.json
+performance/levels.json
+performance/reference/
+performance/initial-*.jpg
+evidence/
+runs/dummy/log.json
 integrations/valen/node_modules/
 asr-test/*-tts.wav
 asr-test/results.json

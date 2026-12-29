@@ -11,12 +11,13 @@ from urllib.parse import urljoin, urlsplit
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
 ROOT = "MiniSkydive-Simulator"
 DEFAULT_ZIP = Path(f"{ROOT}.zip")
 ASSETS = {
     "": "index.html",
     "assets": "food.js github.svg panda-assets.js panda-star.webp star.svg wood.js",
-    "demos": "index.js",
+    "demos": "index.html index.js",
     "dual": "index.html physics.js simulation.js style.css tasks.js ui.js view.js",
     "licenses": (
         "RoboTwin-LICENSE.txt food.txt mujoco-LICENSE.txt mujoco-NOTICE.txt "
@@ -56,34 +57,49 @@ class References(HTMLParser):
                 self.paths.add(target.path)
 
 
-def demo_files(index):
-    """Include only the poster and recording named by each demo, in list order."""
-    if index.is_symlink() or not index.is_file():
-        raise SystemExit("Missing or unsafe video index")
-    text = index.read_text(encoding="utf-8").strip()
-    prefix = "window.RobotDemos = "
+def read_manifest(path, name):
+    """Read a static window assignment without executing JavaScript."""
+    if path.is_symlink() or not path.is_file():
+        raise SystemExit(f"Missing or unsafe manifest: {name}")
+    text = path.read_text(encoding="utf-8").strip()
+    prefix = f"window.{name} = "
     if not text.startswith(prefix) or not text.endswith(";"):
-        raise SystemExit("Invalid video index")
-    demos = json.loads(text[len(prefix) : -1])
+        raise SystemExit(f"Invalid manifest: {name}")
+    return json.loads(text[len(prefix) : -1])
+
+
+def demo_files(index):
+    """Different recordings can share a scene, but not a media filename."""
+    catalog = read_manifest(HERE.parent / "web/src/catalog.js", "RobotScenes")
+    scenes = {row["id"] for mode in ("single", "dual") for row in catalog[mode]}
+    demos = read_manifest(index, "RobotDemos")
     if not isinstance(demos, list):
         raise SystemExit("Expected a list of videos")
     seen = set()
     for demo in demos:
         scene = demo.get("id") if isinstance(demo, dict) else None
-        if not isinstance(scene, str) or not re.fullmatch(
-            r"[a-z][a-z0-9_]{0,63}", scene
+        if not isinstance(scene, str) or scene not in scenes:
+            raise SystemExit(f"Unknown video scene ID: {scene}")
+        clip = demo.get("clip", scene)
+        # The same archive must also extract on Windows (no device names).
+        if (
+            not isinstance(clip, str)
+            or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", clip)
+            or re.fullmatch(r"con|prn|aux|nul|(?:com|lpt)[0-9]", clip)
         ):
-            raise SystemExit("Invalid video scene ID")
-        if scene in seen:
-            raise SystemExit(f"Duplicate video scene ID: {scene}")
-        seen.add(scene)
-        yield f"{scene}.jpg"
-        yield f"{scene}.mp4"
+            raise SystemExit("Invalid video filename")
+        if clip in seen:
+            raise SystemExit(f"Duplicate video filename: {clip}")
+        seen.add(clip)
+        yield f"{clip}.jpg"
+        yield f"{clip}.mp4"
 
 
 def files():
     yield f"{ROOT}/index.html", HERE / "launcher.html"
     yield f"{ROOT}/LICENSE.txt", HERE.parent / "LICENSE"
+    yield f"{ROOT}/LICENSE-APACHE.txt", REPO / "LICENSE"
+    yield f"{ROOT}/UPSTREAMS.md", REPO / "UPSTREAMS.md"
     for folder, names in ASSETS.items():
         directory = HERE.parent / "web" / folder
         if directory.is_symlink():

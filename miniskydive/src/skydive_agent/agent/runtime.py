@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """7x24 always-on streaming runtime with:
 a) No-CoT fast streaming model -> actions execute IMMEDIATELY line-by-line while tokens are still streaming.
 b) Post-action low-thinking model -> strict JSON deciding `task_completed`, `should_continue`, and `next_action_plan`.
@@ -740,7 +741,7 @@ class SkyDiveRuntime:
                 self.history.log_eviction(st["evicted_turns"], st["kept_turns"], st["estimated_tokens"])
             self.memory.append_assistant(instant_cmd.raw, tag="fast_partial_instant_reply")
             self.last_action_finished_at = time.monotonic()
-            print(f"[EARLY INSTANT] {res.elapsed_ms:.1f}ms -> {instant_cmd.raw}", flush=True)
+            print(f"[EARLY INSTANT] {res.elapsed_ms:.1f}ms -> {instant_cmd.verb}", flush=True)
             return {"status": "early_acted", "partial": text, "instant": True, "actions": [res.to_dict()]}
 
         # 2. If an earlier LLM partial is still in-flight, queue the newest partial so it fires right after

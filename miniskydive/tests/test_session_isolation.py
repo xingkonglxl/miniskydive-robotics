@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Tests verifying strict per-session isolation across API, LLM client, and image-dedup proxy."""
 from __future__ import annotations
 

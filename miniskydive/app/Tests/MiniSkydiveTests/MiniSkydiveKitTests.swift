@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 import CoreGraphics
 import Foundation
 import Testing
@@ -213,6 +214,316 @@ struct MiniSkydiveKitTests {
         #expect(abs(hex.redComponent - (0x12 / 255.0)) < 0.01)
         #expect(abs(hex.greenComponent - (0x34 / 255.0)) < 0.01)
         #expect(abs(hex.blueComponent - (0x56 / 255.0)) < 0.01)
+    }
+
+    @Test("ModelEndpoint keeps provider scopes consistent across protocol switches")
+    func modelEndpointRouting() {
+        let geminiURL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+        var endpoint = ModelEndpoint(dialect: "gemini_live", url: "", model: "")
+        #expect(!endpoint.usesHTTP)
+        #expect(endpoint.isSupported)
+        #expect(endpoint.effectiveURL == geminiURL)
+        #expect(endpoint.credentialScope == "gemini_live|" + geminiURL)
+
+        let selectedRealtime = endpoint.select("openai_realtime")
+        #expect(selectedRealtime)
+        #expect(endpoint.url == "wss://api.openai.com/v1/realtime")
+        #expect(endpoint.model == "gpt-4o-realtime-preview")
+        let selectedHTTP = endpoint.select("deepseek")
+        #expect(selectedHTTP)
+        #expect(endpoint.usesHTTP)
+        #expect(endpoint.url == "http://127.0.0.1:8000/v1")
+        #expect(endpoint.model == "your-vision-model")
+
+        var gateway = ModelEndpoint(
+            dialect: "deepseek",
+            url: "  https://Gateway.Example.com/v1/CasePath/  ",
+            model: "vision"
+        )
+        #expect(gateway.effectiveURL == "https://Gateway.Example.com/v1/CasePath")
+        #expect(gateway.credentialScope == "http|https://Gateway.Example.com/v1/CasePath")
+        let selectedOpenAI = gateway.select("openai")
+        #expect(selectedOpenAI)
+        #expect(gateway.url == "https://Gateway.Example.com/v1/CasePath")
+        #expect(gateway.model == "vision")
+        #expect(gateway.credentialScope == "http|https://Gateway.Example.com/v1/CasePath")
+        let selectedGemini = gateway.select("gemini-live")
+        #expect(selectedGemini)
+        #expect(gateway.dialect == "gemini_live")
+        #expect(gateway.url == geminiURL)
+        #expect(gateway.model == "gemini-2.0-flash-live-001")
+        let selectedUnknown = gateway.select("unknown")
+        #expect(!selectedUnknown)
+        #expect(gateway.dialect == "gemini_live")
+
+        let missingHTTPURL = ModelEndpoint(dialect: "deepseek", url: "  ", model: "vision")
+        #expect(missingHTTPURL.effectiveURL.isEmpty)
+        #expect(missingHTTPURL.credentialScope == nil)
+        #expect(missingHTTPURL.resolved() == nil)
+        let missingHTTPModel = ModelEndpoint(dialect: "deepseek", url: "https://example.com/v1", model: "  ")
+        #expect(missingHTTPModel.resolved() == nil)
+
+        let blankRealtime = ModelEndpoint(dialect: "openai_realtime", url: "  ", model: "")
+        #expect(blankRealtime.effectiveURL == "wss://api.openai.com/v1/realtime")
+        #expect(blankRealtime.resolved()?.url == "wss://api.openai.com/v1/realtime")
+        #expect(blankRealtime.resolved()?.model == "gpt-4o-realtime-preview")
+
+        let detected = ModelEndpoint(
+            dialect: "custom",
+            url: "https://example.com/ws/models/BidiGenerateContent",
+            model: ""
+        )
+        #expect(!detected.usesHTTP)
+        #expect(!detected.isSupported)
+    }
+
+    @Test("Drive commands require both requested and negotiated drive mode")
+    func driveModeNegotiation() {
+        let locked = SkydiveSessionClient.parseNegotiatedDriveMode(
+            requestedDrive: true,
+            response: ["mode": "dry-run", "drive_locked": true]
+        )
+        #expect(locked == .dryRun(locked: true))
+        #expect(!SkydiveSessionClient.commandModeAllowed(
+            "drive", requestedDrive: true, negotiatedDriveMode: locked
+        ))
+        #expect(SkydiveSessionClient.commandModeAllowed(
+            "dry-run", requestedDrive: true, negotiatedDriveMode: locked
+        ))
+
+        let accepted = SkydiveSessionClient.parseNegotiatedDriveMode(
+            requestedDrive: true,
+            response: ["mode": "drive", "drive_locked": false]
+        )
+        #expect(accepted == .drive)
+        #expect(SkydiveSessionClient.commandModeAllowed(
+            "drive", requestedDrive: true, negotiatedDriveMode: accepted
+        ))
+        #expect(!SkydiveSessionClient.commandModeAllowed(
+            "drive", requestedDrive: false, negotiatedDriveMode: accepted
+        ))
+        #expect(!SkydiveSessionClient.commandModeAllowed(
+            "drive", requestedDrive: true, negotiatedDriveMode: .pending
+        ))
+        #expect(!SkydiveSessionClient.commandModeAllowed(
+            "drive", requestedDrive: true, negotiatedDriveMode: .dryRun(locked: false)
+        ))
+        #expect(!SkydiveSessionClient.commandModeAllowed(
+            "click 20 40", requestedDrive: true, negotiatedDriveMode: accepted
+        ))
+        #expect(SkydiveSessionClient.parseNegotiatedDriveMode(
+            requestedDrive: true, response: [:]
+        ) == .dryRun(locked: false))
+        #expect(SkydiveSessionClient.parseNegotiatedDriveMode(
+            requestedDrive: true, response: ["mode": "unknown"]
+        ) == .dryRun(locked: false))
+        #expect(SkydiveSessionClient.parseNegotiatedDriveMode(
+            requestedDrive: false, response: ["mode": "drive"]
+        ) == .dryRun(locked: false))
+        #expect(!SkydiveSessionClient.commandModeAllowed(
+            "DRY-RUN", requestedDrive: true, negotiatedDriveMode: accepted
+        ))
+        #expect(!SkydiveSessionClient.commandModeAllowed(
+            " dry-run ", requestedDrive: true, negotiatedDriveMode: accepted
+        ))
+        #expect(!SkydiveSessionClient.commandModeAllowed(
+            "Drive", requestedDrive: true, negotiatedDriveMode: accepted
+        ))
+        #expect(SkydiveSessionClient.parseNegotiatedDriveMode(
+            requestedDrive: true, response: ["mode": " DRIVE "]
+        ) == .dryRun(locked: false))
+    }
+
+    @Test("Model endpoint canonicalization and launcher overrides preserve external config")
+    func modelEndpointLaunchEnvironment() {
+        #expect(ModelEndpoint.canonicalDialect("  GEMINI-LIVE  ") == "gemini_live")
+        #expect(ModelEndpoint.canonicalDialect("OpenAI-Realtime") == "openai_realtime")
+        #expect(ModelEndpoint.launchEnvironment(
+            savedDialect: nil, savedURL: "https://example.com/v1", savedModel: "vision"
+        ) == nil)
+        #expect(ModelEndpoint.launchEnvironment(
+            savedDialect: "deepseek", savedURL: " ", savedModel: "vision"
+        ) == nil)
+        #expect(ModelEndpoint.launchEnvironment(
+            savedDialect: "deepseek", savedURL: "", savedModel: "vision"
+        ) == nil)
+
+        let env = ModelEndpoint.launchEnvironment(
+            savedDialect: " DeepSeek ",
+            savedURL: " https://gateway.example.com/v1/ ",
+            savedModel: " vision "
+        )
+        #expect(env == [
+            "SKYDIVE_DS_DIALECT": "deepseek",
+            "SKYDIVE_API_BASE_URL": "https://gateway.example.com/v1",
+            "SKYDIVE_MODEL": "vision",
+        ])
+    }
+
+    @Test("QuartzActionExecutor rejects non-exact wire modes before executing")
+    func quartzRejectsMalformedCommandModes() async {
+        let executor = QuartzActionExecutor()
+        for mode in ["DRY-RUN", " dry-run ", "Drive", "", "other"] {
+            let outcome = await executor.execute(
+                command: IncomingCommand(
+                    cmdId: "bad-\(mode)", line: "click 1 2",
+                    frameSeq: 0, mode: mode, displayId: 0
+                ),
+                frameSize: CGSize(width: 100, height: 100),
+                displayId: 0
+            )
+            #expect(!outcome.ok)
+            #expect(outcome.error == "invalid_command_mode")
+        }
+
+        let preview = await executor.execute(
+            command: IncomingCommand(
+                cmdId: "preview", line: "click 1 2",
+                frameSeq: 0, mode: "dry-run", displayId: 0
+            ),
+            frameSize: CGSize(width: 100, height: 100),
+            displayId: 0
+        )
+        #expect(preview.ok)
+        #expect(preview.error == nil)
+    }
+
+    @Test("Remote credential-bearing config updates require TLS")
+    func configCredentialTransportRequiresTLS() async throws {
+        let local = URL(string: "ws://127.0.0.1:8790/ws")!
+        try SkydiveSessionClient.validateConfigTransport(wsURL: local, containsCredential: true)
+
+        let plain = URL(string: "ws://control.example.invalid/ws")!
+        try SkydiveSessionClient.validateConfigTransport(wsURL: plain, containsCredential: false)
+        do {
+            try SkydiveSessionClient.validateConfigTransport(wsURL: plain, containsCredential: true)
+            Issue.record("plain remote transport unexpectedly accepted a credential")
+        } catch let error as ConfigUpdateError {
+            #expect(error == .insecureCredentialTransport)
+        }
+
+        let secure = URL(string: "wss://control.example.invalid/ws")!
+        try SkydiveSessionClient.validateConfigTransport(wsURL: secure, containsCredential: true)
+        #expect(SkydiveSessionClient.httpBaseURL(from: secure).scheme == "https")
+        #expect(SkydiveSessionClient.httpBaseURL(from: URL(string: "https://control.example.invalid/ws")!).scheme == "https")
+
+        let result = await SkydiveSessionClient.postRuntimeConfig(
+            wsURL: plain,
+            llmDialect: "deepseek",
+            llmBaseURL: "https://llm.example.com/v1",
+            llmModel: "vision",
+            llmToken: "test-token-not-a-secret",
+            clearLLMToken: false,
+            asrMode: "local",
+            asrEndpoint: "",
+            asrModel: "",
+            asrToken: nil,
+            clearASRToken: false
+        )
+        switch result {
+        case .failure(let error):
+            #expect((error as? ConfigUpdateError) == .insecureCredentialTransport)
+        case .success:
+            Issue.record("credential-bearing config request unexpectedly succeeded")
+        }
+    }
+
+    @Test("Config update distinguishes explicit rejection from an unconfirmed response")
+    func configUpdateResponseClassification() throws {
+        let url = URL(string: "https://control.example.invalid/v1/config")!
+        func response(_ status: Int) -> HTTPURLResponse {
+            HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+        }
+
+        for (status, body, expected) in [
+            (400, "", ConfigUpdateError.rejected(statusCode: 400)),
+            (503, "", .unconfirmed(statusCode: 503)),
+            (200, "truncated", .unconfirmed(statusCode: 200)),
+            (200, "{}", .unconfirmed(statusCode: 200)),
+            (200, #"{"url":"https://llm.example.com/v1","model":"vision","has_token":true}"#, .unconfirmed(statusCode: 200)),
+        ] {
+            let result = SkydiveSessionClient.configResponse(data: Data(body.utf8), response: response(status))
+            #expect(result == .failure(expected))
+        }
+
+        let body = try JSONSerialization.data(withJSONObject: [
+            "llm": [
+                "dialect": "deepseek",
+                "base_url": "https://llm.example.com/v1",
+                "model": "vision",
+                "has_api_key": true,
+            ],
+            "asr": ["mode": "local", "has_api_key": false],
+            "capture": ["max_edge": 1280, "jpeg_quality": 58],
+        ])
+        switch SkydiveSessionClient.configResponse(data: body, response: response(200)) {
+        case .success(let config):
+            #expect(config.llmDialect == "deepseek")
+            #expect(config.llmHasToken)
+        case .failure(let error):
+            Issue.record("valid HTTP 200 failed: \(error)")
+        }
+    }
+
+    @Test("CredentialStore writes owner-only files bound to one service")
+    func credentialStorePermissionsAndBinding() throws {
+        let fm = FileManager.default
+        let directory = fm.temporaryDirectory
+            .appendingPathComponent("MiniSkydiveCredentialTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: directory) }
+
+        let store = CredentialStore(directory: directory)
+        let service = "http|https://gateway.example.com/v1"
+        try store.update([
+            (account: "vision_llm_api_key", secret: "synthetic-credential-value", service: service),
+            (account: "remote_asr_api_key", secret: "synthetic-asr-value", service: "asr-service"),
+        ])
+
+        let file = directory.appendingPathComponent("credentials.json")
+        let attrs = try fm.attributesOfItem(atPath: file.path)
+        let fileMode = (attrs[.posixPermissions] as? NSNumber)?.intValue ?? 0
+        #expect(fileMode & 0o777 == 0o600)
+        let dirAttrs = try fm.attributesOfItem(atPath: directory.path)
+        let dirMode = (dirAttrs[.posixPermissions] as? NSNumber)?.intValue ?? 0
+        #expect(dirMode & 0o777 == 0o700)
+        #expect(store.load(account: "vision_llm_api_key", service: service) == "synthetic-credential-value")
+        #expect(store.load(account: "vision_llm_api_key", service: "http|https://other.example.com/v1") == nil)
+        let stored = try String(contentsOf: file, encoding: .utf8)
+        #expect(!stored.contains("gateway.example.com"))
+
+        try store.update([(account: "vision_llm_api_key", secret: "", service: service)])
+        #expect(store.load(account: "vision_llm_api_key", service: service) == "synthetic-credential-value")
+        #expect(store.load(account: "remote_asr_api_key", service: "asr-service") == "synthetic-asr-value")
+
+        try store.update([(account: "vision_llm_api_key", secret: "", service: "other-service")])
+        #expect(store.load(account: "vision_llm_api_key", service: service) == nil)
+        #expect(store.load(account: "remote_asr_api_key", service: "asr-service") == "synthetic-asr-value")
+    }
+
+    @Test("CredentialStore removes its temporary file and preserves prior credentials on chmod failure")
+    func credentialStoreFailsClosedOnPermissionFailure() throws {
+        let fm = FileManager.default
+        let directory = fm.temporaryDirectory
+            .appendingPathComponent("MiniSkydiveCredentialFailure-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: directory) }
+
+        let account = "vision_llm_api_key"
+        let service = "http|https://gateway.example.com/v1"
+        let original = CredentialStore(directory: directory)
+        try original.update([(account: account, secret: "synthetic-original", service: service)])
+
+        let failing = CredentialStore(directory: directory) { _, _ in -1 }
+        #expect(throws: POSIXError.self) {
+            try failing.update([(account: account, secret: "synthetic-unpersisted-value", service: service)])
+        }
+
+        let file = directory.appendingPathComponent("credentials.json")
+        #expect(fm.fileExists(atPath: file.path))
+        #expect(original.load(account: account, service: service) == "synthetic-original")
+        let leftovers = (try? fm.contentsOfDirectory(atPath: directory.path)) ?? []
+        #expect(!leftovers.contains { $0.hasPrefix(".credentials-") })
+        let stored = try String(contentsOf: file, encoding: .utf8)
+        #expect(!stored.contains("synthetic-unpersisted-value"))
     }
 
     @Test("MicCaptureEngine skips AVAudioEngine cleanly without crashing when no default input device exists (Issue #27)")

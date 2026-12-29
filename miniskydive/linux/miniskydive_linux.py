@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """MiniSkydive Native Linux (X11 / Wayland) Floating Companion, HUD Captions & Virtual Agent Cursor.
 
 Zero Electron / zero heavy Qt dependency — runs on standard Python (`tkinter` + `websockets` + `sounddevice`):
@@ -10,18 +11,15 @@ Zero Electron / zero heavy Qt dependency — runs on standard Python (`tkinter` 
 """
 from __future__ import annotations
 
-import argparse
 import asyncio
 import ctypes
 import io
 import json
 import os
 import queue
-import re
 import sys
 import threading
 import time
-import urllib.request
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -34,18 +32,22 @@ from skydive_agent.actions.linux_executor import (
     capture_linux_screen,
     get_linux_primary_bounds,
 )
-from skydive_agent.actions.parser import parse_action_line
+from skydive_agent.llm.realtime_bridge import ensure_loopback_no_proxy as _ensure_loopback_no_proxy
+from skydive_agent.actions.client_safety import (
+    ClientTransportMixin,
+    DEFAULT_HTTP_PROTOCOL,
+    LLM_PROTOCOL_CHOICES,
+    NO_PROXY_OPENER as _NO_PROXY_OPENER,
+    build_settings_payload,
+    desktop_argument_parser,
+    llm_settings_scope,
+    load_settings,
+    load_settings_dialog_state,
+    save_settings,
+    sync_protocol_defaults,
+)
 from skydive_agent.api.skydive_session import resample_pcm16
 from skydive_agent.media_protocol import MEDIA_HEADER, FramePublisher
-
-_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-_UNICODE_DASH_RE = re.compile(r"[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]")
-_NON_VISIBLE_ASCII_RE = re.compile(r"[^\x21-\x7e]+")
-
-
-def _clean_ascii_field(raw: str) -> str:
-    s = _UNICODE_DASH_RE.sub("-", raw or "").replace("：", ":").replace("／", "/").strip()
-    return _NON_VISIBLE_ASCII_RE.sub("", s)
 
 
 def _detect_dpi_scale(root: Any) -> float:
@@ -68,19 +70,6 @@ def _detect_dpi_scale(root: Any) -> float:
     return 1.0
 
 
-def _ensure_loopback_no_proxy() -> None:
-    for key in ("NO_PROXY", "no_proxy"):
-        cur = os.environ.get(key, "")
-        items = [x.strip() for x in cur.split(",") if x.strip()]
-        changed = False
-        for host in ("127.0.0.1", "localhost", "::1"):
-            if host not in items:
-                items.append(host)
-                changed = True
-        if changed:
-            os.environ[key] = ",".join(items)
-
-
 def _linux_settings_path() -> Path:
     xdg = os.environ.get("XDG_CONFIG_HOME")
     base = Path(xdg) if xdg else (Path.home() / ".config")
@@ -88,24 +77,12 @@ def _linux_settings_path() -> Path:
 
 
 def _load_saved_linux_settings() -> dict[str, Any]:
-    p = _linux_settings_path()
-    try:
-        if p.is_file():
-            data = json.loads(p.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                return data
-    except Exception:
-        pass
-    return {}
+    return load_settings(_linux_settings_path())
 
 
 def _save_linux_settings(data: dict[str, Any]) -> None:
-    p = _linux_settings_path()
     try:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        existing = _load_saved_linux_settings()
-        existing.update({k: v for k, v in data.items() if v is not None})
-        p.write_text(json.dumps(existing, ensure_ascii=False, indent=2), encoding="utf-8")
+        save_settings(_linux_settings_path(), data)
     except Exception as exc:
         print(f"[LINUX-SETTINGS] Persist warning: {exc}", flush=True)
 
@@ -250,7 +227,9 @@ def _try_make_x11_window_click_through(xid: int) -> None:
         pass
 
 
-class MiniSkydiveLinuxClient:
+class MiniSkydiveLinuxClient(ClientTransportMixin):
+    _settings_log_prefix = "[LINUX-SETTINGS]"
+
     def __init__(
         self,
         ws_url: str,
@@ -258,7 +237,10 @@ class MiniSkydiveLinuxClient:
         max_edge: int = 1280,
         tk_module: Any = None,
         owns_backend: bool = False,
+        fresh_backend: bool = False,
+        target: str | None = None,
         virtual_cursor: bool = True,
+        live: bool = False,
     ) -> None:
         if tk_module is None:
             import tkinter as tk_mod
@@ -269,9 +251,10 @@ class MiniSkydiveLinuxClient:
         self.ws_url = ws_url
         self.max_edge = max_edge
         self.owns_backend = bool(owns_backend)
+        self.fresh_backend = bool(fresh_backend)
+        self.launch_target = target
         saved = _load_saved_linux_settings()
         self.virtual_cursor_enabled = bool(saved.get("virtual_cursor", virtual_cursor))
-        self.session_id: str = ""
         self.ui_queue: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.out_queue: asyncio.Queue[tuple[str, Any]] | None = None
         self.net_loop: asyncio.AbstractEventLoop | None = None
@@ -279,6 +262,7 @@ class MiniSkydiveLinuxClient:
         self.stop_flag = threading.Event()
 
         self.live_on = True
+        self.drive_consent = bool(live)
         self.task_active = False
         self.status_label = "Connecting"
         self.executor = LinuxExecutor(coord_space="pixel")
@@ -339,10 +323,7 @@ class MiniSkydiveLinuxClient:
         self.dot_lbl.bind("<ButtonPress-1>", self._on_drag_start)
         self.dot_lbl.bind("<B1-Motion>", self._on_drag_move)
 
-        self.state_lbl = tk.Label(bar, text="LISTENING", fg="#E2E8F0", bg="#111622", font=("Sans", 9, "bold"), width=11, anchor="w")
-        self.state_lbl.pack(side="left", padx=(0, sp(6)))
-        self.state_lbl.bind("<ButtonPress-1>", self._on_drag_start)
-        self.state_lbl.bind("<B1-Motion>", self._on_drag_move)
+        self._build_status_labels(bar, "Sans")
 
         # Outside-in right-pack order: [● LISTENING] [entry] [■ Stop] [🎙 Mic ON] [⚙] [✕]
         self.clear_btn = tk.Button(
@@ -507,17 +488,6 @@ class MiniSkydiveLinuxClient:
         ny = event.y_root - self._drag_origin[1]
         self.root.geometry(f"+{nx}+{ny}")
 
-    def _post_net(self, kind: str, payload: Any) -> None:
-        if self.net_loop and self.out_queue and not self.net_loop.is_closed():
-            self.net_loop.call_soon_threadsafe(self.out_queue.put_nowait, (kind, payload))
-
-    def _on_submit_text(self, _event: Any = None) -> None:
-        txt = self.entry.get().strip()
-        if not txt:
-            return
-        self.entry.delete(0, "end")
-        self._post_net("json", {"type": "input.text.append", "data": {"text": txt}})
-
     def _on_stop_clicked(self) -> None:
         self._hide_caption()
         self._post_net("json", {"type": "computer.input.nack", "data": {"scope": "user"}})
@@ -566,26 +536,6 @@ class MiniSkydiveLinuxClient:
         new_on = not self.live_on
         self._apply_live_state(new_on, status_hint="Listening" if new_on else "Paused")
         self._post_net("json", {"type": "live.start" if new_on else "live.stop", "data": {}})
-
-    def _http_base(self) -> str:
-        base = self.ws_url.replace("wss://", "https://").replace("ws://", "http://")
-        return base.split("/v1/")[0].rstrip("/")
-
-    def _request_owned_backend_shutdown(self) -> bool:
-        if not self.owns_backend:
-            return False
-        http_base = self._http_base()
-        req = urllib.request.Request(
-            f"{http_base}/v1/shutdown",
-            data=json.dumps({"exclude_session": self.session_id}).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            with _NO_PROXY_OPENER.open(req, timeout=1.2) as resp:
-                return int(getattr(resp, "status", 200)) == 200
-        except Exception:
-            return False
 
     def _quit_app(self) -> None:
         self.stop_flag.set()
@@ -650,52 +600,16 @@ class MiniSkydiveLinuxClient:
         gy = self.origin_y + int(round(ny)) + 6
         self.cursor_win.geometry(f"+{gx}+{gy}")
 
-    def _push_settings_to_backend(self, payload: dict[str, Any], device_target: str) -> tuple[bool, str]:
-        http_base = self._http_base()
-        try:
-            req1 = urllib.request.Request(
-                f"{http_base}/v1/config",
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            _NO_PROXY_OPENER.open(req1, timeout=3.0).read()
-            req2 = urllib.request.Request(
-                f"{http_base}/v1/device",
-                data=json.dumps({"device_target": device_target}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            _NO_PROXY_OPENER.open(req2, timeout=3.0).read()
-            return True, ""
-        except Exception as exc:
-            err_msg = f"Saved locally, but local runtime is offline ({http_base}): {exc}"
-            self.ui_queue.put(("status", "Offline"))
-            self.ui_queue.put(("say", f"Saved locally — local runtime is offline ({http_base})."))
-            return False, err_msg
-
     def _open_settings_dialog(self) -> None:
         tk = self.tk
         sp = self._sp
         http_base = self._http_base()
-        cfg_data: dict[str, Any] = {}
-        dev_data: dict[str, Any] = {}
-        backend_reachable = False
-        try:
-            with _NO_PROXY_OPENER.open(f"{http_base}/v1/config", timeout=2.0) as r:
-                cfg_data = json.loads(r.read())
-            with _NO_PROXY_OPENER.open(f"{http_base}/v1/device", timeout=2.0) as r:
-                dev_data = json.loads(r.read())
-            backend_reachable = True
-        except Exception:
-            saved_fallback = _load_saved_linux_settings()
-            cfg_data = {
-                "url": saved_fallback.get("url", ""),
-                "model": saved_fallback.get("model", ""),
-                "llm": {"dialect": saved_fallback.get("dialect", "deepseek")},
-                "asr": {"mode": saved_fallback.get("asr_mode", "local")},
-            }
-            dev_data = {"configured_target": saved_fallback.get("device_target", "linux")}
+        cfg_data, dev_data, backend_reachable = load_settings_dialog_state(
+            http_base,
+            saved_loader=_load_saved_linux_settings,
+            default_target="linux",
+            opener=_NO_PROXY_OPENER,
+        )
 
         win = tk.Toplevel(self.root)
         win.title("MiniSkydive Settings (Linux)")
@@ -717,47 +631,22 @@ class MiniSkydiveLinuxClient:
         tk.Label(win, text="Protocol / API Mode", fg="#94A3B8", bg="#111622", font=("Sans", 9, "bold"), anchor="w").pack(fill="x", padx=sp(18), pady=(sp(10), sp(2)))
         dial_row = tk.Frame(win, bg="#111622")
         dial_row.pack(fill="x", padx=sp(18))
-        _known_default_urls = {
-            "",
-            "http://127.0.0.1:8000/v1",
-            "wss://api.openai.com/v1/realtime",
-            "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent",
-        }
-        _known_default_models = {"", "your-vision-model", "gpt-4o-realtime-preview", "gemini-2.0-flash-live-001"}
-        url_e: Any = None
-        mod_e: Any = None
 
         def _on_dialect_selected() -> None:
-            if url_e is None or mod_e is None:
-                return
-            sel = dialect_var.get()
-            cur_u = url_e.get().strip()
-            cur_m = mod_e.get().strip()
-            if sel == "openai_realtime":
-                if cur_u in _known_default_urls:
-                    url_e.delete(0, "end")
-                    url_e.insert(0, "wss://api.openai.com/v1/realtime")
-                if cur_m in _known_default_models:
-                    mod_e.delete(0, "end")
-                    mod_e.insert(0, "gpt-4o-realtime-preview")
-            elif sel == "gemini_live":
-                if cur_u in _known_default_urls:
-                    url_e.delete(0, "end")
-                    url_e.insert(0, "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")
-                if cur_m in _known_default_models:
-                    mod_e.delete(0, "end")
-                    mod_e.insert(0, "gemini-2.0-flash-live-001")
-            else:
-                if cur_u in _known_default_urls:
-                    url_e.delete(0, "end")
-                    url_e.insert(0, "http://127.0.0.1:8000/v1")
+            sync_protocol_defaults(dialect_var.get(), (url_e, mod_e))
 
-        for lbl_d, val_d in (("HTTP VLM", "deepseek"), ("OpenAI Realtime", "openai_realtime"), ("Gemini Live", "gemini_live")):
-            tk.Radiobutton(dial_row, text=lbl_d, variable=dialect_var, value=val_d, command=_on_dialect_selected, bg="#111622", fg="#F8FAFC", selectcolor="#1E293B").pack(side="left", padx=(0, sp(10)))
+        for label, dialect in LLM_PROTOCOL_CHOICES:
+            tk.Radiobutton(
+                dial_row, text=label, variable=dialect_var, value=dialect, command=_on_dialect_selected,
+                bg="#111622", fg="#F8FAFC", selectcolor="#1E293B",
+            ).pack(side="left", padx=(0, sp(10)))
 
-        url_e = add_field("API Base URL / Realtime WS URL", str(llm_sec.get("base_url") or cfg_data.get("url") or "http://127.0.0.1:8000/v1"))
-        mod_e = add_field("Model ID (e.g. VLM, gpt-4o-realtime-preview, gemini-2.0-flash-live)", str(llm_sec.get("model") or cfg_data.get("model") or ""))
-        key_e = add_field("API Key (leave blank to keep existing)", "", secret=True)
+        initial_llm_url = str(llm_sec.get("base_url") or cfg_data.get("url") or DEFAULT_HTTP_PROTOCOL[0])
+        initial_llm_model = str(llm_sec.get("model") or cfg_data.get("model") or "")
+        initial_llm_scope = llm_settings_scope(dialect_var.get(), initial_llm_url, initial_llm_model)
+        url_e = add_field("API Base URL / Realtime WS URL", initial_llm_url)
+        mod_e = add_field("Model ID (e.g. VLM, gpt-4o-realtime-preview, gemini-2.0-flash-live)", initial_llm_model)
+        key_e = add_field("API Key (blank: keep for same service)", "", secret=True)
 
         asr_mode_var = tk.StringVar(value=str(asr_sec.get("mode") or "local"))
         tk.Label(win, text="Speech Recognition (ASR)", fg="#94A3B8", bg="#111622", font=("Sans", 9, "bold"), anchor="w").pack(fill="x", padx=sp(18), pady=(sp(10), sp(2)))
@@ -765,7 +654,9 @@ class MiniSkydiveLinuxClient:
         asr_row.pack(fill="x", padx=sp(18))
         tk.Radiobutton(asr_row, text="Local SenseVoice", variable=asr_mode_var, value="local", bg="#111622", fg="#F8FAFC", selectcolor="#1E293B").pack(side="left")
         tk.Radiobutton(asr_row, text="Remote ASR API", variable=asr_mode_var, value="http", bg="#111622", fg="#F8FAFC", selectcolor="#1E293B").pack(side="left", padx=12)
+        initial_asr_endpoint = str(asr_sec.get("endpoint") or "")
         asr_key_e = add_field("Remote ASR API Key (optional)", "", secret=True)
+        asr_endpoint_e = add_field("Remote ASR Endpoint", initial_asr_endpoint)
 
         tgt_var = tk.StringVar(value="android" if dev_data.get("configured_target") == "android" else "linux")
         tk.Label(win, text="Control Target & Virtual Cursor", fg="#94A3B8", bg="#111622", font=("Sans", 9, "bold"), anchor="w").pack(fill="x", padx=sp(18), pady=(sp(10), sp(2)))
@@ -796,39 +687,27 @@ class MiniSkydiveLinuxClient:
         btn_row.pack(fill="x", padx=sp(18), pady=sp(14))
 
         def save_all() -> None:
-            clean_url = _clean_ascii_field(url_e.get())
-            clean_model = _clean_ascii_field(mod_e.get())
-            clean_key = _clean_ascii_field(key_e.get())
-            clean_asr_key = _clean_ascii_field(asr_key_e.get())
-            self.virtual_cursor_enabled = vcur_var.get() == "1"
+            virtual_cursor = vcur_var.get() == "1"
+            payload, error = build_settings_payload(
+                dialect=dialect_var.get(),
+                url=url_e.get(),
+                model=mod_e.get(),
+                virtual_cursor=virtual_cursor,
+                asr_mode=asr_mode_var.get(),
+                api_key=key_e.get(),
+                asr_key=asr_key_e.get(),
+                asr_endpoint=asr_endpoint_e.get(),
+                initial_llm_scope=initial_llm_scope,
+            )
+            if payload is None:
+                status_notice_lbl.configure(text=error or "Settings could not be saved.")
+                return
+            self.virtual_cursor_enabled = virtual_cursor
             if not self.virtual_cursor_enabled and self._cursor_visible:
                 self._cursor_visible = False
                 if callable(getattr(self.cursor_win, "withdraw", None)):
                     self.cursor_win.withdraw()
-            payload: dict[str, Any] = {
-                "dialect": dialect_var.get(),
-                "url": clean_url,
-                "model": clean_model,
-                "virtual_cursor": self.virtual_cursor_enabled,
-                "asr": {"mode": asr_mode_var.get()},
-            }
-            if clean_key:
-                payload["token"] = clean_key
-            if clean_asr_key:
-                payload["asr"]["api_key"] = clean_asr_key
-            persist_rec: dict[str, Any] = {
-                "dialect": dialect_var.get(),
-                "url": clean_url,
-                "model": clean_model,
-                "asr_mode": asr_mode_var.get(),
-                "device_target": tgt_var.get(),
-                "virtual_cursor": self.virtual_cursor_enabled,
-            }
-            if clean_key:
-                persist_rec["token"] = clean_key
-            if clean_asr_key:
-                persist_rec["asr_api_key"] = clean_asr_key
-            _save_linux_settings(persist_rec)
+            _save_linux_settings({**payload, "device_target": tgt_var.get()})
             ok, err_msg = self._push_settings_to_backend(payload, tgt_var.get())
             if ok:
                 win.destroy()
@@ -859,6 +738,8 @@ class MiniSkydiveLinuxClient:
                 break
             if kind == "status":
                 self._apply_status_badge(str(payload))
+            elif kind == "mode":
+                self.mode_lbl.configure(text=payload)
             elif kind == "live_state":
                 if isinstance(payload, dict):
                     self._apply_live_state(bool(payload.get("on", False)), status_hint=payload.get("status_hint"))
@@ -891,55 +772,14 @@ class MiniSkydiveLinuxClient:
         if not self.stop_flag.is_set():
             self.root.after(35, self._ui_tick)
 
-    def _hydrate_saved_settings_to_backend(self) -> None:
-        saved = _load_saved_linux_settings()
-        if not saved:
-            return
-        http_base = self._http_base()
-        cfg_payload: dict[str, Any] = {}
-        if saved.get("dialect"):
-            cfg_payload["dialect"] = str(saved["dialect"])
-        if saved.get("url"):
-            cfg_payload["url"] = _clean_ascii_field(str(saved["url"]))
-        if saved.get("model"):
-            cfg_payload["model"] = _clean_ascii_field(str(saved["model"]))
-        if saved.get("token"):
-            cfg_payload["token"] = _clean_ascii_field(str(saved["token"]))
-        if "virtual_cursor" in saved:
-            cfg_payload["virtual_cursor"] = bool(saved["virtual_cursor"])
-        asr_sec: dict[str, Any] = {}
-        if saved.get("asr_mode"):
-            asr_sec["mode"] = str(saved["asr_mode"])
-        if saved.get("asr_api_key"):
-            asr_sec["api_key"] = _clean_ascii_field(str(saved["asr_api_key"]))
-        if asr_sec:
-            cfg_payload["asr"] = asr_sec
-        try:
-            if cfg_payload:
-                req1 = urllib.request.Request(
-                    f"{http_base}/v1/config",
-                    data=json.dumps(cfg_payload).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
-                _NO_PROXY_OPENER.open(req1, timeout=3.0).read()
-            if saved.get("device_target"):
-                req2 = urllib.request.Request(
-                    f"{http_base}/v1/device",
-                    data=json.dumps({"device_target": str(saved["device_target"])}).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
-                _NO_PROXY_OPENER.open(req2, timeout=3.0).read()
-        except Exception:
-            pass
+    def _settings_path(self) -> Path:
+        return _linux_settings_path()
 
     async def _network_main(self) -> None:
         import websockets
 
         _ensure_loopback_no_proxy()
         self.net_loop = asyncio.get_running_loop()
-        self.out_queue = asyncio.Queue()
         self._live_state_event = asyncio.Event()
         t0 = time.monotonic()
 
@@ -956,9 +796,9 @@ class MiniSkydiveLinuxClient:
                                 "ts": 0.0,
                                 "data": {
                                     "client": "MiniSkydive-Linux/0.1",
-                                    "mode": "drive",
+                                    "mode": "drive" if self.drive_consent else "dry-run",
                                     "modes": ["drive", "dry-run"],
-                                    "drive_consent": True,
+                                    "drive_consent": self.drive_consent,
                                     "live": bool(self.live_on),
                                     "capabilities": ["fresh_frame", "virtual_cursor"],
                                     "displays": [
@@ -980,11 +820,12 @@ class MiniSkydiveLinuxClient:
                         await ws.send(json.dumps({"type": "live.stop", "id": "linux_live_stop", "ts": 0.0, "data": {}}))
 
                     frames = FramePublisher(ws, t0)
+                    out_queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+                    self.out_queue = out_queue
 
                     async def sender_loop() -> None:
-                        assert self.out_queue is not None
                         while not self.stop_flag.is_set():
-                            kind, payload = await self.out_queue.get()
+                            kind, payload = await out_queue.get()
                             if kind == "json":
                                 await ws.send(json.dumps(payload))
                             elif kind == "bytes":
@@ -1120,7 +961,7 @@ class MiniSkydiveLinuxClient:
                             etype = msg.get("type", "")
                             d = msg.get("data") or {}
                             if etype == "session.created":
-                                self.session_id = str(d.get("session") or "")
+                                self._set_session(d)
                             elif etype == "live.state":
                                 on_val = bool(d.get("on", False))
                                 self.live_on = on_val
@@ -1173,34 +1014,18 @@ class MiniSkydiveLinuxClient:
                             elif etype == "computer.commands":
                                 results = []
                                 for item in d.get("cmds") or []:
-                                    cid = item.get("cmd_id", "")
-                                    line = str(item.get("line", ""))
-                                    wire_norm = line.strip()
-                                    if wire_norm.startswith("double "):
-                                        wire_norm = "double_click " + wire_norm[7:]
-                                    elif wire_norm.startswith("click ") and wire_norm.endswith(" right"):
-                                        wire_norm = "right_click " + wire_norm[6:-6].strip()
-                                    parsed = parse_action_line(wire_norm)
-                                    ok, err = True, None
-                                    t_exec0 = time.perf_counter()
-                                    if parsed is not None:
-                                        tgt = item.get("target")
-                                        f_ref = frames.latest
-                                        if tgt and f_ref and f_ref.width > 0:
-                                            rx = int(float(tgt.get("x", 0)) / f_ref.width * self.screen_w)
-                                            ry = int(float(tgt.get("y", 0)) / f_ref.height * self.screen_h)
-                                            self.ui_queue.put(("cursor", (rx, ry, parsed.verb)))
-                                        res = await self.executor.execute(parsed, frames.latest)
-                                        ok, err = res.ok, res.error
-                                    exec_ms = round((time.perf_counter() - t_exec0) * 1000.0, 1)
-                                    results.append({"cmd_id": cid, "ok": ok, "error": err, "exec_ms": exec_ms, "at": time.time()})
+                                    results.append(await self._handle_computer_command(item, frames.latest))
                                 await ws.send(json.dumps({"type": "computer.command.results", "data": {"results": results}}))
                     finally:
+                        self.out_queue = None
+                        self._set_session(None)
                         for t in tasks:
                             t.cancel()
                         await asyncio.gather(*tasks, return_exceptions=True)
             except Exception:
-                self.ui_queue.put(("status", "Offline"))
+                pass
+            if not self.stop_flag.is_set():
+                self.ui_queue.put(("status", "Reconnecting"))
                 await asyncio.sleep(1.5)
 
     def run(self) -> None:
@@ -1292,10 +1117,7 @@ def main() -> None:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    ap = argparse.ArgumentParser(description="MiniSkydive Native Linux Companion")
-    ap.add_argument("--url", default="ws://127.0.0.1:8790/v1/session")
-    ap.add_argument("--max-edge", type=int, default=1280)
-    ap.add_argument("--owns-backend", action="store_true")
+    ap = desktop_argument_parser("Linux")
     ap.add_argument("--no-virtual-cursor", action="store_true")
     args = ap.parse_args()
     http_console = args.url.replace("wss://", "https://").replace("ws://", "http://").split("/v1/")[0] + "/console"
@@ -1304,8 +1126,11 @@ def main() -> None:
         args.url,
         max_edge=args.max_edge,
         tk_module=tk_mod,
-        owns_backend=bool(args.owns_backend),
-        virtual_cursor=not bool(args.no_virtual_cursor),
+        owns_backend=args.owns_backend,
+        fresh_backend=args.fresh_backend,
+        target=args.target,
+        virtual_cursor=not args.no_virtual_cursor,
+        live=args.live,
     ).run()
 
 

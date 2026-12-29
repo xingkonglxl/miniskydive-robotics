@@ -158,7 +158,7 @@ tr td:before{font-weight:400;color:var(--dim)}article{padding:15px}
 <p>已将保存的 GPT 动作按 Claude 的流式格式离线回放。MiniSkydive 处理 11 次决策、1 次复核和 27 条动作记录，正常保存结束截图。另用模拟错误确认：首轮收到 HTTP 500 时不会开始下一次调用。这两项只验证测试工具，不能算作 Claude 的搬运成绩。</p>
 <details><summary>查看恢复后单轮复测命令</summary>
 <p>在 <code>performance</code> 目录执行。每轮换一个新输出目录。三档均可用 <code>--claude-fast</code> 申请加速，实际速度看回执。</p>
-<pre><code>../miniskydive/.venv/bin/python -B numeric_bench.py --code-root ../miniskydive/src \
+<pre><code>../.venv/bin/python -B numeric_bench.py --code-root ../miniskydive/src \
   --model claude-opus-5-6 --effort low --claude-fast --control numeric \
   --group-xyz --label opus-low --out-dir claude-runs/opus-low</code></pre>
 <p>每次模型调用会启动独立 CLI 进程，首段与总耗时包括客户端启动时间。与 GPT 常驻服务的调用耗时不能直接等同。</p>

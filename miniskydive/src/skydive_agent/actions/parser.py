@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Streaming line-by-line parser for computer-use commands (0..1000 normalized grid)."""
 from __future__ import annotations
 

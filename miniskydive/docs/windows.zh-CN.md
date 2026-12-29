@@ -1,25 +1,23 @@
 # MiniSkydive Windows 10/11 (x64) 使用指南
 
-MiniSkydive 原生支持 Windows 10 / 11（x64），无 Electron 臃肿依赖，提供底部悬浮条、全屏鼠标穿透透明墨迹 / 字幕 / **虚拟 AI 鼠标光标（Virtual AI Cursor）**画布（`WS_EX_LAYERED | WS_EX_TRANSPARENT`，在 Win10 2004+ / Win11 上自动开启截图自排除以防光标遮挡视觉识别）、高分屏 Per-Monitor DPI v2 零偏移坐标映射、Win32 `SendInput` 中文/Emoji 直接输入、原生全双工 **OpenAI Realtime** 与 **Google Gemini Live** 实时流式接口（自动兼容 Clash / v2rayN 系统代理），以及内置离线 `SenseVoice-Small int8` 本地流式语音识别。
+> 本指南由 MiniSkydive Robotics Lab 基于 [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5`（[Apache-2.0](../LICENSE)）修改；改动及选择性 `dcd095a` 同步范围见 [`UPSTREAMS.md`](../../UPSTREAMS.md)。本仓库不发布预编译 Windows 安装包，上游 `.exe`/`.zip` 不包含这些改动。
 
-## 方式一 · 单文件安装包（`.exe`）
+## 从源码运行
 
-1. 前往 [GitHub Releases](https://github.com/MiG-NJU/MiniSkydive/releases/latest) 下载 [**`MiniSkydive-Windows-x64-Setup.exe`**](https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Windows-x64-Setup.exe)（或免安装绿色包 [**`MiniSkydive-Windows-x64.zip`**](https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Windows-x64.zip)）。
-2. 双击运行 **`MiniSkydive-Windows-x64-Setup.exe`**：
-   - 自动解压安装至 `%LOCALAPPDATA%\Programs\MiniSkydive` 并创建桌面与开始菜单快捷方式；
-   - 首次启动自动准备独立 Python 3.12 运行环境（无需提前安装 Python），并内置离线 `silero_vad.onnx` 与 `SenseVoice-Small int8`；
-   - 自动拉起无黑框原生 `MiniSkydive.exe` 悬浮栏。
-3. 点击底部悬浮栏右侧 **`⚙`** 设置按钮：
-   - 一键选择 **`HTTP VLM`**、**`OpenAI Realtime`**（自动填充 `wss://api.openai.com/v1/realtime` 与 `gpt-4o-realtime-preview`）或 **`Gemini Live`**（自动填充 `BidiGenerateContent` 与 `gemini-2.0-flash-live-001`），填入对应 API Key；
-   - 按需开启或关闭 **`↖ Virtual AI Cursor ON / OFF`** 虚拟鼠标平滑滑行指示器；
-   - 点击 **`Save & Apply`** 即可免重启实时生效。
-4. 直接开口或输入指令控制电脑；随时开口或按 **`Esc`** 打断，连按两次 **`Esc × 2`** 暂停监听。
+在 Windows 10/11（x64）的 `cmd.exe` 中克隆当前源码：
 
-## 方式二 · 从源码在 Windows 上运行
+```bash
+git clone https://github.com/xingkonglxl/miniskydive-robotics.git
+cd miniskydive-robotics/miniskydive
+```
 
 ```bat
-git clone https://github.com/MiG-NJU/MiniSkydive.git
-cd MiniSkydive
 windows\install_windows.bat
 windows\start_windows.bat
 ```
+
+批处理安装脚本要求 **`PATH` 中已有 Python 3.11+**（仅安装 `uv` 不行），环境位于 `miniskydive\.venv`。`start_windows.bat` 默认演练；给脚本或安装后的启动器传入 `--live` 才启用真实操作。首次安装可能联网下载 Python 包和可选 Silero VAD；新检出的源码首次本地 ASR 也可能下载 SenseVoice。Silero 缺失或加载失败会退化为 `energy`，不保证纯离线或固定 `20 ms` 延迟。
+
+在 **`⚙`** 或 `.env.local` 配置 OpenAI 兼容视觉服务。`%LOCALAPPDATA%\MiniSkydive\settings.json` 以本机**明文**保存密钥，不使用 Windows 凭据管理器；更换视觉 URL 或远程 ASR 地址会清除对应的旧密钥。
+
+可选 [`windows/package_windows.sh`](../windows/package_windows.sh) 需要 Bash、Python 3、`rsync`、`zip`/`unzip`、`curl`、`shasum`、联网获取固定资源及构建原生启动器的 Go；构建时会用 Python 标准库把随包 256×256 PNG 图标转换为 ICO。自构建包首次启动也可能联网安装 Python 或依赖，`dist/` 产物未签名。

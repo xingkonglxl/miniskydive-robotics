@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Shared immutable System Prompt for BOTH fast-action (no-CoT) and slow-reflection (low-think) calls.
 
 Keeping `SHARED_SYSTEM_PROMPT` byte-for-byte identical across fast and slow calls

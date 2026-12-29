@@ -18,7 +18,7 @@ import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import loop_bench
@@ -55,32 +55,56 @@ def finish_instruction(keep_closed: bool | None) -> str:
     )
 
 
+class SceneCatalog(NamedTuple):
+    """Scene instructions split by arm type, plus scenes that finish while holding."""
+
+    single: dict[str, str]
+    dual: dict[str, str]
+    hold: set[str]
+
+
 def resolve_goal(
-    scene: str, goal: str | None = None, hold: bool | None = None
+    scene: str,
+    goal: str | None = None,
+    hold: bool | None = None,
+    *,
+    catalog: SceneCatalog | None = None,
 ) -> tuple[str, bool | None]:
     """Resolve a goal and its completion policy without changing the layout."""
-    defaults = DUAL_SCENES if scene in DUAL_SCENES else SCENES
+    scenes = DEFAULT_CATALOG if catalog is None else catalog
+    defaults = scenes.dual if scene in scenes.dual else scenes.single
+    if scene not in defaults:
+        raise ValueError(f"未知场景: {scene}")
     current = defaults[scene] if goal is None else normalize_goal(goal)
     if hold is not None and not isinstance(hold, bool):
         raise ValueError("hold must be a boolean or None")
     if goal is None and hold is None:
-        hold = scene in HOLD_SCENES
+        hold = scene in scenes.hold
     return current, hold
 
 
-def load_scenes(path: Path = DEFAULT_WEB_ROOT / "src" / "catalog.js"):
+def load_scenes(
+    path: Path = DEFAULT_WEB_ROOT / "src" / "catalog.js",
+) -> SceneCatalog:
     """Extract only the instructions and completion policy; never run catalog code."""
+    if not path.is_file():
+        raise ValueError(f"场景目录文件不存在: {path}")
     source = path.read_text(encoding="utf-8").strip()
     prefix = "window.RobotScenes = "
     if not source.startswith(prefix) or not source.endswith(";"):
         raise ValueError(f"场景目录格式错误: {path}")
     catalog = json.loads(source[len(prefix) : -1])
+    if not isinstance(catalog, dict):
+        raise ValueError(f"场景目录根节点必须是对象: {path}")
     single, dual, held = {}, {}, set()
     for arm, scenes in (("single", single), ("dual", dual)):
-        if not catalog[arm]:
-            raise ValueError(f"场景目录为空: {arm}")
-        for row in catalog[arm]:
-            scene, instruction = row["id"], row["instruction"]
+        rows = catalog.get(arm)
+        if not isinstance(rows, list) or not rows:
+            raise ValueError(f"场景目录 {arm} 必须是非空数组")
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError(f"场景条目必须是对象: {arm}")
+            scene, instruction = row.get("id"), row.get("instruction")
             if not isinstance(scene, str) or not re.fullmatch(
                 r"[a-z][a-z0-9_]{0,63}", scene
             ):
@@ -94,10 +118,20 @@ def load_scenes(path: Path = DEFAULT_WEB_ROOT / "src" / "catalog.js"):
             scenes[scene] = instruction
             if row.get("hold"):
                 held.add(scene)
-    return single, dual, held
+    return SceneCatalog(single, dual, held)
 
 
-SCENES, DUAL_SCENES, HOLD_SCENES = load_scenes()
+DEFAULT_CATALOG = load_scenes()
+SCENES, DUAL_SCENES, HOLD_SCENES = DEFAULT_CATALOG
+
+
+def catalog_for_web_root(web_root: Path) -> SceneCatalog:
+    """Use a custom page's catalog, or reuse the bundled catalog without reparsing it."""
+    if web_root == DEFAULT_WEB_ROOT:
+        return DEFAULT_CATALOG
+    return load_scenes(web_root / "src" / "catalog.js")
+
+
 DUAL_TARGETS = (
     "#leftXYZ, #rightXYZ, #sync, #world, #tool, .panel form button,"
     "button[data-motion$='-open'], button[data-motion$='-close']"
@@ -166,9 +200,7 @@ NUMERIC_FOCUS_JS = """selector => {
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = loop_bench.case_parser(numeric=True)
-    parser.add_argument(
-        "--scene", choices=[*SCENES, *DUAL_SCENES], metavar="ID", default="spatial03"
-    )
+    parser.add_argument("--scene", metavar="ID", default="spatial03")
     parser.add_argument(
         "--goal",
         type=normalize_goal,
@@ -202,11 +234,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Request Claude Code fastMode independently of effort (default: on for all Claude levels)",
     )
     args = parser.parse_args(argv)
+    args.web_root = args.web_root.expanduser().resolve()
+    try:
+        args.catalog = catalog_for_web_root(args.web_root)
+    except (OSError, ValueError) as exc:
+        parser.error(f"无法读取 --web-root 场景目录: {exc}")
+    if args.scene not in args.catalog.single and args.scene not in args.catalog.dual:
+        parser.error(f"--scene {args.scene!r} 不在 --web-root 场景目录中")
     if (
         args.target_xyz or args.group_xyz or args.batch_xyz or args.compact_ui
     ) and args.control != "numeric":
         parser.error("XYZ options and --compact-ui require --control numeric")
-    if args.scene in DUAL_SCENES and (
+    if args.scene in args.catalog.dual and (
         args.control != "numeric"
         or args.compact_ui
         or args.target_xyz
@@ -289,11 +328,14 @@ def make_worker_class(
     goal: str | None = None,
     compact_ui: bool = False,
     focus_ui: bool = True,
+    catalog: SceneCatalog | None = None,
 ) -> type[Any]:
     """Build a BrowserWorker subclass bound to one local web-app root."""
 
-    dual = scene in DUAL_SCENES
-    expected_goal, _ = resolve_goal(scene, goal)
+    web_root = Path(web_root).expanduser().resolve()
+    selected_catalog = catalog_for_web_root(web_root) if catalog is None else catalog
+    dual = scene in selected_catalog.dual
+    expected_goal, _ = resolve_goal(scene, goal, catalog=selected_catalog)
 
     class LocalWebWorker(bench.BrowserWorker):
         def __init__(self, out_dir: Path, control: str, log: Any) -> None:
@@ -537,11 +579,12 @@ async def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     import sim_bench as bench
 
-    web_root = args.web_root.expanduser().resolve()
+    catalog = args.catalog
+    web_root = args.web_root
     if not (web_root / "index.html").is_file():
         raise RuntimeError(f"本地仿真网页不存在: {web_root / 'index.html'}")
-    dual = args.scene in DUAL_SCENES
-    goal, keep_closed = resolve_goal(args.scene, args.goal)
+    dual = args.scene in catalog.dual
+    goal, keep_closed = resolve_goal(args.scene, args.goal, catalog=catalog)
     if dual:
         instructions = (
             "只用仿真页可见的 XYZ 增量框、夹爪、同步与坐标系控件。"
@@ -582,6 +625,7 @@ async def main(argv: list[str] | None = None) -> int:
         scene=args.scene,
         goal=args.goal,
         compact_ui=args.compact_ui,
+        catalog=catalog,
     )
     cli = None
     if args.claude:

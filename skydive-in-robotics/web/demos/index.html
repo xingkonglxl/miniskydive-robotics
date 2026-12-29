@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0d141e">
+<link rel="icon" href="../assets/star.svg" type="image/svg+xml">
+<title>实时操作回放 · MiniSkydive Robotics Lab</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--line:#2b3849;--dim:#afbdcf;--mint:#87e7d0;--panel:#151f2c}
+body{margin:0;background:#0d141e;color:#f4f7fc;font:15px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft Yahei",sans-serif}
+main{width:min(1280px,92%);margin:auto;padding:24px 0 32px}
+h1,h2,p{margin:0}
+a{color:inherit;text-decoration:none}
+a:hover,summary:hover{color:white}
+button,summary{cursor:pointer;font:inherit}
+button{background:transparent;color:inherit;border:none}
+:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+nav,.brand,.intro,.groups,.groups button,.now,.queue,.arms,#clips button,footer{display:flex;align-items:center}
+nav,.intro,.now,.queue,footer{justify-content:space-between;gap:12px}
+nav{font-size:14px;color:var(--dim);padding-bottom:18px;border-bottom:1px solid var(--line)}
+.brand{font-size:18px;font-weight:700;letter-spacing:-.4px;gap:10px;color:white}
+.brand img{width:28px}
+.intro{margin:22px 0 18px;flex-wrap:wrap}
+h1{font-size:clamp(28px,3vw,38px);line-height:1.2;letter-spacing:-.04em}
+.intro p{color:var(--dim);font-size:14px}
+.groups{gap:12px;margin-bottom:20px}
+.groups button{gap:14px;text-align:left;color:var(--dim);padding:11px 16px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-weight:600;line-height:1.4}
+.groups button:hover,.arms button:hover,#clips button:hover{background:#213043}
+.groups button[aria-pressed=true]{color:var(--mint);background:#142f32;border-color:#4b988d}
+.groups small{margin-left:auto;white-space:nowrap;font-size:13px;font-weight:500}
+.reel{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(315px,1fr);gap:24px}
+video{width:100%;display:block;aspect-ratio:3/2;object-fit:contain;background:#05080f;border-radius:15px;scroll-margin-block:12px}
+#error{color:#ffc3a3;margin-top:8px}
+.now{margin:16px 0 6px;flex-wrap:wrap}
+h2{font-size:22px;line-height:1.35}
+#tryScene{font-size:14px;color:var(--mint);font-weight:600}
+#tryScene:hover{text-decoration:underline}
+#demoGoal+p{display:flex;gap:0 12px;flex-wrap:wrap;margin-top:8px;font-size:14px;color:var(--dim)}
+#review{color:var(--mint)}
+#demoTime{font-size:15px;font-weight:600;color:var(--mint);white-space:nowrap;margin-left:12px;font-variant-numeric:tabular-nums}
+details{margin-top:14px;border-top:1px solid var(--line);color:var(--dim);font-size:14px}
+details p+p{margin-top:6px}
+summary{padding:12px 0;font-weight:600;color:#d5deeb}
+aside{display:flex;flex-direction:column;min-height:0;border-radius:16px;background:var(--panel);border:1px solid var(--line);padding:18px 10px 10px}
+.queue{margin:0 8px 14px}
+.queue h2{font-size:17px}
+.arms{background:#0b121c;border-radius:10px;padding:3px}
+.arms button{color:var(--dim);border-radius:8px;min-width:46px;padding:6px 9px;font-size:13px}
+.arms button[aria-pressed=true]{color:#fff;background:#324258}
+#clips{flex:1 1 0;overflow:auto;min-height:0;scrollbar-color:#425266 transparent;scrollbar-width:thin}
+#clips button{width:100%;text-align:left;gap:12px;border-radius:11px;padding:10px}
+#clips button:focus-visible{outline-offset:-3px}
+#clips button[aria-pressed=true]{background:#223e42;color:var(--mint)}
+#clips img{width:26%;max-width:92px;border-radius:7px;aspect-ratio:3/2;object-fit:cover}
+#clips b{font-size:15px;font-weight:600;line-height:1.45}
+#clips small{display:block;color:var(--dim);font-weight:400;margin-top:3px}
+#clips time{margin-left:auto;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+footer{margin-top:24px;padding-top:18px;border-top:1px solid var(--line);color:var(--dim);font-size:13px;flex-wrap:wrap}
+@media(max-width:1024px){
+  .reel{gap:16px}
+  .intro{gap:8px}
+  #clips button{gap:9px;padding:9px}
+  #clips b{font-size:14px}
+  .groups button{font-size:14px}
+}
+@media(max-width:840px){
+  main{width:min(94%,680px);padding-top:15px}
+  .reel{grid-template-columns:minmax(0,1fr)}
+  .groups{gap:8px}
+  .groups button{padding:11px;gap:8px}
+  #clips{flex:none;max-height:410px}
+  details{margin-top:10px}
+  .now{margin:12px 0 6px}
+}
+@media(max-width:620px){
+  main{width:calc(100% - 28px)}
+  nav{padding-bottom:12px}
+  .intro{margin:18px 0 12px}
+  .groups{display:grid;grid-template-columns:minmax(0,1fr);margin-bottom:14px}
+  .groups button{font-size:13px}
+  .now{gap:6px}
+  h2{font-size:19px}
+  #demoTime{font-size:14px;margin-left:8px}
+  aside{padding:12px 6px 6px}
+  .queue{margin:0 6px 8px}
+  #clips button{padding:8px}
+  #clips time{font-size:13px}
+}
+</style>
+<main>
+  <nav>
+    <span class="brand"><img src="../assets/star.svg" alt="">MiniSkydive</span>
+    <a id="home" href="../index.html">← 返回仿真台</a>
+  </nav>
+  <div class="intro">
+    <h1>实时操作回放</h1>
+    <p>真实视觉闭环 · 原速无剪辑，保留模型等待与结果复核。</p>
+  </div>
+  <div class="groups" role="group" aria-label="模型与推理条件"></div>
+  <div class="reel">
+    <section aria-label="当前录像">
+      <video controls playsinline preload="none" aria-labelledby="demoTitle"></video>
+      <p id="error" role="alert" hidden>无法播放此录像，请确认已完整解压，或换用支持 MP4 的浏览器重试。</p>
+      <div class="now">
+        <h2 aria-live="polite"><span id="demoTitle"></span><span id="demoTime"></span></h2>
+        <a id="tryScene">打开原布局 ↗</a>
+      </div>
+      <p id="demoGoal"></p>
+      <p><span id="demoModel"></span><span id="review" hidden>保持 4 秒后复核</span></p>
+      <details>
+        <summary>查看操作方式与计时口径</summary>
+        <p id="demoSettings"></p>
+        <p id="demoNote"></p>
+        <p>动作段从首帧计至末次观测回执，含模型等待。录像还保留了随后的等待与复核。</p>
+      </details>
+    </section>
+    <aside aria-label="录像目录">
+      <div class="queue">
+        <h2>回放列表</h2>
+        <div class="arms" role="group" aria-label="筛选机械臂">
+          <button data-arm="all" aria-pressed="true">全部</button>
+          <button data-arm="single" aria-pressed="false">单臂</button>
+          <button data-arm="dual" aria-pressed="false">双臂</button>
+        </div>
+      </div>
+      <div id="clips" role="group" aria-label="选择录像"></div>
+    </aside>
+  </div>
+  <footer>
+    <p>回放案例与全量统计分开呈现，正式实验数据见性能报告。</p>
+    <span>录像与封面 · CC BY 4.0 · MiniSkydive Robotics Lab (xingkonglxl)</span>
+  </footer>
+</main>
+<script src="../src/catalog.js?v=2"></script>
+<script src="index.js?v=2"></script>
+<script>
+  const player = document.querySelector('video');
+  const errorMessage = document.querySelector('#error');
+  const groups = document.querySelector('.groups');
+  const arms = document.querySelector('.arms');
+  const clips = document.querySelector('#clips');
+  const params = new URLSearchParams(location.search);
+  const catalog = new Map();
+  for (const [mode, scenes] of Object.entries(window.RobotScenes)) {
+    for (const {id, instruction} of scenes) catalog.set(id, {mode, instruction});
+  }
+  const requestedClip = params.get('clip');
+  const byModel = new Map();
+  let requested;
+  for (const demo of window.RobotDemos) {
+    const {mode, instruction} = catalog.get(demo.id);
+    const model = demo.model || 'GPT-6.3 Astra';
+    const name = [demo.deployment, model].filter(Boolean).join(' ');
+    const effort = demo.effort || (model === 'GPT-6.3 Astra' ? 'low' : '');
+    const label = [name, effort].filter(Boolean).join(' · ');
+    const entry = {...demo, mode, instruction, model, label, clip: demo.clip || demo.id};
+    if (!byModel.has(label)) byModel.set(label, []);
+    byModel.get(label).push(entry);
+    if (entry.clip === requestedClip) requested = entry;
+  }
+  let current;
+  function markSelected(group, active) {
+    for (const button of group.children) button.setAttribute('aria-pressed', button === active);
+  }
+  function selectClip(button, demo) {
+    markSelected(clips, button);
+    if (current === demo && !player.error) return;
+    current = demo;
+    errorMessage.hidden = true;
+    player.poster = demo.clip + '.jpg';
+    player.src = demo.clip + '.mp4';
+    player.playbackRate = 1;
+    const isDual = demo.mode === 'dual';
+    const task = encodeURIComponent(demo.id);
+    document.querySelector('#tryScene').href = new URL(isDual
+      ? '../dual/index.html?task=' + task
+      : '../index.html?task=' + task + '&control=axis#sim', location.href).href;
+    document.querySelector('#demoTitle').textContent = demo.title;
+    const isOff = demo.effort === 'OFF';
+    document.querySelector('#demoTime').textContent = '动作段 ' + demo.seconds.toFixed(1) + ' 秒';
+    document.querySelector('#demoGoal').textContent = demo.goal
+      ? '自定义目标：' + demo.goal
+      : '场景目标：' + demo.instruction;
+    document.querySelector('#demoModel').textContent = demo.label + ' · 原速 ×1';
+    document.querySelector('#demoSettings').textContent =
+      '模型根据完整界面截图，通过 Responses / MCP 操作 XYZ 增量与夹爪。图像历史采用 adaptive，' +
+      (isDual ? '双臂使用 raw 视图。' : '单臂使用 compact 视图。');
+    document.querySelector('#demoNote').textContent = [
+      demo.note,
+      isOff && 'Mac 客户端经代理连接远端自部署服务。OFF 是本次基准封装脚本的配置（thinking=false、enable_thinking=false、thinking_mode=chat），通用客户端菜单无此选项。'
+    ].filter(Boolean).join('');
+    document.querySelector('#review').hidden = !isOff;
+  }
+  player.onerror = () => { errorMessage.hidden = false; };
+  player.onplaying = () => { errorMessage.hidden = true; };
+  function makeClip(demo) {
+    const button = document.createElement('button');
+    button.innerHTML = '<img alt=""><b><span></span><small></small></b><time></time>';
+    button.querySelector('img').src = demo.clip + '.jpg';
+    button.querySelector('span').textContent = demo.title;
+    button.querySelector('small').textContent = demo.mode === 'dual' ? '双臂' : '单臂';
+    const time = button.querySelector('time');
+    time.dateTime = 'PT' + demo.seconds + 'S';
+    time.textContent = demo.seconds.toFixed(1) + ' 秒';
+    button.onclick = () => {
+      selectClip(button, demo);
+      player.scrollIntoView({block: 'nearest'});
+      player.play().catch(error => {
+        if (error.name !== 'AbortError' && current === demo) errorMessage.hidden = false;
+      });
+    };
+    return button;
+  }
+  function showList(modelButton, armButton, preferred) {
+    markSelected(groups, modelButton);
+    markSelected(arms, armButton);
+    const mode = armButton.dataset.arm;
+    const list = byModel.get(modelButton.dataset.label).filter(demo =>
+      mode === 'all' || demo.mode === mode);
+    clips.replaceChildren(...list.map(makeClip));
+    const index = Math.max(0, list.indexOf(preferred));
+    const button = clips.children[index];
+    selectClip(button, list[index]);
+    clips.scrollTop = button.offsetTop - clips.offsetTop;
+  }
+  let initial;
+  for (const [label, list] of byModel) {
+    const button = document.createElement('button');
+    button.dataset.model = list[0].model.split(/[- ]/)[0].toLowerCase();
+    button.dataset.label = label;
+    if (requested ? label === requested.label : button.dataset.model === params.get('model')) initial = button;
+    const count = document.createElement('small');
+    count.textContent = list.length + ' 条';
+    button.append(label, count);
+    button.onclick = () => showList(button, arms.querySelector('[aria-pressed=true]'), current);
+    groups.append(button);
+  }
+  for (const button of arms.children) {
+    button.onclick = () => showList(groups.querySelector('[aria-pressed=true]'), button, current);
+  }
+  showList(initial || groups.firstElementChild, arms.firstElementChild, requested);
+</script>
+</html>

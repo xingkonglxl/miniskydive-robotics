@@ -62,10 +62,14 @@
     location.hash = 'sim';
   });
   window.addEventListener('hashchange', showRoute);
-  showRoute();
 
-  // Preserve automatic single-arm connection for the local Python bridge.
-  if (location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(location.hostname)) {
-    start();
-  }
+  // Open the single arm for bare Python bridge URLs, preserving explicit routes.
+  if (
+    !location.hash &&
+    location.protocol === 'http:' &&
+    ['127.0.0.1', 'localhost'].includes(location.hostname) &&
+    ['/', '/index.html'].includes(location.pathname)
+  )
+    history.replaceState(null, '', '#sim');
+  showRoute();
 })();

@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Strict Append-Only Multi-Turn 32K KV-Cache Memory shared by Fast (no-CoT) & Slow (low-think) calls.
 
 Three-tier KV-cache-friendly memory architecture:

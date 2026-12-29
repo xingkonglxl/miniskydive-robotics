@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Screen overlay commands must stay separate from mouse-driven drawing in apps."""
 
 import asyncio
@@ -167,7 +168,7 @@ def test_session_streams_ink_without_mouse_or_ack(tmp_path, monkeypatch, has_fra
     monkeypatch.setattr("skydive_agent.api.skydive_session.capture_macos_screen", capture)
     events = []
     with TestClient(create_app(runtime=rt)) as client, client.websocket_connect("/v1/session") as ws:
-        ws.send_json({"type": "session.create", "data": {"mode": mode, "drive_consent": True}})
+        ws.send_json({"type": "session.create", "data": {"mode": mode, "modes": ["drive", "dry-run"], "drive_consent": True}})
         assert ws.receive_json()["type"] == "session.created"
         if has_frame:
             ws.send_bytes(MEDIA_HEADER.pack(1, 0.1, 7) + _jpeg())

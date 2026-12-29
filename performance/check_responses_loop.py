@@ -8,7 +8,7 @@ import time
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import httpx
 from PIL import Image
@@ -134,7 +134,9 @@ def check_wire(payload, calls, expected, goal, stale=None):
     return frames
 
 
-def reply(model, calls, name=None, args=None, answer="完成"):
+def reply(
+    model, calls, name=None, args=None, answer="完成", *, status=None, error=None
+):
     events = []
     if name:
         item = {
@@ -154,6 +156,10 @@ def reply(model, calls, name=None, args=None, answer="完成"):
         content = [{"type": "output_text", "text": answer}]
         item = {"type": "message", "content": content}
     response = {"model": model, "output": [item]}
+    if status is not None:
+        response["status"] = status
+    if error is not None:
+        response["error"] = error
     events.append({"type": "response.completed", "response": response})
     stream = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
     return httpx.Response(200, text=stream)
@@ -211,6 +217,10 @@ def check(history, failure=None, *, force_review=False, goal=None):
         if failure == "timeout":
             time.sleep(0.01)
             raise httpx.ReadTimeout("mock timeout", request=request)
+        if failure == "status_conflict":
+            return reply(model, calls, answer="完成", status="incomplete")
+        if failure == "completed_error":
+            return reply(model, calls, answer="完成", error={"message": "failed"})
         if failure == "empty" or final:
             return reply(model, calls, answer=" " if failure == "empty" else "完成")
         if index == 1:
@@ -288,24 +298,54 @@ EXPECTED_ERRORS = {
     "sim_closed": "RuntimeError",
     "verify_fail": "verification failed: OSError",
     "model_mismatch": "actual model differs",
+    "status_conflict": "model response status incomplete",
+    "completed_error": "model response contains error",
 }
 
 
 def check_catalog():
     assert "lift_pot" in numeric.HOLD_SCENES
     with TemporaryDirectory() as tmp:
-        path = Path(tmp) / "catalog.js"
-        first = {"id": "pick", "instruction": "放置物体", "items": [[1, 2, 3]]}
+        path = Path(tmp) / "src" / "catalog.js"
+        path.parent.mkdir()
+        first = {"id": "spatial03", "instruction": "放置物体", "items": [[1, 2, 3]]}
         second = {"id": "lift", "instruction": "抬起物体", "hold": True}
         data = {"single": [first], "dual": [second]}
         prefix = "window.RobotScenes = "
         path.write_text(prefix + json.dumps(data) + ";", encoding="utf-8")
         assert numeric.load_scenes(path) == (
-            {"pick": "放置物体"},
+            {"spatial03": "放置物体"},
             {"lift": "抬起物体"},
             {"lift"},
         )
-        for change in ({"id": "pick"}, {"id": "../bad"}, {"hold": 1}):
+        options = [
+            f"--web-root={tmp}",
+            f"--code-root={tmp}",
+            f"--out-dir={tmp}",
+            "--label=custom",
+            "--control=numeric",
+        ]
+        with patch.object(numeric.loop_bench, "prepare_case"):
+            with patch.object(numeric, "load_scenes", side_effect=AssertionError):
+                default = numeric.parse_args([*options[1:], "--scene=spatial03"])
+                assert default.catalog is numeric.DEFAULT_CATALOG
+            args = numeric.parse_args([*options, "--scene=lift"])
+            resolved = numeric.resolve_goal(args.scene, catalog=args.catalog)
+            assert resolved == ("抬起物体", True)
+            for bad in (["--scene", "lift_pot"], ["--compact-ui"]):
+                with redirect_stderr(io.StringIO()):
+                    try:
+                        numeric.parse_args([*options, "--scene", "lift", *bad])
+                    except SystemExit as exc:
+                        assert exc.code == 2
+                    else:
+                        raise AssertionError(f"invalid custom scene accepted: {bad}")
+        worker_cls = numeric.make_worker_class(mcp.bench, Path(tmp))
+        worker = worker_cls.__new__(worker_cls)
+        page = Mock()
+        page.evaluate.return_value = {"sceneId": "spatial03", "instruction": "放置物体"}
+        assert worker._initial_state(page)["instruction"] == "放置物体"
+        for change in ({"id": "spatial03"}, {"id": "../bad"}, {"hold": 1}):
             data["dual"] = [second | change]
             path.write_text(prefix + json.dumps(data) + ";", encoding="utf-8")
             try:
@@ -313,7 +353,20 @@ def check_catalog():
             except ValueError:
                 continue
             raise AssertionError(f"invalid catalog accepted: {change}")
-    print("PASS strict scene catalog parsing and hold flags")
+        for bad in (None, {"single": [None], "dual": [second]}):
+            path.write_text(prefix + json.dumps(bad) + ";", encoding="utf-8")
+            try:
+                numeric.load_scenes(path)
+            except ValueError:
+                continue
+            raise AssertionError(f"invalid catalog root accepted: {bad}")
+        try:
+            numeric.load_scenes(path.with_name("missing.js"))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("missing catalog accepted")
+    print("PASS custom --web-root: catalog, arm type, changed goals and hold flags")
 
 
 def check_goal_switch():
@@ -373,6 +426,9 @@ def check_goal_switch():
             evidence = folder / "evidence" / "actions.jsonl"
             first, last = map(json.loads, evidence.read_text().splitlines())
             assert first["tool"] == initial and last["receipt"]["goal"] == goals[i]
+            assert first["receipt"]["finish_instruction"] == numeric.finish_instruction(
+                None
+            )
             if i:
                 assert first["receipt"]["layout_reset"] is False
                 assert first["receipt"]["xyz_mm"][0] == 2

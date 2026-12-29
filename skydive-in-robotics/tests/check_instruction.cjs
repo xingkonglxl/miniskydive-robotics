@@ -150,6 +150,29 @@ async function check(browser, dual) {
   await page.evaluate((id) => skydive.selectScene(id), other.id);
   assert.equal((await state()).instruction, other.instruction);
   assert(await page.isHidden(input));
+
+  if (!dual) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.click('#jointEye');
+    const joint = page.locator('.joint:first-child .angle input');
+    for (const target of ['reset', initial.sceneId]) {
+      await joint.fill('10');
+      // Check in one frame: natural physics updates can also advance revision.
+      const result = await joint.evaluate((el, name) => {
+        const next = name === 'reset' ? skydive.reset() : skydive.selectScene(name);
+        const shown = Number(el.value);
+        el.blur();
+        return { shown, angle: next.jointsDeg[0], committed: skydive.getState().revision !== next.revision };
+      }, target);
+      assert(Math.abs(result.shown - result.angle) < 0.06);
+      assert.equal(result.committed, false, 'stale joint draft after ' + target);
+    }
+    await joint.fill('5');
+    await joint.press('Enter');
+    assert(Math.abs((await state()).jointsDeg[0] - 5) < 0.2);
+    console.log('PASS single-arm reset and scene switch discard stale joint drafts');
+  }
+
   assert.deepEqual(errors, []);
   await page.close();
   console.log('PASS', dual ? 'dual' : 'single', 'live goal, camera, pose, reset and editor');

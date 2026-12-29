@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Unit and end-to-end integration tests for Android Phone (ADB), Windows (Win32), and Live Web Console."""
 from __future__ import annotations
 
@@ -274,7 +275,7 @@ def test_web_console_and_session_android_phone_e2e(tmp_path, monkeypatch):
 
         # 2. Connect `/v1/session`, send a host desktop frame (must be ignored in phone mode!), and execute phone tap
         with client.websocket_connect("/v1/session") as ws:
-            ws.send_json({"type": "session.create", "data": {"mode": "drive", "drive_consent": True}})
+            ws.send_json({"type": "session.create", "data": {"mode": "drive", "modes": ["drive", "dry-run"], "drive_consent": True}})
             assert ws.receive_json()["type"] == "session.created"
             assert ws.receive_json()["type"] == "computer.label.updated"
 
@@ -397,7 +398,7 @@ def test_android_screencap_shell_fallback_and_live_hotswitch_no_desktop_ink(tmp_
 
     with TestClient(app) as client:
         with client.websocket_connect("/v1/session") as ws:
-            ws.send_json({"type": "session.create", "data": {"mode": "drive", "drive_consent": True}})
+            ws.send_json({"type": "session.create", "data": {"mode": "drive", "modes": ["drive", "dry-run"], "drive_consent": True}})
             assert ws.receive_json()["type"] == "session.created"
             assert ws.receive_json()["type"] == "computer.label.updated"
 

@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 package main
 
 import (
@@ -24,7 +25,13 @@ func notifyError(msg string) {
 func main() {
 	phone := flag.Bool("phone", false, "Launch MiniSkydive in Android Phone (ADB) control mode")
 	port := flag.Int("port", linuxlauncher.DefaultPort, "Local brain HTTP/WebSocket port")
+	live := flag.Bool("live", false, "Allow real desktop actions (default: rehearsal)")
+	dryRun := flag.Bool("dry-run", false, "Explicitly disable real desktop actions")
 	flag.Parse()
+	if *live && *dryRun {
+		notifyError("Choose only one of --dry-run or --live.")
+		os.Exit(2)
+	}
 
 	exe, err := os.Executable()
 	if err != nil {
@@ -36,7 +43,7 @@ func main() {
 		exe = resolvedExe
 	}
 	rootDir := filepath.Dir(exe)
-	if err := linuxlauncher.LaunchApp(rootDir, *phone, *port); err != nil {
+	if err := linuxlauncher.LaunchApp(rootDir, *phone, *port, *live); err != nil {
 		notifyError(err.Error())
 		os.Exit(1)
 	}

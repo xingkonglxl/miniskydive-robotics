@@ -4,6 +4,7 @@ import argparse
 import stat
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urljoin
 from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
@@ -21,6 +22,28 @@ def unpack(archive, directory):
     return (directory / ROOT / "index.html").as_uri()
 
 
+def test_licenses(directory):
+    package = directory / ROOT
+    repo = Path(__file__).resolve().parents[2]
+    mit = (package / "LICENSE.txt").read_bytes()
+    apache = (package / "LICENSE-APACHE.txt").read_bytes()
+    upstreams = (package / "UPSTREAMS.md").read_text(encoding="utf-8")
+    assert mit == (repo / "skydive-in-robotics" / "LICENSE").read_bytes()
+    assert apache == (repo / "LICENSE").read_bytes()
+    assert b"MIT License" in mit and b"Apache License" in apache
+    assert upstreams == (repo / "UPSTREAMS.md").read_text(encoding="utf-8")
+    assert "CC BY 4.0" in upstreams
+    assert "MiniSkydive Robotics Lab (xingkonglxl)" in upstreams
+    assert "https://github.com/xingkonglxl/miniskydive-robotics" in upstreams
+    print("PASS: offline package includes MIT, Apache-2.0 and CC BY 4.0 terms")
+
+
+def scene_path(mode, scene):
+    if mode == "single":
+        return f"./web/index.html?task={scene}&control=axis#sim"
+    return f"./web/dual/index.html?task={scene}"
+
+
 def test_catalog(page, home):
     for mode in ("single", "dual"):
         page.goto(home)
@@ -29,14 +52,9 @@ def test_catalog(page, home):
         page.select_option("#arm", mode)
         ids = page.evaluate("mode => RobotScenes[mode].map(t => t.id)", mode)
         assert len(set(ids)) == len(ids) == 50
-        url = (
-            "./web/index.html?task={}&control=axis#sim"
-            if mode == "single"
-            else "./web/dual/index.html?task={}"
-        )
         assert links.evaluate_all(
             "links => links.map(link => link.getAttribute('href'))"
-        ) == [url.format(scene) for scene in ids]
+        ) == [scene_path(mode, scene) for scene in ids]
         page.fill("#search", ids[-1])
         assert links.count() == 1
         links.click()
@@ -55,45 +73,100 @@ def test_catalog(page, home):
             )
 
 
+def check_layout(page):
+    for width in (320, 390, 620, 690, 691, 768, 840, 841, 1024, 1280):
+        page.set_viewport_size({"width": width, "height": 828})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate(
+            """() => [...document.querySelectorAll('#clips, #scenes')].every(
+                el => el.scrollWidth <= el.clientWidth
+            )"""
+        )
+
+
 def test_demos(page, home):
     page.goto(home)
-    demos = page.evaluate("RobotDemos")
-    assert len({demo["id"] for demo in demos}) == len(demos) == 20
-    video = page.locator("video")
-    assert video.count() == 1 and video.evaluate("v => v.readyState === 0")
+    check_layout(page)
+    assert page.locator("video").count() == 0
     page.click("#watch")
-    page.wait_for_url("**#demos")
-    for mode, label in (("single", "单臂"), ("dual", "双臂")):
-        goals = page.evaluate(
-            "mode => Object.fromEntries(RobotScenes[mode].map(s => [s.id, s.instruction]))",
-            mode,
-        )
-        group = [demo for demo in demos if demo["id"] in goals]
-        assert len(group) == 10
-        page.locator(".groups button", has_text=label).click()
+    page.wait_for_url("**/web/demos/index.html")
+    demos = page.evaluate("RobotDemos")
+    assert len({demo.get("clip", demo["id"]) for demo in demos}) == len(demos) == 28
+    scenes = page.evaluate(
+        """() => Object.fromEntries(Object.entries(RobotScenes).flatMap(([mode, rows]) =>
+            rows.map(s => [s.id, [mode, s.instruction]])))"""
+    )
+    gpt = [d for d in demos if d.get("model") in (None, "", "GPT-6.3 Astra")]
+    deepseek = [d for d in demos if d.get("model") == "DeepSeek V4.1 Flash (1214)"]
+    assert len({d["id"] for d in gpt}) == len(gpt) == 20
+    assert sum(scenes[d["id"]][0] == "single" for d in gpt) == 10
+    assert len(deepseek) == 8
+    assert sum(scenes[d["id"]][0] == "single" for d in deepseek) == 5
+    assert all(d["deployment"] == "自部署" and d["effort"] == "OFF" for d in deepseek)
+    assert page.locator("#home").evaluate(
+        "link => link.href"
+    ) == urljoin(home, "./web/index.html")
+    video = page.locator("video")
+    assert video.count() == 1
+    assert page.locator(".groups button").count() == 2
+    for key, label, group in (
+        ("gpt", "GPT-6.3 Astra · low", gpt),
+        ("deepseek", "自部署 DeepSeek V4.1 Flash (1214) · OFF", deepseek),
+    ):
+        model = page.locator(f'.groups button[data-model="{key}"]')
+        assert label in model.inner_text()
+        model.click()
         clips = page.locator("#clips button")
         assert clips.count() == len(group)
+        page.wait_for_function(
+            """() => [...document.querySelectorAll('#clips img')].every(
+                image => image.complete && image.naturalWidth > 0
+            )"""
+        )
+        for arm, expected in (
+            ("single", sum(scenes[d["id"]][0] == "single" for d in group)),
+            ("dual", sum(scenes[d["id"]][0] == "dual" for d in group)),
+            ("all", len(group)),
+        ):
+            page.locator(f'.arms button[data-arm="{arm}"]').click()
+            assert clips.count() == expected
+        check_layout(page)
+        page.set_viewport_size({"width": 390, "height": 828})
         for index, demo in enumerate(group):
             scene = demo["id"]
-            clips.nth(index).click()
+            clip = demo.get("clip", scene)
+            mode, instruction = scenes[scene]
+            button = clips.nth(index)
+            button.click()
+            text = button.inner_text()
+            assert ("双臂" if mode == "dual" else "单臂") in text
+            assert demo["title"] in text and f"{demo['seconds']:.1f} 秒" in text
             page.wait_for_function(
                 """id => {
                     const v = document.querySelector('video');
                     return v.currentSrc.endsWith('/' + id + '.mp4') &&
                            v.videoWidth && v.currentTime > 0 && v.playbackRate === 1;
                 }""",
-                arg=scene,
+                arg=clip,
             )
-            assert video.evaluate(
-                """async (v, id) => {
+            poster, top, bottom, height = video.evaluate(
+                """async v => {
                     v.pause();
                     v.currentTime = v.duration - 0.1;
                     const image = new Image();
                     image.src = v.poster;
                     await image.decode();
-                    return v.poster.endsWith('/' + id + '.jpg');
-                }""",
-                scene,
+                    const box = v.getBoundingClientRect();
+                    return [v.poster, box.top, box.bottom, innerHeight];
+                }"""
+            )
+            assert poster.endswith(f"/{clip}.jpg"), poster
+            # Scrolling snaps to device pixels; layout edges may be fractional.
+            assert round(top) >= 0 and round(bottom) <= height, (
+                clip,
+                top,
+                bottom,
+                height,
             )
             page.wait_for_function(
                 """() => {
@@ -102,14 +175,38 @@ def test_demos(page, home):
                 }"""
             )
             assert demo["title"] in page.inner_text("#demoTitle")
-            assert demo.get("goal", goals[scene]) in page.inner_text("#demoGoal")
+            assert (demo.get("goal") or instruction) in page.inner_text("#demoGoal")
+            assert label + " · 原速 ×1" == page.inner_text("#demoModel")
+            settings = page.locator("#demoSettings").text_content()
             assert (
-                page.locator("#tryScene").evaluate(
-                    "a => new URL(a.href).searchParams.get('task')"
-                )
-                == scene
+                "adaptive" in settings
+                and ("raw" if mode == "dual" else "compact") in settings
             )
-    print(f"PASS: {len(demos)} offline videos, posters and scene links")
+            note = page.locator("#demoNote").text_content()
+            assert ("OFF" in note) == (key == "deepseek")
+            if scene == "gear_fit":
+                assert "多次修正" in note
+            assert page.locator("#tryScene").get_attribute("href") == urljoin(
+                home, scene_path(mode, scene)
+            )
+    page.goto(urljoin(home, "./web/demos/index.html?model=deepseek"))
+    assert page.locator('.groups button[data-model="deepseek"]').get_attribute(
+        "aria-pressed"
+    ) == "true"
+    assert page.locator("#clips button").count() == 8
+    page.goto(
+        urljoin(
+            home,
+            "./web/demos/index.html?clip=deepseek-local-off-egg_cradle-1",
+        )
+    )
+    assert page.locator('.groups button[data-model="deepseek"]').get_attribute(
+        "aria-pressed"
+    ) == "true"
+    assert page.locator("#demoTitle").inner_text() == "夹起鸡蛋"
+    assert "4.2" in page.inner_text("#demoTime")
+    page.set_viewport_size({"width": 1280, "height": 828})
+    print(f"PASS: {len(demos)} offline videos, posters, conditions and scene links")
 
 
 def test(page, home):
@@ -117,10 +214,6 @@ def test(page, home):
     assert page.evaluate(
         "[...document.images].every(i=>i.complete && i.naturalWidth>0)"
     )
-    for width in (320, 390, 690, 768, 1024, 1280):
-        page.set_viewport_size({"width": width, "height": 828})
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-
     for name in ("button", "numeric", "axis", "dual"):
         page.goto(home)
         page.locator("#" + name).click()
@@ -201,6 +294,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with TemporaryDirectory(prefix="测试 空格 ") as directory, sync_playwright() as pw:
         home = unpack(args.archive, Path(directory).resolve())
+        test_licenses(Path(directory).resolve())
         browser = pw.chromium.launch(
             channel="chrome",
             args=["--enable-unsafe-swiftshader", "--window-size=1280,828"],
@@ -210,6 +304,10 @@ if __name__ == "__main__":
             page.set_default_timeout(12500)
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on(
+                "console",
+                lambda msg: errors.append(msg.text) if msg.type == "error" else None,
+            )
             page.on("requestfailed", lambda r: errors.append("Failed: " + r.url[:130]))
             page.on(
                 "request",

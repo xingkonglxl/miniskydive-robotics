@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Regression tests for GitHub Issues #6, #7, #15, #16, and #17."""
 from __future__ import annotations
 
@@ -109,12 +110,12 @@ def test_issue15_shutdown_respects_other_sessions_and_windows_ownership(tmp_path
 
     with TestClient(app) as client:
         with client.websocket_connect("/v1/session") as ws1:
-            ws1.send_json({"type": "session.create", "data": {"mode": "drive"}})
+            ws1.send_json({"type": "session.create", "data": {"mode": "drive", "modes": ["drive", "dry-run"], "drive_consent": True}})
             sid1 = ws1.receive_json()["data"]["session"]
             _ = ws1.receive_json()  # label
 
             with client.websocket_connect("/v1/session") as ws2:
-                ws2.send_json({"type": "session.create", "data": {"mode": "drive"}})
+                ws2.send_json({"type": "session.create", "data": {"mode": "drive", "modes": ["drive", "dry-run"], "drive_consent": True}})
                 _ = ws2.receive_json()
                 _ = ws2.receive_json()
 
@@ -299,6 +300,8 @@ def test_issue16_windows_live_state_sync_mic_close_and_muted_reconnect(tmp_path,
                     "type": "session.create",
                     "data": {
                         "mode": "drive",
+                        "modes": ["drive", "dry-run"],
+                        "drive_consent": True,
                         "live": False,
                         "capabilities": ["fresh_frame"],
                         "displays": [{"id": 1, "width_pt": 800, "height_pt": 500, "scale": 1.0, "origin": [0, 0]}],
@@ -430,6 +433,8 @@ def test_issue17_clock_report_measured_stages_frame_confirmed_and_outcomes(tmp_p
                     "type": "session.create",
                     "data": {
                         "mode": "drive",
+                        "modes": ["drive", "dry-run"],
+                        "drive_consent": True,
                         "capabilities": ["fresh_frame"],
                         "displays": [{"id": 1, "width_pt": 800, "height_pt": 500, "scale": 1.0, "origin": [0, 0]}],
                     },
@@ -497,7 +502,7 @@ def test_issue17_clock_report_measured_stages_frame_confirmed_and_outcomes(tmp_p
 
         # 2) Budget exhaustion (`max_steps`) vs User cancellation (`cancelled`) vs Runtime failure (`error`)
         with client.websocket_connect("/v1/session") as ws2:
-            ws2.send_json({"type": "session.create", "data": {"mode": "drive"}})
+            ws2.send_json({"type": "session.create", "data": {"mode": "drive", "modes": ["drive", "dry-run"], "drive_consent": True}})
             _ = ws2.receive_json()
             _ = ws2.receive_json()
             ws2.send_bytes(MEDIA_HEADER.pack(1, 0.05, 1) + _make_jpeg(800, 500))

@@ -1,17 +1,22 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Tests for built-in LocalSenseVoiceASR and live DynamicASR hot-switching (local <-> remote HTTP)."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import io
 from pathlib import Path
 
 import httpx
 import pytest
 
+from skydive_agent.audio import sensevoice
 from skydive_agent.audio.asr import (
     ASREvent,
     DynamicASR,
     HttpFastASR,
     LocalSenseVoiceASR,
+    ensure_sensevoice_model,
     make_asr,
     resolve_sensevoice_dir,
 )
@@ -71,6 +76,38 @@ def test_make_asr_returns_dynamic_dispatcher_for_local_and_http() -> None:
     assert isinstance(d_local, DynamicASR) and d_local.name == "local:sensevoice-int8"
     d_http = make_asr(ASRConfig(mode="http", model="whisper-1"))
     assert isinstance(d_http, DynamicASR) and d_http.name == "http:whisper-1"
+
+
+def test_model_download_retries_bad_mirror_and_rejects_changed_cache(tmp_path, monkeypatch):
+    assets = {"tokens.txt": b"tokens", "model.int8.onnx": b"model"}
+    digests = {name: hashlib.sha256(data).hexdigest() for name, data in assets.items()}
+    monkeypatch.setattr(sensevoice, "_SHA256", digests)
+    requests = []
+
+    def fetch(request, timeout):
+        url = request.full_url
+        requests.append(url)
+        name = url.rsplit("/", 1)[-1]
+        return io.BytesIO(b"bad" if "hf-mirror.com" in url else assets[name])
+
+    monkeypatch.setattr(sensevoice.urllib.request, "urlopen", fetch)
+    ensure_sensevoice_model(tmp_path)
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == assets
+    assert len(requests) == 4
+    assert all("/resolve/main/" not in url for url in requests)
+
+    (tmp_path / "model.int8.onnx").write_bytes(b"changed")
+    for auto_download in (False, True):
+        with pytest.raises(RuntimeError, match="SHA-256 mismatch"):
+            ensure_sensevoice_model(tmp_path, auto_download=auto_download)
+    assert len(requests) == 4
+
+
+def test_model_download_never_publishes_invalid_bytes(tmp_path, monkeypatch):
+    monkeypatch.setattr(sensevoice.urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(b"bad"))
+    with pytest.raises(RuntimeError, match="SHA-256 mismatch"):
+        ensure_sensevoice_model(tmp_path)
+    assert not list(tmp_path.iterdir())
 
 
 def test_real_local_sensevoice_if_model_cached() -> None:

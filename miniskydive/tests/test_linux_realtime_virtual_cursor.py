@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Comprehensive tests for:
 1) Linux executor, Linux Floating Companion UI, and device target routing
 2) OpenAI Realtime WebSocket API (`/v1/realtime`) full-duplex voice, vision & multi-step GUI loop
@@ -15,8 +16,10 @@ import subprocess
 import threading
 import time
 from typing import Any
+from unittest.mock import AsyncMock, Mock, call
 
 import numpy as np
+import pytest
 from PIL import Image
 from starlette.testclient import TestClient
 
@@ -31,7 +34,14 @@ from skydive_agent.audio.asr import MockASR
 from skydive_agent.config import AppConfig, LLMConfig
 from skydive_agent.context.history_store import HistoryStore
 from skydive_agent.llm.client import LLMCallResult, UnifiedDualModeLLM
-from skydive_agent.llm.realtime_bridge import build_realtime_endpoint, resolve_realtime_provider, resolve_ws_proxy
+from skydive_agent.llm.realtime_bridge import (
+    RealtimeSessionBridge,
+    build_realtime_endpoint,
+    is_loopback_url,
+    llm_auth_scope,
+    resolve_realtime_provider,
+    resolve_ws_proxy,
+)
 from skydive_agent.types import ScreenFrame
 from windows.miniskydive_win import MiniSkydiveWindowsClient, _HeadlessTkStub
 
@@ -46,6 +56,13 @@ def _free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return int(s.getsockname()[1])
+
+
+def _ack_commands(ws, event):
+    commands = event["data"]["cmds"]
+    results = [{"cmd_id": cmd["cmd_id"], "ok": True, "exec_ms": 9.5} for cmd in commands]
+    ws.send_json({"type": "computer.command.results", "data": {"results": results}})
+    return [cmd["line"] for cmd in commands]
 
 
 # ---------------------------------------------------------------------------
@@ -146,13 +163,17 @@ def test_realtime_provider_detection_and_official_http_payload_cleanliness(monke
     assert resolve_realtime_provider(LLMConfig(dialect="deepseek", model="gpt-4o-realtime-preview")) == "openai_realtime"
     assert resolve_realtime_provider(LLMConfig(dialect="gemini_live", model="gemini-2.0-flash-exp")) == "gemini_live"
     assert resolve_realtime_provider(LLMConfig(dialect="deepseek", model="gemini-4-live")) == "gemini_live"
+    deepseek = LLMConfig(dialect="deepseek", base_url="https://api.deepseek.com/v1", model="deepseek-v4")
+    openai = LLMConfig(dialect="deepseek", base_url="https://api.deepseek.com/v1", model="gpt-4o-realtime-preview")
+    assert llm_auth_scope(deepseek) == ("http", "https://api.deepseek.com/v1")
+    assert llm_auth_scope(openai) == ("openai_realtime", "https://api.deepseek.com/v1")
 
-    # Leftover local default URL `http://127.0.0.1:8000/v1` + `your-vision-model` must auto-upgrade on Windows!
+    # A configured URL must not silently redirect credentials to another service.
     oai_def_url, _ = build_realtime_endpoint(
         LLMConfig(dialect="openai_realtime", base_url="http://127.0.0.1:8000/v1", model="your-vision-model", api_key_value="sk-w"),
         "openai_realtime",
     )
-    assert oai_def_url == "wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview"
+    assert oai_def_url == "ws://127.0.0.1:8000/v1/realtime?model=gpt-4o-realtime-preview"
 
     # Clash / v2rayN Windows System Proxy returns BOTH `socks` and `https`/`http` -> MUST pick HTTP CONNECT (`http://...`)
     # instead of `socks5h://` so Windows never crashes without `python-socks`!
@@ -163,7 +184,12 @@ def test_realtime_provider_detection_and_official_http_payload_cleanliness(monke
     )
     monkeypatch.setattr(urllib.request, "proxy_bypass", lambda _h: False)
     assert resolve_ws_proxy("wss://api.openai.com/v1/realtime") == "http://127.0.0.1:7890"
-    assert resolve_ws_proxy("ws://127.0.0.1:8790/v1/session") is None
+    for host in ("127.0.0.1", "LOCALHOST", "[::1]"):
+        local = f"ws://{host}:8790/v1/realtime"
+        assert is_loopback_url(local)
+        assert resolve_ws_proxy(local) is None
+        url, _ = build_realtime_endpoint(LLMConfig(base_url=local, api_key_cleared=True), "openai_realtime")
+        assert url.startswith(local + "?")
 
     oai_url, oai_hdr = build_realtime_endpoint(
         LLMConfig(dialect="openai_realtime", base_url="https://api.openai.com/v1", model="gpt-4o-realtime-preview", api_key_value="sk-test123"),
@@ -177,8 +203,31 @@ def test_realtime_provider_detection_and_official_http_payload_cleanliness(monke
         LLMConfig(dialect="gemini_live", base_url="", model="gemini-4-live", api_key_value="AIzaSyTest"),
         "gemini_live",
     )
-    assert "BidiGenerateContent" in gem_url and "key=AIzaSyTest" in gem_url
+    assert "BidiGenerateContent" in gem_url and "key=" not in gem_url and "AIzaSyTest" not in gem_url
     assert gem_hdr["x-goog-api-key"] == "AIzaSyTest"
+
+    # Remote credentials may cross plaintext transports only on an explicit loopback endpoint.
+    for provider, remote_url in (
+        ("openai_realtime", "ws://remote.example/v1/realtime"),
+        ("openai_realtime", "http://remote.example/v1"),
+        ("openai_realtime", "ws://localhost.example/v1/realtime"),
+        ("gemini_live", "ws://remote.example/ws/BidiGenerateContent"),
+        ("gemini_live", "http://remote.example/ws/BidiGenerateContent"),
+    ):
+        with pytest.raises(ValueError, match="TLS"):
+            build_realtime_endpoint(
+                LLMConfig(dialect=provider, base_url=remote_url, model="model", api_key_value="synthetic-key"),
+                provider,
+            )
+    with pytest.raises(ValueError, match="API key"):
+        build_realtime_endpoint(
+            LLMConfig(
+                dialect="gemini_live",
+                base_url="wss://remote.example/ws/BidiGenerateContent?key=stale-secret",
+                model="gemini-4-live",
+            ),
+            "gemini_live",
+        )
 
     # Official HTTP OpenAI / Gemini endpoints must NOT receive vLLM-only `chat_template_kwargs`
     c_oai = UnifiedDualModeLLM(LLMConfig(dialect="openai", base_url="https://api.openai.com/v1", model="gpt-4.1"))
@@ -202,6 +251,197 @@ def test_realtime_provider_detection_and_official_http_payload_cleanliness(monke
     asyncio.run(c_oc.aclose())
 
 
+@pytest.fixture(name="bridge")
+def realtime_bridge():
+    cfg = LLMConfig(
+        dialect="openai_realtime", base_url="wss://old.example/v1/realtime", api_key_value="synthetic-old",
+    )
+    return RealtimeSessionBridge(
+        cfg_getter=lambda: cfg,
+        coord_space_getter=lambda: "pixel",
+        max_steps_getter=lambda: 4,
+        latest_frame_getter=lambda: ScreenFrame(jpeg_bytes=b"frame", width=800, height=500),
+        fresh_frame_capturer=AsyncMock(return_value=None),
+        action_executor=AsyncMock(),
+        event_emitter=AsyncMock(),
+        label_setter=AsyncMock(),
+        on_task_open=AsyncMock(),
+        on_task_close=AsyncMock(),
+        pcm24_to_16k=lambda raw: raw,
+    )
+
+
+async def _submit_openai_task(bridge):
+    bridge.provider = "openai_realtime"
+    bridge.ensure_connected = AsyncMock(return_value=True)
+    bridge._ws = AsyncMock()
+    await bridge.submit_text("first task")
+
+
+async def _openai_events(bridge, *events):
+    async def _messages():
+        for event in events:
+            yield json.dumps(event)
+
+    await bridge._consume_openai_realtime(_messages())
+
+
+def test_realtime_config_reconnect_discards_stale_turn_actions(bridge):
+    bridge._conn_sig = bridge._config_signature("openai_realtime")
+    bridge._active_turn_opened_task = True
+    bridge._last_openai_goal = "old goal"
+    bridge._line_buf = "drag 1 2"
+    bridge._gemini_transcript_buf = "old speech"
+    bridge._exec_queue.put_nowait("click 10 20")
+    bridge._get_cfg().base_url = "wss://new.example/v1/realtime"
+
+    asyncio.run(bridge.on_config_updated())
+    assert bridge._exec_queue.empty()
+    assert bridge._line_buf == ""
+    assert bridge._last_openai_goal == ""
+    assert bridge._gemini_transcript_buf == ""
+    assert bridge._step_count == 0
+    assert bridge._active_turn_opened_task is False
+    bridge._close_task.assert_awaited_once_with("connection_reset", "connection_reset")
+
+
+@pytest.mark.parametrize("status,outcome", [
+    ("failed", "failed"), ("cancelled", "cancelled"), ("incomplete", "failed"), (None, "failed"),
+])
+def test_openai_aborted_response_discards_pending_actions(bridge, status, outcome):
+    async def run():
+        ack = asyncio.get_running_loop().create_future()
+        dispatched = asyncio.Event()
+
+        async def execute(_cmd, _frame):
+            dispatched.set()
+            await ack
+
+        bridge._execute_action.side_effect = execute
+        await _submit_openai_task(bridge)
+        bridge._ws.send.reset_mock()
+        await _openai_events(
+            bridge,
+            {"type": "response.created", "response": {"id": "r1"}},
+            {"type": "response.output_text.delta", "response_id": "r1",
+             "delta": "click 1 2 left\nclick 3 4 left\nclick 5 6 left"},
+        )
+        await asyncio.wait_for(dispatched.wait(), timeout=1)
+        response = {"id": "r1"}
+        if status:
+            response["status"] = status
+        await _openai_events(
+            bridge,
+            {"type": "response.done", "response": response},
+            {"type": "error", "error": {"message": "input_image not supported"}},
+        )
+
+        assert ack.cancelled()
+        assert bridge._exec_queue.empty() and not bridge._line_buf
+        bridge._execute_action.assert_awaited_once()
+        bridge._capture_fresh.assert_not_awaited()
+        bridge._ws.send.assert_not_awaited()
+        bridge._close_task.assert_awaited_once_with(outcome, status or "invalid_status")
+        bridge._set_label.assert_awaited_with("Listening", None)
+
+    asyncio.run(run())
+
+
+def test_openai_barge_in_cancels_gui_continuation_and_ignores_late_events(bridge):
+    async def run():
+        capturing = asyncio.Event()
+        frame = asyncio.get_running_loop().create_future()
+
+        async def capture(_seq):
+            capturing.set()
+            return await frame
+
+        bridge._capture_fresh.side_effect = capture
+        await _submit_openai_task(bridge)
+        await _openai_events(
+            bridge,
+            {"type": "response.created", "response": {"id": "old"}},
+            {"type": "response.text.delta", "response_id": "old", "delta": "click 100 200 left"},
+            {"type": "response.done", "response": {"id": "old", "status": "completed"}},
+        )
+        await asyncio.wait_for(capturing.wait(), timeout=1)
+        assert not bridge._last_openai_goal
+
+        await _openai_events(
+            bridge,
+            {"type": "input_audio_buffer.speech_started"},
+            {"type": "input_audio_buffer.speech_stopped"},
+            {"type": "conversation.item.input_audio_transcription.completed", "transcript": "next task"},
+            {"type": "response.done", "response": {"id": "old", "status": "cancelled"}},
+            {"type": "response.created", "response": {"id": "new"}},
+            {"type": "response.text.delta", "response_id": "old", "delta": "click 500 500 left\n"},
+            {"type": "response.text.delta", "response_id": "new", "delta": 'done "new"'},
+            {"type": "response.done", "response": {"id": "old", "status": "failed"}},
+            {"type": "response.done", "response": {"id": "new", "status": "completed"}},
+        )
+        await asyncio.sleep(0)
+        assert frame.cancelled()
+        assert [c.args[0].raw for c in bridge._execute_action.await_args_list] == ["click 100 200 left", 'done "new"']
+        assert bridge._close_task.await_args_list == [call("cancelled", "barge_in"), call("completed", "completed")]
+        await bridge.aclose()
+
+    asyncio.run(run())
+
+
+def test_gemini_voice_ttft_starts_with_first_transcript(bridge, monkeypatch):
+    clock = Mock()
+    clock.perf_counter.return_value = 1.0
+    monkeypatch.setattr("skydive_agent.llm.realtime_bridge.time", clock)
+    bridge._get_cfg().dialect = "gemini_live"
+    connection = AsyncMock()
+    monkeypatch.setattr("websockets.connect", lambda *_args, **_kwargs: connection)
+
+    async def run():
+        messages = asyncio.Queue()
+
+        async def stream():
+            yield json.dumps({"setupComplete": {}})
+            while True:
+                content = await messages.get()
+                yield json.dumps({"serverContent": content})
+                messages.task_done()
+
+        async def send(**content):
+            messages.put_nowait(content)
+            await asyncio.wait_for(messages.join(), timeout=1)
+
+        connection.__aenter__.return_value.__aiter__.side_effect = stream
+        assert await bridge.ensure_connected()
+        assert bridge._turn_t0 == 0
+        await send(inputTranscription={"text": "  "})
+        await send(modelTurn={"parts": [{"text": "noop"}]})
+        assert bridge._turn_t0 == 0 and bridge.last_ttft_ms is None
+        await send(turnComplete=True)
+
+        for started_at in (20.0, 50.0):
+            clock.perf_counter.return_value = started_at
+            await send(inputTranscription={"text": "hello "})
+            clock.perf_counter.return_value += 0.2
+            await send(inputTranscription={"text": "again", "finished": True})
+            clock.perf_counter.return_value += 0.1
+            await send(modelTurn={"parts": [{"text": 'say "hi"'}]})
+            assert bridge.last_ttft_ms == 300.0
+            await send(turnComplete=True)
+            assert bridge._turn_t0 == 0
+
+        await send(inputTranscription={"text": "old task"})
+        await send(interrupted=True)
+        assert bridge._turn_t0 == 0 and bridge.last_ttft_ms is None
+        clock.perf_counter.return_value = 80.0
+        await send(inputTranscription={"text": "new task"})
+        clock.perf_counter.return_value += 0.05
+        await send(modelTurn={"parts": [{"text": "noop"}]})
+        assert bridge.last_ttft_ms == 50.0
+        await bridge.aclose()
+
+    asyncio.run(run())
+
+
 # ---------------------------------------------------------------------------
 # 3. OpenAI Realtime WebSocket API End-to-End (Voice + Vision + 2-Step GUI)
 # ---------------------------------------------------------------------------
@@ -213,6 +453,12 @@ def test_openai_realtime_websocket_bridge_voice_and_multistep_gui(tmp_path):
     response_turn = {"n": 0}
     server_loop_holder: dict[str, Any] = {}
     stop_srv_evt = threading.Event()
+
+    async def _reply(ws, response_id, *deltas):
+        await ws.send(json.dumps({"type": "response.created", "response": {"id": response_id}}))
+        for delta in deltas:
+            await ws.send(json.dumps({"type": "response.text.delta", "response_id": response_id, "delta": delta}))
+        await ws.send(json.dumps({"type": "response.done", "response": {"id": response_id, "status": "completed"}}))
 
     async def _mock_openai_realtime_handler(ws: Any) -> None:
         async for raw in ws:
@@ -235,19 +481,15 @@ def test_openai_realtime_websocket_bridge_voice_and_multistep_gui(tmp_path):
                             }
                         )
                     )
-                    await ws.send(json.dumps({"type": "response.text.delta", "delta": 'say "你好，OpenAI Realtime 已连接"\n'}))
-                    await ws.send(json.dumps({"type": "response.text.delta", "delta": 'done "greeted"\n'}))
-                    await ws.send(json.dumps({"type": "response.done"}))
+                    await _reply(ws, "greet", 'say "你好，OpenAI Realtime 已连接"\n', 'done "greeted"\n')
             elif etype == "response.create":
                 response_turn["n"] += 1
                 if response_turn["n"] == 1:
                     # Step 1: emit normalized 0..1000 click (500, 500 -> 400, 250 on 800x500 frame!) without `done`
-                    await ws.send(json.dumps({"type": "response.text.delta", "delta": "click 500 500 left\n"}))
-                    await ws.send(json.dumps({"type": "response.done"}))
+                    await _reply(ws, "step1", "click 500 500 left")
                 else:
                     # Step 2 (after receiving post-action fresh_frame!): verify & finish
-                    await ws.send(json.dumps({"type": "response.text.delta", "delta": 'say "已完成点击确认"\ndone "clicked"\n'}))
-                    await ws.send(json.dumps({"type": "response.done"}))
+                    await _reply(ws, "step2", 'say "已完成点击确认"\ndone "clicked"\n')
 
     def _run_mock_rt_server() -> None:
         async def _serve() -> None:
@@ -281,6 +523,8 @@ def test_openai_realtime_websocket_bridge_voice_and_multistep_gui(tmp_path):
                         "type": "session.create",
                         "data": {
                             "mode": "drive",
+                            "modes": ["drive", "dry-run"],
+                            "drive_consent": True,
                             "capabilities": ["fresh_frame", "virtual_cursor"],
                             "displays": [{"id": 1, "width_pt": 800, "height_pt": 500, "scale": 1.0, "origin": [0, 0]}],
                         },
@@ -302,6 +546,8 @@ def test_openai_realtime_websocket_bridge_voice_and_multistep_gui(tmp_path):
                         saw_voice_transcript = True
                     elif ev["type"] == "say" and "OpenAI Realtime 已连接" in ev["data"]["text"]:
                         saw_voice_reply = True
+                    elif ev["type"] == "computer.commands":
+                        assert _ack_commands(ws, ev) == ['done "greeted"']
                     elif ev["type"] == "task.outcome" and ev["data"]["outcome"] == "completed" and saw_voice_reply:
                         break
                 assert saw_voice_transcript and saw_voice_reply
@@ -317,14 +563,7 @@ def test_openai_realtime_websocket_bridge_voice_and_multistep_gui(tmp_path):
                     if ev["type"] == "cursor.move":
                         cursor_moves.append(ev["data"])
                     elif ev["type"] == "computer.commands":
-                        for c in ev["data"]["cmds"]:
-                            executed_lines.append(c["line"])
-                            ws.send_json(
-                                {
-                                    "type": "computer.command.results",
-                                    "data": {"results": [{"cmd_id": c["cmd_id"], "ok": True, "exec_ms": 9.5}]},
-                                }
-                            )
+                        executed_lines.extend(_ack_commands(ws, ev))
                     elif ev["type"] == "media.frame.request":
                         saw_fresh_pull = True
                         ws.send_bytes(MEDIA_HEADER.pack(1, 0.4, 2) + _make_jpeg(800, 500, (80, 120, 160)))
@@ -347,7 +586,11 @@ def test_openai_realtime_websocket_bridge_voice_and_multistep_gui(tmp_path):
 # ---------------------------------------------------------------------------
 # 4. Google Gemini Live (`BidiGenerateContent`) End-to-End (Audio/Video/GUI)
 # ---------------------------------------------------------------------------
-def test_gemini_live_websocket_bridge_bidi_audio_video_and_gui(tmp_path):
+@pytest.mark.parametrize("model,expected", [
+    ("gemini-4-live", "models/gemini-4-live"),
+    ("your-vision-model", "models/gemini-2.0-flash-live-001"),
+])
+def test_gemini_live_websocket_bridge_bidi_audio_video_and_gui(tmp_path, model, expected):
     import websockets
 
     gem_port = _free_port()
@@ -415,9 +658,8 @@ def test_gemini_live_websocket_bridge_bidi_audio_video_and_gui(tmp_path):
         cfg = AppConfig()
         cfg.context.runs_dir = str(tmp_path)
         cfg.llm.dialect = "gemini_live"
-        cfg.llm.base_url = f"ws://127.0.0.1:{gem_port}/ws/BidiGenerateContent"
-        cfg.llm.model = "gemini-4-live"
-        cfg.llm.api_key_value = "AIzaLocalMockKey"
+        cfg.llm.model = model
+        cfg.llm.api_key_cleared = True
 
         rt = SkyDiveRuntime(cfg, asr=MockASR("unused"), history=HistoryStore(tmp_path, session_id="rt-gem"))
         app = create_app(runtime=rt)
@@ -429,6 +671,8 @@ def test_gemini_live_websocket_bridge_bidi_audio_video_and_gui(tmp_path):
                         "type": "session.create",
                         "data": {
                             "mode": "drive",
+                            "modes": ["drive", "dry-run"],
+                            "drive_consent": True,
                             "capabilities": ["fresh_frame", "virtual_cursor"],
                             "displays": [{"id": 1, "width_pt": 800, "height_pt": 500, "scale": 1.0, "origin": [0, 0]}],
                         },
@@ -437,8 +681,19 @@ def test_gemini_live_websocket_bridge_bidi_audio_video_and_gui(tmp_path):
                 _ = ws.receive_json()
                 _ = ws.receive_json()
 
+                # Correct the incompatible startup URL without opening a new app session.
+                ws.send_bytes(MEDIA_HEADER.pack(2, 0.01, 0) + bytes(480))
+                failure = ws.receive_json()
+                assert failure["type"] == "error" and failure["data"]["code"] == "realtime"
+                corrected = client.post("/v1/config", json={
+                    "url": f"ws://127.0.0.1:{gem_port}/ws/BidiGenerateContent", "token": "synthetic-test",
+                })
+                assert corrected.status_code == 200
+
                 # Push screen frame + meta AND 24kHz audio chunk -> verify 16kHz audio + JPEG video forwarded to Gemini Live!
-                ws.send_bytes(MEDIA_HEADER.pack(1, 0.05, 1) + _make_jpeg(800, 500))
+                first_frame = _make_jpeg()
+                fresh_frame = _make_jpeg(color=(90, 60, 40))
+                ws.send_bytes(MEDIA_HEADER.pack(1, 0.05, 1) + first_frame)
                 ws.send_json({"type": "media.frame.meta", "data": {"seq": 1, "display": 1, "width": 800, "height": 500, "change_ratio": 0.4}})
                 ws.send_bytes(MEDIA_HEADER.pack(2, 0.10, 1) + np.zeros(2400, dtype=np.int16).tobytes())
 
@@ -450,11 +705,9 @@ def test_gemini_live_websocket_bridge_bidi_audio_video_and_gui(tmp_path):
                 for _ in range(45):
                     ev = ws.receive_json()
                     if ev["type"] == "computer.commands":
-                        for c in ev["data"]["cmds"]:
-                            cmds_seen.append(c["line"])
-                            ws.send_json({"type": "computer.command.results", "data": {"results": [{"cmd_id": c["cmd_id"], "ok": True}]}})
+                        cmds_seen.extend(_ack_commands(ws, ev))
                     elif ev["type"] == "media.frame.request":
-                        ws.send_bytes(MEDIA_HEADER.pack(1, 0.3, 2) + _make_jpeg(800, 500, (90, 60, 40)))
+                        ws.send_bytes(MEDIA_HEADER.pack(1, 0.3, 2) + fresh_frame)
                         ws.send_json({"type": "media.frame.result", "data": {"request_id": ev["data"]["request_id"], "ok": True, "seq": 2}})
                     elif ev["type"] == "say" and "Gemini Live 多步执行成功" in ev["data"]["text"]:
                         gem_said = True
@@ -466,7 +719,13 @@ def test_gemini_live_websocket_bridge_bidi_audio_video_and_gui(tmp_path):
                 assert gem_said is True
 
                 # Verify setup, 16kHz resampled PCM audio, and JPEG video chunks reached Gemini Live server
-                assert any("setup" in m and m["setup"]["model"] == "models/gemini-4-live" for m in gem_received)
+                assert gem_received[0]["setup"]["model"] == expected
+                turns = [m["clientContent"] for m in gem_received if "clientContent" in m]
+                for turn, expected_frame in zip(turns, (first_frame, fresh_frame), strict=True):
+                    assert turn["turnComplete"] is True
+                    image, prompt = turn["turns"][0]["parts"]
+                    assert base64.b64decode(image["inlineData"]["data"]) == expected_frame
+                    assert prompt["text"]
                 audio_msgs = [m for m in gem_received if "realtimeInput" in m and "audio" in m["realtimeInput"]]
                 assert audio_msgs and audio_msgs[0]["realtimeInput"]["audio"]["mimeType"] == "audio/pcm;rate=16000"
                 raw_16k = base64.b64decode(audio_msgs[0]["realtimeInput"]["audio"]["data"])
@@ -516,6 +775,8 @@ def test_virtual_cursor_toggle_and_windows_overlay_cleanup(tmp_path):
                     "type": "session.create",
                     "data": {
                         "mode": "drive",
+                        "modes": ["drive", "dry-run"],
+                        "drive_consent": True,
                         "capabilities": ["virtual_cursor"],
                         "displays": [{"id": 1, "width_pt": 800, "height_pt": 500, "scale": 1.0, "origin": [0, 0]}],
                     },

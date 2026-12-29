@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 package ai.miniskydive.app.brain
 
 import okhttp3.Call
@@ -188,9 +189,9 @@ class OpenAICompatibleClient(
             .url(url)
             .post(multipart)
 
-        val apiKey = settings.asrApiKey.ifBlank { settings.llmApiKey }
-        if (apiKey.isNotBlank()) {
-            reqBuilder.header("Authorization", "Bearer ${apiKey.trim()}")
+        val asrApiKey = settings.asrApiKey.trim()
+        if (asrApiKey.isNotBlank()) {
+            reqBuilder.header("Authorization", "Bearer $asrApiKey")
         }
 
         httpClient.newCall(reqBuilder.build()).execute().use { resp ->

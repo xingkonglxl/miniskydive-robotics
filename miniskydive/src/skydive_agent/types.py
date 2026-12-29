@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Core types and strict schemas for skydive-agent."""
 from __future__ import annotations
 

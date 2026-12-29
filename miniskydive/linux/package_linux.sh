@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build zero-secret, self-contained Linux x86_64 distributions:
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
+# Build credential-free Linux x86_64 distributions with pinned assets:
 #   1) dist/MiniSkydive-Linux-x86_64.tar.gz (portable archive)
 #   2) dist/MiniSkydive-Linux-x86_64.run    (one-click self-extracting installer + .desktop launcher)
 set -euo pipefail
@@ -12,83 +13,30 @@ TAR_PATH="$OUT_DIR/$TAR_NAME"
 RUN_NAME="${SKYDIVE_LINUX_RUN_NAME:-MiniSkydive-Linux-x86_64.run}"
 RUN_PATH="$OUT_DIR/$RUN_NAME"
 
+source "$ROOT/scripts/package_assets.sh"
+
 mkdir -p "$OUT_DIR"
-STAGE="$(mktemp -d "${TMPDIR:-/tmp}/miniskydive-linux.XXXXXXXX")"
+STAGE="$(make_work_dir miniskydive-linux)"
 trap 'rm -rf "$STAGE"' EXIT
 
 PKG="$STAGE/MiniSkydive-Linux"
-mkdir -p "$PKG/assets" "$PKG/models" "$PKG/runtime" "$PKG/linux"
+mkdir -p "$PKG/assets" "$PKG/runtime" "$PKG/linux"
 
-# 1. Copy clean source & config (strictly excluding .env.local, runs, caches, secrets)
-cp "$ROOT/pyproject.toml" "$PKG/pyproject.toml"
-cp "$ROOT/config.toml" "$PKG/config.toml"
-rsync -a --exclude '__pycache__' --exclude '*.pyc' --exclude '*.pyo' --exclude '*.egg-info' --exclude '.DS_Store' \
-  "$ROOT/src" "$PKG/"
-rsync -a --exclude '.DS_Store' "$ROOT/plugin" "$PKG/"
+# 1. Copy clean source and the credential-free template (never the developer's config.toml)
+stage_config "$PKG"
+stage_sources "$PKG" plugin
 cp "$ROOT/linux/miniskydive_linux.py" "$PKG/linux/miniskydive_linux.py"
 cp "$ROOT/linux/install_linux.sh" "$PKG/linux/install_linux.sh"
 cp "$ROOT/linux/start_linux.sh" "$PKG/linux/start_linux.sh"
 chmod +x "$PKG/linux/install_linux.sh" "$PKG/linux/start_linux.sh"
 
-# 2. Bundle Silero VAD ONNX (~1.8 MB) + SenseVoice-Small int8 (~228 MB) + 256x256 PNG App Icon
-CACHE_DIR="${SKYDIVE_BUILD_CACHE:-$HOME/.cache/miniskydive-build}"
-mkdir -p "$CACHE_DIR" "$PKG/models/sensevoice"
+stage_assets "$PKG"
 
-SENSEVOICE_CACHE="$HOME/Library/Application Support/Skydive-Agent/models/sensevoice"
-BUILD_SV_CACHE="$CACHE_DIR/sensevoice"
-if [ "${SKYDIVE_BUNDLE_SENSEVOICE:-1}" = "1" ]; then
-  mkdir -p "$BUILD_SV_CACHE"
-  for fname in tokens.txt model.int8.onnx; do
-    if [ -s "$SENSEVOICE_CACHE/$fname" ]; then
-      cp "$SENSEVOICE_CACHE/$fname" "$PKG/models/sensevoice/$fname"
-    elif [ -s "$BUILD_SV_CACHE/$fname" ]; then
-      cp "$BUILD_SV_CACHE/$fname" "$PKG/models/sensevoice/$fname"
-    else
-      echo "==> Fetching SenseVoice-Small ($fname) into build cache..."
-      curl -fL --retry 3 -o "$BUILD_SV_CACHE/$fname.part" \
-        "https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/$fname"
-      mv "$BUILD_SV_CACHE/$fname.part" "$BUILD_SV_CACHE/$fname"
-      cp "$BUILD_SV_CACHE/$fname" "$PKG/models/sensevoice/$fname"
-    fi
-  done
-fi
+# Bundle a specific uv release for first launch.
+fetch_pinned uv-linux-x86_64 "$STAGE/uv-linux.tar.gz"
+tar -xzf "$STAGE/uv-linux.tar.gz" -C "$PKG/runtime"
 
-# 3. Pre-bundle standalone Linux x86_64 `uv` binary so offline/domestic networks never hang on GitHub
-CACHED_UV_TGZ="$CACHE_DIR/uv-x86_64-unknown-linux-gnu.tar.gz"
-if [ ! -s "$CACHED_UV_TGZ" ]; then
-  echo "==> Caching standalone Linux x86_64 uv into $CACHED_UV_TGZ ..."
-  /usr/bin/curl -fL --retry 3 \
-    -o "$CACHED_UV_TGZ.part" "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-gnu.tar.gz"
-  mv "$CACHED_UV_TGZ.part" "$CACHED_UV_TGZ"
-fi
-tar -xzf "$CACHED_UV_TGZ" -C "$PKG/runtime"
-
-if [ -x "$ROOT/.venv/bin/python" ]; then
-  SILERO_ONNX="$("$ROOT/.venv/bin/python" -c 'from skydive_agent.audio.vad import _locate_silero_onnx; print(_locate_silero_onnx())' 2>/dev/null || true)"
-  if [ -n "$SILERO_ONNX" ] && [ -f "$SILERO_ONNX" ]; then
-    cp "$SILERO_ONNX" "$PKG/models/silero_vad.onnx"
-  fi
-  "$ROOT/.venv/bin/python" - "$ROOT" "$PKG/assets/miniskydive.png" <<'PY'
-import sys
-from pathlib import Path
-from PIL import Image, ImageDraw
-
-root, out_png = Path(sys.argv[1]), Path(sys.argv[2])
-icns = root / "app" / "Resources" / "AppIcon.icns"
-im = None
-if icns.is_file():
-    try:
-        im = Image.open(icns).convert("RGBA").resize((256, 256), Image.Resampling.LANCZOS)
-    except Exception:
-        im = None
-if im is None:
-    im = Image.new("RGBA", (256, 256), (17, 24, 39, 255))
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle([16, 16, 240, 240], radius=56, fill=(15, 23, 42, 255), outline=(56, 189, 248, 255), width=8)
-    d.ellipse([68, 68, 188, 188], fill=(56, 189, 248, 255))
-im.save(out_png, format="PNG")
-PY
-fi
+cp "$ROOT/app/Resources/BrandMark.png" "$PKG/assets/miniskydive.png"
 
 # 4. Self-bootstrapping Linux runtime provisioner
 cat > "$PKG/runtime/bootstrap.sh" <<'SH'
@@ -100,24 +48,12 @@ cd "$ROOT"
 
 VENV_PY="$ROOT/.venv/bin/python"
 READY_STAMP="$ROOT/.venv/.miniskydive_linux_ready"
-USER_DATA="${XDG_DATA_HOME:-$HOME/.local/share}/skydive-agent/models"
-CACHE_DATA="$HOME/.cache/skydive-agent/models"
-mkdir -p "$USER_DATA" "$CACHE_DATA/sensevoice"
 
-if [ -f "$ROOT/models/silero_vad.onnx" ] && [ ! -f "$USER_DATA/silero_vad.onnx" ]; then
-  cp "$ROOT/models/silero_vad.onnx" "$USER_DATA/silero_vad.onnx"
-fi
-if [ -d "$ROOT/models/sensevoice" ]; then
-  for fn in tokens.txt model.int8.onnx; do
-    if [ -s "$ROOT/models/sensevoice/$fn" ] && [ ! -s "$CACHE_DATA/sensevoice/$fn" ]; then
-      cp "$ROOT/models/sensevoice/$fn" "$CACHE_DATA/sensevoice/$fn"
-    fi
-  done
-fi
-
-if [ -f "$READY_STAMP" ] && [ -x "$VENV_PY" ]; then
+if [ -f "$READY_STAMP" ] && [ -x "$VENV_PY" ] \
+  && "$VENV_PY" -c 'import skydive_agent, mss' >/dev/null 2>&1; then
   exit 0
 fi
+rm -f "$READY_STAMP"
 
 echo "==> MiniSkydive first-launch setup (Linux x86_64)..."
 
@@ -142,20 +78,26 @@ if [ -n "$SYS_PY" ] && "$SYS_PY" -m venv --help >/dev/null 2>&1 && [ -z "$UV_BIN
   "$VENV_PY" -m pip install --timeout 25 --index-url "https://pypi.tuna.tsinghua.edu.cn/simple" -e "$ROOT" mss \
     || "$VENV_PY" -m pip install --timeout 30 -e "$ROOT" mss
 else
+  if [ -z "$UV_BIN" ]; then
+    echo "[ERR] uv is missing from the bundled runtime" >&2
+    exit 1
+  fi
   export UV_HTTP_TIMEOUT=25
-  export UV_DEFAULT_INDEX="https://pypi.tuna.tsinghua.edu.cn/simple"
   if [ -n "$SYS_PY" ]; then
-    "$UV_BIN" venv --python "$SYS_PY" "$ROOT/.venv" || "$UV_BIN" venv --python-preference only-managed --python 3.12 "$ROOT/.venv"
+    "$UV_BIN" venv --allow-existing --python "$SYS_PY" "$ROOT/.venv" \
+      || "$UV_BIN" venv --allow-existing --python-preference only-managed --python 3.12 "$ROOT/.venv"
   else
-    "$UV_BIN" venv --python-preference only-managed --python 3.12 "$ROOT/.venv" || {
+    "$UV_BIN" venv --allow-existing --python-preference only-managed --python 3.12 "$ROOT/.venv" || {
       export UV_PYTHON_INSTALL_MIRROR="https://gh-proxy.com/https://github.com/astral-sh/python-build-standalone/releases/download"
-      "$UV_BIN" venv --python-preference only-managed --python 3.12 "$ROOT/.venv"
+      "$UV_BIN" venv --allow-existing --python-preference only-managed --python 3.12 "$ROOT/.venv"
     }
   fi
-  "$UV_BIN" pip install --python "$VENV_PY" --index-url "https://pypi.tuna.tsinghua.edu.cn/simple" -e "$ROOT" mss \
-    || "$UV_BIN" pip install --python "$VENV_PY" -e "$ROOT" mss
+  if ! "$UV_BIN" pip install --python "$VENV_PY" --index-url "https://pypi.tuna.tsinghua.edu.cn/simple" -e "$ROOT" mss; then
+    "$UV_BIN" pip install --python "$VENV_PY" -e "$ROOT" mss
+  fi
 fi
 
+"$VENV_PY" -c 'import skydive_agent, mss'
 date -Iseconds > "$READY_STAMP"
 echo "[OK] MiniSkydive Linux runtime ready!"
 SH
@@ -168,6 +110,8 @@ echo "==> Cross-compiling native Linux x86_64 launcher MiniSkydive ..."
   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$PKG/MiniSkydive" ./cmd/launcher
 )
 chmod +x "$PKG/MiniSkydive"
+verify_desktop_package "$PKG"
+assert_clean_package "$PKG"
 
 # 6. Build portable .tar.gz archive
 rm -f "$TAR_PATH" "$RUN_PATH"
@@ -183,12 +127,13 @@ cat > "$STAGE/installer_header.sh" <<EOF
 set -euo pipefail
 
 EXPECTED_SHA256="$TAR_SHA"
-INSTALL_DIR="\${MINISKYDIVE_INSTALL_DIR:-\${XDG_DATA_HOME:-\$HOME/.local/share}/MiniSkydive}"
+INSTALL_DIR="\${MINISKYDIVE_INSTALL_DIR:-}"
 NO_LAUNCH=0
 
 while [ \$# -gt 0 ]; do
   case "\$1" in
     --target)
+      [ \$# -ge 2 ] || { echo "[ERROR] --target requires a directory." >&2; exit 2; }
       INSTALL_DIR="\$2"
       shift 2
       ;;
@@ -201,14 +146,32 @@ while [ \$# -gt 0 ]; do
       exit 0
       ;;
     *)
-      shift
+      echo "[ERROR] Unknown option: \$1" >&2
+      echo "Usage: \$0 [--target <install_dir>] [--no-launch]" >&2
+      exit 2
       ;;
   esac
 done
 
+if [ -z "\$INSTALL_DIR" ]; then
+  if [ -n "\${XDG_DATA_HOME:-}" ]; then
+    INSTALL_DIR="\$XDG_DATA_HOME/MiniSkydive"
+  elif [ -n "\${HOME:-}" ]; then
+    INSTALL_DIR="\$HOME/.local/share/MiniSkydive"
+  else
+    echo "[ERROR] Set HOME or XDG_DATA_HOME, or pass --target <install_dir>." >&2
+    exit 2
+  fi
+fi
+
+INSTALL_PARENT="\$(dirname "\$INSTALL_DIR")"
+mkdir -p "\$INSTALL_PARENT"
+INSTALL_PARENT="\$(cd "\$INSTALL_PARENT" && pwd -P)"
+INSTALL_DIR="\$INSTALL_PARENT/\$(basename "\$INSTALL_DIR")"
 ARCHIVE_LINE="\$(awk '/^__MINISKYDIVE_PAYLOAD_BELOW__\$/ {print NR + 1; exit 0;}' "\$0")"
-TMP_TGZ="\$(mktemp "\${TMPDIR:-/tmp}/miniskydive-payload.XXXXXX.tar.gz")"
-trap 'rm -f "\$TMP_TGZ"' EXIT
+TMP_WORK="\$(mktemp -d "\$INSTALL_PARENT/.miniskydive-install.XXXXXXXX")"
+trap 'rm -rf "\$TMP_WORK"' EXIT
+TMP_TGZ="\$TMP_WORK/payload.tar.gz"
 
 tail -n +"\$ARCHIVE_LINE" "\$0" > "\$TMP_TGZ"
 if command -v sha256sum >/dev/null 2>&1; then
@@ -216,7 +179,8 @@ if command -v sha256sum >/dev/null 2>&1; then
 elif command -v shasum >/dev/null 2>&1; then
   ACTUAL_SHA="\$(shasum -a 256 "\$TMP_TGZ" | awk '{print \$1}')"
 else
-  ACTUAL_SHA="\$EXPECTED_SHA256"
+  echo "[ERROR] Install sha256sum or shasum to verify the installer." >&2
+  exit 1
 fi
 
 if [ "\$ACTUAL_SHA" != "\$EXPECTED_SHA256" ]; then
@@ -230,6 +194,7 @@ tar -xzf "\$TMP_TGZ" --strip-components=1 -C "\$INSTALL_DIR"
 chmod +x "\$INSTALL_DIR/MiniSkydive" "\$INSTALL_DIR/runtime/bootstrap.sh" "\$INSTALL_DIR/linux/start_linux.sh"
 
 if [ "\$NO_LAUNCH" != "1" ]; then
+  [ -n "\${HOME:-}" ] || { echo "[ERROR] Set HOME to install shortcuts, or pass --no-launch." >&2; exit 2; }
   BIN_DIR="\$HOME/.local/bin"
   APP_DIR="\${XDG_DATA_HOME:-\$HOME/.local/share}/applications"
   mkdir -p "\$BIN_DIR" "\$APP_DIR"
@@ -239,7 +204,7 @@ if [ "\$NO_LAUNCH" != "1" ]; then
 Type=Application
 Name=MiniSkydive
 Comment=7x24 Full-Duplex Desktop & Mobile AI Companion
-Exec=\$INSTALL_DIR/MiniSkydive
+Exec="\$INSTALL_DIR/MiniSkydive"
 Icon=\$INSTALL_DIR/assets/miniskydive.png
 Terminal=false
 Categories=Utility;Accessibility;Development;
@@ -250,7 +215,7 @@ DESKTOP
   echo "[OK] Installed desktop entry: \$APP_DIR/miniskydive.desktop"
   if [ "\$(uname -s)" = "Linux" ]; then
     echo "==> Launching MiniSkydive..."
-    exec "\$INSTALL_DIR/MiniSkydive"
+    "\$INSTALL_DIR/MiniSkydive"
   fi
 fi
 
@@ -268,6 +233,7 @@ VERIFY_DIR="$STAGE/verify_extract"
 test -x "$VERIFY_DIR/MiniSkydive"
 test -f "$VERIFY_DIR/linux/miniskydive_linux.py"
 test -f "$VERIFY_DIR/runtime/bootstrap.sh"
+verify_desktop_package "$VERIFY_DIR"
 
 RUN_SHA="$(shasum -a 256 "$RUN_PATH" | awk '{print $1}')"
 echo "==> Linux standalone .run installer ready: $RUN_PATH ($(du -h "$RUN_PATH" | awk '{print $1}'))"

@@ -1,0 +1,169 @@
+configuration,requested_model,requested_thinking,requested_effort,requested_tier,receipt_model,receipt_effort,receipt_tier,model_ok,case,images,round,rerun,correct,result,finish,ttft_s,first_visible_s,total_s,input_tokens,output_tokens,reasoning_tokens
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,count,1,1,0,1,pass,stop,0.1993400000501424,0.1993400000501424,0.21752370917238295,205,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,color,1,1,0,1,pass,stop,0.308294374961406,0.308294374961406,0.30830650008283556,208,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,ocr,1,1,0,1,pass,stop,0.3315891248639673,0.3315891248639673,0.3316082500386983,207,5,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,click,1,1,0,1,pass,stop,0.22798291686922312,0.22798291686922312,0.23402887489646673,219,6,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,grid,1,1,0,1,pass,stop,0.3062639581039548,0.3062639581039548,0.32744266698136926,334,6,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,fruit,1,1,0,1,pass,stop,0.29926783312112093,0.29926783312112093,0.3018400000873953,308,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,clickdual,1,1,0,0,wrong,stop,17.658300667069852,17.658300667069852,17.682224541902542,823,7,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,readdual,1,1,0,1,pass,stop,0.44573791697621346,0.44573791697621346,0.44695120793767273,822,11,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,clicksingle,1,1,0,0,wrong,stop,0.45200337492860854,0.45200337492860854,0.49646466597914696,825,7,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,checksuccess,2,1,0,1,pass,stop,0.5458058749791235,0.5458058749791235,0.5458186250180006,1111,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,checkfailure,2,1,0,0,wrong,stop,1.0537290000356734,1.0537290000356734,1.0699592079035938,1351,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,calc,0,1,0,0,wrong,stop,0.17173675005324185,0.17173675005324185,0.24959045904688537,58,8,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,tool,0,1,0,1,pass,tool_calls,0.32742508314549923,0.32742508314549923,0.47554316697642207,349,87,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,tokens,0,1,0,1,pass,stop,0.14700508280657232,0.14700508280657232,0.8646602919325233,28,202,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,count,1,2,0,1,pass,stop,0.22369133308529854,0.22369133308529854,0.22411979106254876,205,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,color,1,2,0,1,pass,stop,0.20054316706955433,0.20054316706955433,0.22827954194508493,208,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,ocr,1,2,0,1,pass,stop,0.1514326659962535,0.1514326659962535,0.171305124880746,207,5,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,click,1,2,0,1,pass,stop,0.30254333303309977,0.30254333303309977,0.3565149169880897,219,7,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,grid,1,2,0,0,wrong,stop,0.3668178750667721,0.3668178750667721,0.40055641694925725,334,6,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,fruit,1,2,0,1,pass,stop,0.36339654214680195,0.36339654214680195,0.36413145903497934,308,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,clickdual,1,2,0,0,wrong,stop,0.32171562500298023,0.32171562500298023,0.32408812502399087,823,7,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,readdual,1,2,0,1,pass,stop,0.30694791697897017,0.30694791697897017,0.360025875037536,822,11,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,clicksingle,1,2,0,1,pass,stop,0.45833608298562467,0.45833608298562467,0.5154345000628382,825,7,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,checksuccess,2,2,0,1,pass,stop,0.17019929201342165,0.17019929201342165,0.2165587921626866,1111,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,checkfailure,2,2,0,1,pass,stop,0.20515654096379876,0.20515654096379876,0.23320112493820488,1351,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,calc,0,2,0,0,wrong,stop,0.21371945808641613,0.21371945808641613,0.29673379100859165,58,8,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,tool,0,2,0,1,pass,tool_calls,0.2314383750781417,0.2314383750781417,0.4757213331758976,349,87,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,tokens,0,2,0,1,pass,stop,0.18668699986301363,0.18668699986301363,1.0310355830006301,28,202,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,count,1,3,0,1,pass,stop,0.1280662079807371,0.1280662079807371,0.16064037499018013,205,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,color,1,3,0,1,pass,stop,0.4818907498847693,0.4818907498847693,0.5042484158184379,208,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,ocr,1,3,0,1,pass,stop,0.39938429091125727,0.39938429091125727,0.49086824990808964,207,5,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,click,1,3,0,1,pass,stop,0.4766744168009609,0.4766744168009609,0.4766924998257309,219,7,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,grid,1,3,0,0,wrong,stop,0.2352053748909384,0.2352053748909384,0.31509520788677037,334,6,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,fruit,1,3,0,1,pass,stop,0.3793888750951737,0.3793888750951737,0.39176233299076557,308,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,clickdual,1,3,0,1,pass,stop,0.1967288749292493,0.1967288749292493,0.3257539998739958,823,7,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,readdual,1,3,0,1,pass,stop,0.3130847499705851,0.3130847499705851,0.45362758287228644,822,11,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,clicksingle,1,3,0,0,wrong,stop,0.4872777909040451,0.4872777909040451,0.5144139998592436,825,8,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,checksuccess,2,3,0,1,pass,stop,0.5366888751741499,0.5366888751741499,0.536929541034624,1111,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,checkfailure,2,3,0,0,wrong,stop,0.23152949986979365,0.23152949986979365,0.23154983390122652,1351,2,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,calc,0,3,0,0,wrong,stop,0.2580063329078257,0.2580063329078257,0.3023504999000579,58,8,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,tool,0,3,0,1,pass,tool_calls,0.19970158417709172,0.19970158417709172,0.4739500421565026,349,87,0
+自部署 DeepSeek V4.1 Flash (1214) off,deepseek-v4.1-flash-1214,false,,,deepseek-v4.1-flash-1214,,,1,tokens,0,3,0,1,pass,stop,0.29451041598804295,0.29451041598804295,0.8077888751868159,28,202,0
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,count,1,1,0,1,pass,stop,0.2780358751770109,1.2118859579786658,1.2118959580548108,231,224,221
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,color,1,1,0,1,pass,stop,0.4097020828630775,0.6551606659777462,0.6551787499338388,234,71,68
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,ocr,1,1,0,1,pass,stop,0.4541580828372389,0.6497780829668045,0.6550475829280913,233,76,70
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,click,1,1,0,1,pass,stop,0.3645577081479132,4.795362083008513,4.802074833074585,245,899,892
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,grid,1,1,0,0,wrong,stop,0.24552816594950855,19.49244137504138,19.49250362510793,360,3036,3029
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,fruit,1,1,0,1,pass,stop,32.11523029208183,33.153656708076596,33.15370654198341,334,160,157
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,clickdual,1,1,0,1,pass,stop,0.37620974984019995,15.609964999835938,15.610006666975096,849,2320,2312
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,readdual,1,1,0,1,pass,stop,1.8900967920199037,2.677523707970977,2.70842200005427,848,208,196
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,clicksingle,1,1,0,1,pass,stop,0.910716958111152,6.019840167136863,6.052165125031024,851,954,945
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,checksuccess,2,1,0,1,pass,stop,0.4248952080961317,10.529393292032182,10.529406542191282,1137,1749,1746
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,checkfailure,2,1,0,1,pass,stop,42.59950025007129,45.35560404206626,45.35567479208112,1377,498,495
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,calc,0,1,0,1,pass,stop,0.18829637509770691,0.9669003749731928,0.9848911250010133,84,202,193
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,tool,0,1,0,1,pass,tool_calls,0.46885933307930827,0.5699864581692964,0.7198502500541508,373,129,41
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,tokens,0,1,0,1,pass,stop,18.572678541066125,18.599971499992535,19.154236915986985,54,263,60
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,count,1,2,0,1,pass,stop,0.34958845912478864,0.8135392919648439,0.814460749970749,231,136,133
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,color,1,2,0,1,pass,stop,0.2157845830079168,1.215155792189762,1.215167042100802,234,213,210
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,ocr,1,2,0,1,pass,stop,0.17812500009313226,0.9741054170299321,0.9741259589791298,233,170,164
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,click,1,2,0,1,pass,stop,0.397032791050151,4.8073387909680605,4.808673958061263,245,955,948
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,grid,1,2,0,0,truncated,length,0.3557347080204636,,27.18198883300647,360,4096,4096
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,fruit,1,2,0,1,pass,stop,0.18406624998897314,2.578319374937564,2.57833116594702,334,384,381
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,clickdual,1,2,0,1,pass,stop,0.39860866707749665,9.778520917054266,9.786902874941006,849,1647,1638
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,readdual,1,2,0,1,pass,stop,0.24644041690044105,0.5898706668522209,0.5899027078412473,848,100,88
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,clicksingle,1,2,0,0,wrong,stop,0.4347309588920325,17.950757374987006,17.95077975001186,851,2548,2540
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,checksuccess,2,2,0,1,pass,stop,0.4914759579114616,1.871438124915585,1.8715055000502616,1137,257,254
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,checkfailure,2,2,0,1,pass,stop,0.20595645788125694,23.838386457879096,23.838402000023052,1377,3752,3749
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,calc,0,2,0,1,pass,stop,0.13392250007018447,1.0916347501333803,1.1093160409945995,84,191,182
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,tool,0,2,0,1,pass,tool_calls,0.26581991603598,0.5472415410913527,0.7596324579790235,373,149,61
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,tokens,0,2,0,1,pass,stop,0.22964329202659428,0.4721388330217451,1.1380849580746144,54,245,42
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,count,1,3,0,1,pass,stop,0.1664704999420792,0.6168133330065757,0.616826832992956,231,81,78
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,color,1,3,0,1,pass,stop,0.3604414160363376,0.5657341659534723,0.5657618748955429,234,81,78
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,ocr,1,3,0,1,pass,stop,0.5197158751543611,1.1889590001665056,1.2354355421848595,233,175,169
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,click,1,3,0,1,pass,stop,0.4073610419873148,3.860892000142485,3.8612392090726644,245,541,534
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,grid,1,3,0,0,wrong,stop,0.20688804192468524,14.776555416872725,14.856410624925047,360,2117,2110
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,fruit,1,3,0,1,pass,stop,0.42271233396604657,1.9573158340062946,2.033861249918118,334,271,268
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,clickdual,1,3,0,1,pass,stop,0.37493479205295444,10.927024458069354,10.940657292027026,849,1651,1643
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,readdual,1,3,0,1,pass,stop,0.36907345918007195,1.1239387090317905,1.1362347090616822,848,126,114
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,clicksingle,1,3,0,0,wrong,stop,0.4120421251282096,7.407665624981746,7.541845083003864,851,1275,1267
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,checksuccess,2,3,0,1,pass,stop,0.35914212511852384,2.1897900830954313,2.189807667164132,1137,284,281
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,checkfailure,2,3,0,1,pass,stop,0.311910541029647,2.3031803329940885,2.303216583095491,1377,327,324
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,calc,0,3,0,1,pass,stop,0.17316654208116233,1.3770600000862032,1.3869672920554876,84,242,233
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,tool,0,3,0,1,pass,tool_calls,0.4009972920175642,0.5128334169276059,0.7739104998763651,373,132,44
+自部署 DeepSeek V4.1 Flash (1214) low,deepseek-v4.1-flash-1214,true,low,,deepseek-v4.1-flash-1214,,,1,tokens,0,3,0,1,pass,stop,0.22907062503509223,0.5419328748248518,1.1644947919994593,54,258,55
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,count,1,1,0,1,pass,completed,0.618076000129804,0.9225316250231117,0.922697083093226,373,83,81
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,color,1,1,0,1,pass,completed,2.776072832988575,3.375744041055441,3.3766638750676066,376,161,159
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,ocr,1,1,0,1,pass,completed,2.042450707871467,2.9183185000438243,2.9186658749822527,375,111,106
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,click,1,1,0,1,pass,completed,1.049903417006135,1.9474235828965902,1.9484061668626964,387,272,266
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,grid,1,1,0,0,wrong,completed,2.9192282499279827,14.703542333794758,14.704732249956578,502,2453,2447
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,fruit,1,1,0,1,pass,completed,1.7370422079693526,2.6487026249524206,2.6492082909680903,476,172,170
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,clickdual,1,1,0,0,wrong,completed,4.970567499985918,6.419554041931406,6.419716499978676,991,284,277
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,readdual,1,1,0,1,pass,completed,3.7136136249173433,4.355360249988735,4.356694791000336,990,180,170
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,clicksingle,1,1,0,0,wrong,completed,2.751539957942441,15.030067750019953,15.031650916906074,993,2071,2063
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,checksuccess,2,1,0,1,pass,completed,3.354738833848387,5.517048249952495,5.517914124997333,1279,310,308
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,checkfailure,2,1,0,1,pass,completed,3.3066339169163257,5.838410374941304,5.839231292018667,1519,515,513
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,calc,0,1,0,1,pass,completed,1.686909917043522,2.072221582988277,2.073428750038147,226,134,126
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,tool,0,1,0,1,pass,completed,1.1207990001421422,1.3568519579712301,1.3569742911495268,515,152,65
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,tokens,0,1,0,1,pass,completed,0.877897874917835,0.8985357920173556,1.283763709012419,196,220,18
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,count,1,2,0,1,pass,completed,0.9044300001114607,1.3346091250423342,1.3347856670152396,373,201,199
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,color,1,2,0,1,pass,completed,1.0768004169221967,1.4257015420589596,1.4266488328576088,376,163,161
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,ocr,1,2,0,1,pass,completed,2.044673708966002,3.496039083926007,3.496644417056814,375,187,182
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,click,1,2,0,1,pass,completed,1.9332910408265889,3.2480953747872263,3.335154165979475,387,350,344
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,grid,1,2,0,0,wrong,completed,1.564715333050117,10.58508324995637,10.605771082919091,502,1678,1672
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,fruit,1,2,0,1,pass,completed,2.152533416869119,2.6987124169245362,2.6988172088749707,476,108,106
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,clickdual,1,2,0,1,pass,completed,6.745592708000913,12.409584917128086,12.41169779212214,991,1033,1026
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,readdual,1,2,0,1,pass,completed,1.4711902500130236,1.7943779171910137,1.8306981669738889,990,88,77
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,clicksingle,1,2,0,1,pass,completed,1.2373601249419153,2.7573212089482695,2.7582902919966727,993,413,406
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,checksuccess,2,2,0,1,pass,completed,2.329111499944702,4.092077874811366,4.092569416854531,1279,285,283
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,checkfailure,2,2,0,1,pass,completed,6.240142832975835,7.281635083025321,7.282016207929701,1519,217,215
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,calc,0,2,0,1,pass,completed,0.6000274170655757,1.1336142919026315,1.1340955419000238,226,114,106
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,tool,0,2,0,1,pass,completed,0.4873508750461042,0.8134736670181155,0.8136393339373171,515,148,61
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,tokens,0,2,0,1,pass,completed,0.8218385830987245,0.9297612081281841,1.8458664580248296,196,222,20
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,count,1,3,0,1,pass,completed,0.4745779170189053,0.7917585829272866,0.7923782079014927,373,85,83
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,color,1,3,0,1,pass,completed,0.9751538750715554,1.070472750114277,1.0715157079976052,376,43,41
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,ocr,1,3,0,1,pass,completed,0.7979682078585029,1.103429083013907,1.104397791903466,375,85,80
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,click,1,3,0,1,pass,completed,1.474716291995719,3.9870245419442654,4.015995082911104,387,543,537
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,,,,0,grid,1,3,0,0,stream_error,response.failed,0.8424742079805583,,23.312483041081578,,,
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,fruit,1,3,0,1,pass,completed,1.0397029160521924,3.2844021250493824,3.285012333188206,476,407,405
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,clickdual,1,3,0,1,pass,completed,2.6704807081259787,5.213578999973834,5.214608333073556,991,583,576
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,readdual,1,3,0,1,pass,completed,2.8026170830707997,3.1334704170003533,3.1848233330529183,990,126,115
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,clicksingle,1,3,0,0,wrong,completed,3.6389498750213534,7.301981833996251,7.342599250143394,993,684,677
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,checksuccess,2,3,0,1,pass,completed,2.9152251658961177,8.03490391583182,8.035462624859065,1279,1052,1050
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,checkfailure,2,3,0,1,pass,completed,5.104402957949787,7.782884041080251,7.783121624961495,1519,554,552
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,calc,0,3,0,1,pass,completed,2.727521624881774,3.266447209054604,3.267276291968301,226,145,137
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,tool,0,3,0,1,pass,completed,1.0052832080982625,1.5525439579505473,1.552706791087985,515,128,41
+原网关 DeepSeek V4 Flash low,deepseek-v4-flash,,low,,deepseek-v4-flash,,,1,tokens,0,3,0,1,pass,completed,0.7077055410481989,0.8637780828867108,1.1987697910517454,196,224,22
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,count,1,1,0,1,pass,completed,2.1871599170845,2.1871599170845,2.187339625088498,307,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,color,1,1,0,1,pass,completed,6.020915916888043,6.020915916888043,7.963110541924834,310,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,ocr,1,1,0,1,pass,completed,12.026973416097462,12.026973416097462,13.876129791140556,308,8,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,click,1,1,0,1,pass,completed,3.0072355419397354,3.0072355419397354,3.324326083995402,326,9,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,grid,1,1,0,1,pass,completed,7.661707042017952,7.661707042017952,8.166868166998029,596,9,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,fruit,1,1,0,1,pass,completed,5.041550708003342,5.041550708003342,5.041752000106499,565,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,clickdual,1,1,0,1,pass,completed,4.753087874967605,4.753087874967605,5.04844441707246,1605,10,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,readdual,1,1,0,1,pass,completed,4.570556208956987,4.570556208956987,4.753649458987638,1605,13,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,clicksingle,1,1,0,1,pass,completed,8.28289808286354,8.28289808286354,8.452769957948476,1608,10,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,checksuccess,2,1,0,1,pass,completed,10.169441082980484,10.169441082980484,12.763680458068848,2140,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,checkfailure,2,1,0,1,pass,completed,4.229145750170574,4.229145750170574,4.23977733310312,2556,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,calc,0,1,1,1,pass,completed,3.7412395828869194,3.7412395828869194,3.9138346668332815,65,43,30
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,tool,0,1,1,1,pass,completed,3.756780375028029,3.756780375028029,4.013940334087238,174,31,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,tokens,0,1,1,1,pass,completed,3.688718209043145,3.688718209043145,6.350556334014982,30,205,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,count,1,2,0,1,pass,completed,5.12452037492767,5.12452037492767,5.1247341248672456,307,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,color,1,2,0,1,pass,completed,3.744275958975777,3.744275958975777,3.90669499989599,310,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,ocr,1,2,0,1,pass,completed,2.9122887910343707,2.9122887910343707,2.9627987081184983,308,8,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,click,1,2,0,1,pass,completed,7.89629245782271,7.89629245782271,11.60217524995096,326,9,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,grid,1,2,0,1,pass,completed,3.6720362920314074,3.6720362920314074,3.6971122920513153,596,9,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,fruit,1,2,0,1,pass,completed,5.673931708093733,5.673931708093733,5.6740346669685096,565,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,clickdual,1,2,0,1,pass,completed,7.871563750086352,7.871563750086352,8.079675333108753,1605,10,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,readdual,1,2,0,1,pass,completed,5.172894125105813,5.172894125105813,5.1910363340284675,1605,13,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,clicksingle,1,2,0,1,pass,completed,4.5627329160925,4.5627329160925,4.69027854106389,1608,10,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,checksuccess,2,2,0,1,pass,completed,5.912532709073275,5.912532709073275,7.101324709132314,2140,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,checkfailure,2,2,0,1,pass,completed,5.978663958143443,5.978663958143443,6.006183167221025,2556,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,calc,0,2,1,1,pass,completed,4.199541083071381,4.199541083071381,4.246849958086386,65,28,15
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,tool,0,2,1,1,pass,completed,3.6366972089745104,3.6366972089745104,3.7911799589637667,174,31,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,tokens,0,2,1,1,pass,completed,2.392893207957968,2.392893207957968,4.948917499976233,30,205,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,count,1,3,0,1,pass,completed,2.720632500015199,2.720632500015199,2.7514127909671515,307,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,color,1,3,0,1,pass,completed,3.013448541983962,3.013448541983962,3.223818250000477,310,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,ocr,1,3,0,1,pass,completed,3.193796666106209,3.193796666106209,3.2974146250635386,308,8,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,click,1,3,0,1,pass,completed,4.105316249886528,4.105316249886528,4.152193041983992,326,9,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,grid,1,3,0,1,pass,completed,4.148274458013475,4.148274458013475,4.208542583044618,596,9,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,fruit,1,3,0,1,pass,completed,4.636552749900147,4.636552749900147,4.636806499911472,565,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,clickdual,1,3,0,1,pass,completed,3.3256942911539227,3.3256942911539227,3.479756291024387,1605,10,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,readdual,1,3,0,1,pass,completed,7.176086917053908,7.176086917053908,7.225522958906367,1605,13,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,clicksingle,1,3,0,1,pass,completed,5.85473975003697,5.85473975003697,5.883438959019259,1608,10,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,checksuccess,2,3,0,1,pass,completed,7.3473390829749405,7.3473390829749405,7.41620483295992,2140,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,checkfailure,2,3,0,1,pass,completed,4.389993416843936,4.389993416843936,4.450906249927357,2556,5,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,calc,0,3,1,1,pass,completed,3.7308076668996364,3.7308076668996364,4.297468333039433,65,28,15
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,tool,0,3,1,1,pass,completed,2.3279382919427007,2.3279382919427007,2.663996584014967,174,31,0
+GPT-6.3 Astra low,gpt-6.3-astra,,low,priority,gpt-6.3-astra,low,default,1,tokens,0,3,1,1,pass,completed,3.6188195410650223,3.6188195410650223,6.199425500119105,30,205,0

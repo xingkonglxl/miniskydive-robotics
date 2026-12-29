@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 import AppKit
 import ApplicationServices
 import AVFoundation
@@ -36,7 +37,10 @@ final class MiniSkydiveViewModel: ObservableObject {
 
     // Persisted configuration
     @Published var brainWSURL: String {
-        didSet { defaults.set(brainWSURL, forKey: "ms.brainWSURL") }
+        didSet {
+            defaults.set(brainWSURL, forKey: "ms.brainWSURL")
+            if brainWSURL != oldValue { resetCredentialState() }
+        }
     }
     @Published var driveMode: Bool {
         didSet {
@@ -44,6 +48,7 @@ final class MiniSkydiveViewModel: ObservableObject {
             refreshPermissions()
         }
     }
+    @Published private(set) var negotiatedDriveMode: NegotiatedDriveMode = .pending
     @Published var letModelSeeOwnWindow: Bool {
         didSet {
             defaults.set(letModelSeeOwnWindow, forKey: "ms.seeOwnWindow")
@@ -68,30 +73,66 @@ final class MiniSkydiveViewModel: ObservableObject {
     }
 
     // Vision LLM / Realtime API + ASR API config
-    @Published var llmDialect: String = "deepseek" // "deepseek" (HTTP VLM) | "openai_realtime" | "gemini_live"
-    @Published var llmBaseURL: String = ""
-    @Published var llmModel: String = ""
+    @Published var llm = ModelEndpoint(dialect: "deepseek", url: "", model: "") {
+        didSet {
+            if oldValue.credentialScope != llm.credentialScope { llmTokenInput = "" }
+        }
+    }
     @Published var llmTokenInput: String = ""
-    @Published var hasSavedLLMToken: Bool = false
+    var hasSavedLLMToken: Bool { savedLLMScope != nil && savedLLMScope == llm.credentialScope }
 
-    @Published var asrMode: String = "local" // "local" | "http"
-    @Published var asrEndpoint: String = "https://api.siliconflow.cn/v1/audio/transcriptions"
+    @Published var asrMode: String = "local" { // "local" | "http"
+        didSet {
+            if asrMode != oldValue { asrTokenInput = "" }
+        }
+    }
+    @Published var asrEndpoint: String = "https://api.siliconflow.cn/v1/audio/transcriptions" {
+        didSet {
+            if ModelEndpoint.normalizedURL(oldValue) != currentASRScope { asrTokenInput = "" }
+        }
+    }
     @Published var asrModel: String = "FunAudioLLM/SenseVoiceSmall"
     @Published var asrTokenInput: String = ""
-    @Published var hasSavedASRToken: Bool = false
+    var hasSavedASRToken: Bool { asrMode != "local" && savedASRScope == currentASRScope }
 
     private let localBridge = LocalBridge.load()
     var bridge: LocalBridge? { BrainLauncher.isLocalURL(parsedWSURL) ? localBridge : nil }
     @Published private(set) var activeBridgeModel: LocalBridge.Model?
-    var usingBridge: Bool { bridge?.owns(llmBaseURL) == true }
-    private var selectedBridgeModel: LocalBridge.Model? {
-        guard let bridge, llmDialect == "deepseek",
-              llmBaseURL == bridge.endpoint || llmBaseURL == bridge.endpoint + "/" else { return nil }
-        return bridge.models.first { $0.id == llmModel }
+    var usingBridge: Bool { bridge?.owns(llm.url) == true }
+    private func bridgeModel(for endpoint: ModelEndpoint) -> LocalBridge.Model? {
+        guard let bridge, endpoint.usesHTTP,
+              ModelEndpoint.normalizedURL(endpoint.url) == ModelEndpoint.normalizedURL(bridge.endpoint) else { return nil }
+        return bridge.models.first { $0.id == endpoint.model }
     }
     var setupCheck: Bool { session.setupCheck }
     private var driveAllowed: Bool {
         driveMode && !setupCheck && (deviceTarget == "android" || (hasScreenPermission && hasAccessibilityPermission))
+    }
+    var driveModeLocked: Bool {
+        if case .dryRun(let locked) = negotiatedDriveMode { return locked }
+        return false
+    }
+    var driveIsActive: Bool {
+        driveAllowed && negotiatedDriveMode == .drive
+    }
+    var driveModeBinding: Binding<Bool> {
+        Binding(get: { self.driveMode }, set: { self.setDriveMode($0) })
+    }
+    var driveStatusText: String {
+        if setupCheck { return "打开设置向导期间仅演练。" }
+        if driveModeLocked { return "后端已锁定为演练模式，桌面操作不会执行。" }
+        if !driveMode { return "关闭时只演练，不会执行桌面操作。" }
+        if deviceTarget != "android" && (!hasScreenPermission || !hasAccessibilityPermission) {
+            return "缺少屏幕录制或辅助功能权限，当前仅演练。"
+        }
+        switch negotiatedDriveMode {
+        case .pending:
+            return connection == .connected ? "等待后端协商桌面控制状态…" : "连接后将协商桌面控制状态。"
+        case .dryRun:
+            return "后端当前仅接受演练模式，桌面操作不会执行。"
+        case .drive:
+            return "已与后端协商开启桌面控制。"
+        }
     }
 
     @Published var configBanner: String? = nil
@@ -113,6 +154,8 @@ final class MiniSkydiveViewModel: ObservableObject {
     @Published var accessibilityBlocked: Bool = false
     @Published var permissionBannerDismissed: Bool = false
 
+    @Published private var savedLLMScope: String?
+    @Published private var savedASRScope: String?
     private var bubbleDismissWork: DispatchWorkItem?
     private var permissionTimer: Timer?
     private var lastScreenRetryAt: Date = .distantPast
@@ -126,9 +169,12 @@ final class MiniSkydiveViewModel: ObservableObject {
         self.letModelSeeOwnWindow = defaults.bool(forKey: "ms.seeOwnWindow")
         self.routeRepliesToCaptions = defaults.bool(forKey: "ms.routeCaptions")
         self.virtualCursorEnabled = defaults.object(forKey: "ms.virtualCursor") == nil ? true : defaults.bool(forKey: "ms.virtualCursor")
-        self.llmDialect = defaults.string(forKey: "ms.saved.llmDialect") ?? "deepseek"
-        self.llmBaseURL = defaults.string(forKey: "ms.saved.llmBaseURL") ?? ""
-        self.llmModel = defaults.string(forKey: "ms.saved.llmModel") ?? ""
+        let savedDialect = defaults.string(forKey: "ms.saved.llmDialect") ?? "deepseek"
+        self.llm = ModelEndpoint(
+            dialect: ModelEndpoint.canonicalDialect(savedDialect),
+            url: defaults.string(forKey: "ms.saved.llmBaseURL") ?? "",
+            model: defaults.string(forKey: "ms.saved.llmModel") ?? ""
+        )
         self.asrMode = defaults.string(forKey: "ms.saved.asrMode") ?? "local"
         self.asrEndpoint = defaults.string(forKey: "ms.saved.asrEndpoint") ?? "https://api.siliconflow.cn/v1/audio/transcriptions"
         self.asrModel = defaults.string(forKey: "ms.saved.asrModel") ?? "FunAudioLLM/SenseVoiceSmall"
@@ -187,22 +233,32 @@ final class MiniSkydiveViewModel: ObservableObject {
         connection = .connecting
         connectionNote = "Starting local runtime..."
 
-        var env: [String: String] = [:]
-        if let savedDialect = defaults.string(forKey: "ms.saved.llmDialect"), !savedDialect.isEmpty {
-            env["SKYDIVE_DS_DIALECT"] = savedDialect
+        var env = ModelEndpoint.launchEnvironment(
+            savedDialect: defaults.string(forKey: "ms.saved.llmDialect"),
+            savedURL: defaults.string(forKey: "ms.saved.llmBaseURL"),
+            savedModel: defaults.string(forKey: "ms.saved.llmModel")
+        ) ?? [:]
+        if let profile = defaults.string(forKey: "ms.saved.bridgeProfile"),
+           let bridge, let model = bridge.models.first(where: { $0.title == profile }) {
+            env["SKYDIVE_API_BASE_URL"] = bridge.endpoint
+            env["SKYDIVE_MODEL"] = model.id
+            if env["SKYDIVE_DS_DIALECT"] == nil {
+                env["SKYDIVE_DS_DIALECT"] = ModelEndpoint.canonicalDialect(
+                    defaults.string(forKey: "ms.saved.llmDialect") ?? "deepseek"
+                )
+            }
         }
-        if let profile = defaults.string(forKey: "ms.saved.bridgeProfile") {
-            if let bridge, let model = bridge.models.first(where: { $0.title == profile }) {
-                env["SKYDIVE_API_BASE_URL"] = bridge.endpoint
-                env["SKYDIVE_MODEL"] = model.id
-            }
-        } else {
-            env["SKYDIVE_MODEL"] = defaults.string(forKey: "ms.saved.llmModel")
-            env["SKYDIVE_API_BASE_URL"] = defaults.string(forKey: "ms.saved.llmBaseURL")
-            if let url = env["SKYDIVE_API_BASE_URL"], !url.isEmpty, bridge?.owns(url) != true,
-               let token = KeychainStore.load(account: llmKeyAccount) {
-                env["SKYDIVE_API_TOKEN"] = Self.sanitizeASCIIIdentifier(token)
-            }
+        if let url = env["SKYDIVE_API_BASE_URL"] {
+            let endpoint = ModelEndpoint(
+                dialect: env["SKYDIVE_DS_DIALECT"] ?? llm.dialect,
+                url: url,
+                model: env["SKYDIVE_MODEL"] ?? ""
+            ).resolved()
+            let key = bridge?.owns(url) == true ? nil : CredentialStore.shared.load(
+                account: llmKeyAccount,
+                service: endpoint?.credentialScope
+            )
+            env["SKYDIVE_DESKTOP_LLM_TOKEN"] = key ?? ""
         }
         if let savedASRMode = defaults.string(forKey: "ms.saved.asrMode"), !savedASRMode.isEmpty {
             env["SKYDIVE_ASR_MODE"] = savedASRMode
@@ -213,11 +269,12 @@ final class MiniSkydiveViewModel: ObservableObject {
         if let savedASRModel = defaults.string(forKey: "ms.saved.asrModel"), !savedASRModel.isEmpty {
             env["SKYDIVE_ASR_MODEL"] = savedASRModel
         }
-        if env["SKYDIVE_ASR_MODE"] == "http", let asrTok = KeychainStore.load(account: asrKeyAccount) {
-            let cleanAsrTok = Self.sanitizeASCIIIdentifier(asrTok)
-            if !cleanAsrTok.isEmpty {
-                env["SKYDIVE_ASR_TOKEN"] = cleanAsrTok
-            }
+        if let url = env["SKYDIVE_ASR_URL"] {
+            let service = ModelEndpoint.normalizedURL(url)
+            env["SKYDIVE_DESKTOP_ASR_TOKEN"] = CredentialStore.shared.load(
+                account: asrKeyAccount,
+                service: service
+            ) ?? ""
         }
 
         Task {
@@ -245,31 +302,31 @@ final class MiniSkydiveViewModel: ObservableObject {
     }
 
     func syncConfigFromBackend() async {
+        let wsURL = parsedWSURL
         Task { await syncDeviceFromBackend(scanADB: false) }
-        guard let cfg = await SkydiveSessionClient.fetchRuntimeConfig(wsURL: parsedWSURL), !isSavingConfig else { return }
+        guard let cfg = await SkydiveSessionClient.fetchRuntimeConfig(wsURL: wsURL),
+              !isSavingConfig, parsedWSURL == wsURL else { return }
         applyRuntimeConfig(cfg)
         session.screenCapture.updateCaptureQuality(maxEdge: cfg.captureMaxEdge, jpegQuality: cfg.captureJpegQuality)
     }
 
     private func applyRuntimeConfig(_ cfg: BackendRuntimeConfig) {
-        llmDialect = cfg.llmDialect
-        llmBaseURL = cfg.llmBaseURL
-        llmModel = cfg.llmModel
-        activeBridgeModel = selectedBridgeModel
-        hasSavedLLMToken = !usingBridge && cfg.llmHasToken
+        llm = ModelEndpoint(
+            dialect: ModelEndpoint.canonicalDialect(cfg.llmDialect),
+            url: cfg.llmBaseURL,
+            model: cfg.llmModel
+        )
+        activeBridgeModel = bridgeModel(for: llm)
+        savedLLMScope = !usingBridge && cfg.llmHasToken ? llm.credentialScope : nil
         virtualCursorEnabled = cfg.virtualCursor
         asrMode = cfg.asrMode
         asrEndpoint = cfg.asrEndpoint
         asrModel = cfg.asrModel
-        hasSavedASRToken = cfg.asrHasToken
+        savedASRScope = cfg.asrHasToken && !currentASRScope.isEmpty ? currentASRScope : nil
     }
 
     private var backendHTTPBase: URL {
-        var comps = URLComponents(url: parsedWSURL, resolvingAgainstBaseURL: false) ?? URLComponents()
-        comps.scheme = (comps.scheme == "wss") ? "https" : "http"
-        comps.path = ""
-        comps.query = nil
-        return comps.url ?? URL(string: "http://127.0.0.1:8790")!
+        SkydiveSessionClient.httpBaseURL(from: parsedWSURL)
     }
 
     func syncDeviceFromBackend(scanADB: Bool = false) async {
@@ -320,75 +377,129 @@ final class MiniSkydiveViewModel: ObservableObject {
         return String(String.UnicodeScalarView(scalars))
     }
 
+    private var currentASRScope: String {
+        ModelEndpoint.normalizedURL(asrEndpoint)
+    }
+
+    private func clearCredentialDrafts() {
+        llmTokenInput = ""
+        asrTokenInput = ""
+    }
+
+    private func resetCredentialState() {
+        clearCredentialDrafts()
+        savedLLMScope = nil
+        savedASRScope = nil
+        activeBridgeModel = nil
+    }
+
     func chooseBridgeModel(_ model: LocalBridge.Model) {
         guard let bridge, !isSavingConfig else { return }
-        llmDialect = "deepseek"
-        llmBaseURL = bridge.endpoint
-        llmModel = model.id
-        llmTokenInput = ""
+        clearCredentialDrafts()
+        llm = ModelEndpoint(dialect: "deepseek", url: bridge.endpoint, model: model.id)
         asrMode = "local"
-        asrTokenInput = ""
         applyConfig()
+    }
+
+    func applyDialectSelection(_ dialect: String) {
+        guard !isSavingConfig else { return }
+        var endpoint = llm
+        guard endpoint.select(dialect) else { return }
+        llm = endpoint
+    }
+
+    func setDriveMode(_ enabled: Bool) {
+        guard !setupCheck, !driveModeLocked, driveMode != enabled else { return }
+        driveMode = enabled
     }
 
     func applyConfig(clearLLMToken: Bool = false, clearASRToken: Bool = false) {
         guard !isSavingConfig else { return }
-        llmBaseURL = Self.sanitizeASCIIIdentifier(llmBaseURL)
-        llmModel = Self.sanitizeASCIIIdentifier(llmModel)
-        if usingBridge && selectedBridgeModel == nil {
+        let draft = ModelEndpoint(
+            dialect: llm.dialect,
+            url: Self.sanitizeASCIIIdentifier(llm.url),
+            model: Self.sanitizeASCIIIdentifier(llm.model)
+        )
+        guard let endpoint = draft.resolved() else {
+            if !draft.isSupported {
+                configBanner = "Unsupported model protocol: \(draft.dialect)"
+            } else if draft.effectiveURL.isEmpty {
+                configBanner = "Enter an API base URL before saving."
+            } else {
+                configBanner = "Enter a vision model before saving."
+            }
+            return
+        }
+        let selectedBridge = bridge?.owns(endpoint.url) == true
+        if selectedBridge && bridgeModel(for: endpoint) == nil {
             configBanner = "请通过桥接按钮选择模型。"
             return
         }
-        asrEndpoint = Self.sanitizeASCIIIdentifier(asrEndpoint)
-        asrModel = Self.sanitizeASCIIIdentifier(asrModel)
-        let newLLMTok = usingBridge ? "" : Self.sanitizeASCIIIdentifier(llmTokenInput)
-        let newASRTok = asrMode == "local" ? "" : Self.sanitizeASCIIIdentifier(asrTokenInput)
-
-        if clearLLMToken {
-            KeychainStore.delete(account: llmKeyAccount)
-            llmTokenInput = ""
-            hasSavedLLMToken = false
-        } else if !newLLMTok.isEmpty {
-            KeychainStore.save(account: llmKeyAccount, secret: newLLMTok)
-            llmTokenInput = ""
-            hasSavedLLMToken = true
+        let requestedASREndpoint = Self.sanitizeASCIIIdentifier(asrEndpoint)
+        let requestedASRModel = Self.sanitizeASCIIIdentifier(asrModel)
+        if !clearASRToken && asrMode != "local" {
+            if requestedASREndpoint.isEmpty {
+                configBanner = "Enter an ASR endpoint before saving."
+                return
+            }
+            if requestedASRModel.isEmpty {
+                configBanner = "Enter an ASR model before saving."
+                return
+            }
         }
-
-        if clearASRToken {
-            KeychainStore.delete(account: asrKeyAccount)
-            asrTokenInput = ""
-            hasSavedASRToken = false
-        } else if !newASRTok.isEmpty {
-            KeychainStore.save(account: asrKeyAccount, secret: newASRTok)
-            asrTokenInput = ""
-            hasSavedASRToken = true
-        }
+        // Capture both drafts before normalized endpoints trigger didSet.
+        let newLLMTok = clearLLMToken || selectedBridge ? "" : Self.sanitizeASCIIIdentifier(llmTokenInput)
+        let newASRTok = clearASRToken || asrMode == "local" ? "" : Self.sanitizeASCIIIdentifier(asrTokenInput)
+        llm = endpoint
+        asrEndpoint = requestedASREndpoint
+        asrModel = requestedASRModel
+        llmTokenInput = newLLMTok
+        asrTokenInput = newASRTok
 
         isSavingConfig = true
         configBanner = nil
+        let requestWSURL = parsedWSURL
+        let requestedASRService = currentASRScope
 
-        let effectiveLLMTok: String? = clearLLMToken ? nil : (newLLMTok.isEmpty ? nil : newLLMTok)
-        let effectiveASRTok: String? = clearASRToken ? nil : (newASRTok.isEmpty ? nil : newASRTok)
-
-        Task { [llmBaseURL, llmDialect, llmModel] in
+        Task { [asrMode, virtualCursorEnabled] in
             let result = await SkydiveSessionClient.postRuntimeConfig(
-                wsURL: parsedWSURL,
-                llmDialect: llmDialect,
-                llmBaseURL: llmBaseURL,
-                llmModel: llmModel,
-                llmToken: effectiveLLMTok,
+                wsURL: requestWSURL,
+                llmDialect: endpoint.dialect,
+                llmBaseURL: endpoint.url,
+                llmModel: endpoint.model,
+                llmToken: newLLMTok,
                 clearLLMToken: clearLLMToken,
                 virtualCursor: virtualCursorEnabled,
                 asrMode: asrMode,
-                asrEndpoint: asrEndpoint,
-                asrModel: asrModel,
-                asrToken: effectiveASRTok,
+                asrEndpoint: requestedASREndpoint,
+                asrModel: requestedASRModel,
+                asrToken: newASRTok,
                 clearASRToken: clearASRToken
             )
             self.isSavingConfig = false
+            guard self.parsedWSURL == requestWSURL else {
+                self.configBanner = "后端地址已变化，请重新连接并保存。"
+                self.clearCredentialDrafts()
+                return
+            }
             switch result {
             case .success(let updated):
                 self.applyRuntimeConfig(updated)
+                let llmScope = self.llm.credentialScope
+                let asrService = self.currentASRScope
+                let keepLLM = llmScope == endpoint.credentialScope && !clearLLMToken && self.hasSavedLLMToken
+                let keepASR = asrService == requestedASRService && !clearASRToken && updated.asrHasToken
+                do {
+                    try CredentialStore.shared.update([
+                        (account: llmKeyAccount, secret: keepLLM ? newLLMTok : nil, service: llmScope),
+                        (account: asrKeyAccount, secret: keepASR ? newASRTok : nil, service: asrService),
+                    ])
+                } catch {
+                    self.savedLLMScope = nil
+                    self.savedASRScope = nil
+                    self.configBanner = "已应用到后端，但本机凭据保存失败：\(error.localizedDescription) 请检查设置并重试。"
+                    return
+                }
                 self.defaults.set(self.activeBridgeModel?.title, forKey: "ms.saved.bridgeProfile")
                 self.defaults.set(updated.llmDialect, forKey: "ms.saved.llmDialect")
                 self.defaults.set(updated.llmBaseURL, forKey: "ms.saved.llmBaseURL")
@@ -396,10 +507,23 @@ final class MiniSkydiveViewModel: ObservableObject {
                 self.defaults.set(updated.asrMode, forKey: "ms.saved.asrMode")
                 self.defaults.set(updated.asrEndpoint, forKey: "ms.saved.asrEndpoint")
                 self.defaults.set(updated.asrModel, forKey: "ms.saved.asrModel")
+                self.clearCredentialDrafts()
                 self.configBanner = self.activeBridgeModel.map { "已切换到" + $0.title } ?? "Saved & applied"
             case .failure(let err):
-                self.configBanner = "保存失败：\(err.localizedDescription)"
-                await self.syncConfigFromBackend()
+                if let updateError = err as? ConfigUpdateError {
+                    switch updateError {
+                    case .rejected:
+                        self.configBanner = "保存失败：\(err.localizedDescription)"
+                        self.clearCredentialDrafts()
+                        await self.syncConfigFromBackend()
+                    case .insecureCredentialTransport:
+                        self.configBanner = "保存被拒绝：非本机控制端必须使用 wss:// 或 https:// 才能发送密钥，草稿已保留。"
+                    case .unconfirmed:
+                        self.configBanner = "保存结果未确认，密钥草稿已保留；请检查连接后重试。"
+                    }
+                } else {
+                    self.configBanner = "保存结果未确认（网络异常），密钥草稿已保留；请检查连接后重试。"
+                }
             }
         }
     }
@@ -626,7 +750,10 @@ extension MiniSkydiveViewModel: SkydiveSessionDelegate {
             self.connection = status
             self.connectionNote = (status == .connected) ? nil : detail
             if status == .connected {
+                self.negotiatedDriveMode = self.session.negotiatedDriveMode
                 await self.syncConfigFromBackend()
+            } else {
+                self.negotiatedDriveMode = .pending
             }
         }
     }

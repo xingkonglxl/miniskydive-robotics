@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 import ApplicationServices
 import Carbon.HIToolbox
 import CoreGraphics
@@ -116,6 +117,9 @@ public final class QuartzActionExecutor: @unchecked Sendable {
         frameSize: CGSize,
         displayId: CGDirectDisplayID
     ) async -> CommandOutcome {
+        guard command.mode == "dry-run" || command.mode == "drive" else {
+            return CommandOutcome(cmdId: command.cmdId, ok: false, error: "invalid_command_mode")
+        }
         guard let action = Self.parse(line: command.line) else {
             return CommandOutcome(cmdId: command.cmdId, ok: false, error: "unsupported_command: \(command.line)")
         }

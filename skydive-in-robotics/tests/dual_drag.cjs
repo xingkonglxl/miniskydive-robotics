@@ -88,6 +88,7 @@ module.exports = async function checkDrag({ page, state, reset, paint, near, del
   await paint();
   near(delta(home, await state(), 'left', 1), 5);
   await page.click('#dragMode');
+  await paint();
   assert.equal(await page.locator('.pad:visible').count(), 4);
   assert.equal(await page.locator('.button-grid:visible').count(), 0);
   console.log('PASS button mode keeps the original grid and drag mode restores all pads');
@@ -132,8 +133,8 @@ module.exports = async function checkDrag({ page, state, reset, paint, near, del
   await paint();
   assert.equal((await state()).revision, before.revision);
 
-  const cancelled = await pad.evaluate(
-    (svg, { dx, dy, x, y }) => {
+  const cancelDrag = (resetLayout) => pad.evaluate(
+    (svg, { dx, dy, x, y, resetLayout }) => {
       const hit = svg.querySelector('[data-handle="X"] .hit');
       const fire = (type, px, py) =>
         hit.dispatchEvent(
@@ -152,15 +153,19 @@ module.exports = async function checkDrag({ page, state, reset, paint, near, del
       fire('pointerdown', x, y);
       const started = svg.classList.contains('manipulating');
       fire('pointermove', x + dx * 10, y + dy * 10);
-      fire('pointercancel', x + dx * 10, y + dy * 10);
+      if (resetLayout) skydive.reset();
+      else fire('pointercancel', x + dx * 10, y + dy * 10);
       fire('pointermove', x + dx * 30, y + dy * 30);
       return started && !svg.classList.contains('manipulating');
     },
-    { dx, dy, ...grip },
+    { dx, dy, ...grip, resetLayout },
   );
-  assert.equal(cancelled, true);
+  assert(await cancelDrag(false));
   await paint();
   assert.equal((await state()).revision, before.revision);
+  assert(await cancelDrag(true));
+  await paint();
+  assert.equal((await state()).revision, before.revision + 1, 'only reset may commit');
 
   before = await reset();
   await page.fill('#leftXYZ', '99 88 77');

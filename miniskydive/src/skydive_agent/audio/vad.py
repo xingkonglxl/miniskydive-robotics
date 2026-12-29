@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """7x24 streaming VAD: Silero ONNX neural VAD (no PyTorch needed) + EnergyVAD fallback."""
 from __future__ import annotations
 

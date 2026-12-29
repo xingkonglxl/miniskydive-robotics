@@ -1,4 +1,5 @@
 @echo off
+rem Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 setlocal
 cd /d "%~dp0\.."
 

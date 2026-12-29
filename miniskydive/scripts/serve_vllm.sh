@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 set -euo pipefail
 
 # Generic OpenAI-compatible vLLM launcher with Automatic Prefix Caching enabled
@@ -8,6 +9,7 @@ MODEL_DIR="${MODEL_DIR:-your-vision-model}"
 SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-${MODEL_DIR}}"
 TP_SIZE="${TP_SIZE:-1}"
 PORT="${PORT:-8000}"
+HOST="${HOST:-127.0.0.1}"
 MAX_MODEL_LEN="${MAX_MODEL_LEN:-131072}"
 
 exec vllm serve "${MODEL_DIR}" \
@@ -15,5 +17,5 @@ exec vllm serve "${MODEL_DIR}" \
   --tensor-parallel-size "${TP_SIZE}" \
   --enable-prefix-caching \
   --max-model-len "${MAX_MODEL_LEN}" \
-  --host 0.0.0.0 \
+  --host "${HOST}" \
   --port "${PORT}"

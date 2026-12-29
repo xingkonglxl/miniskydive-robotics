@@ -1,6 +1,7 @@
 #!/bin/bash
-# Build a self-contained, zero-download macOS All-in-One .dmg installer for MiniSkydive
-# (native Swift app + relocatable standalone Python 3.12 + pre-installed runtime wheels + Silero VAD).
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
+# Build a macOS .dmg installer for MiniSkydive (native Swift app + relocatable
+# Python 3.12 for the host architecture + bundled runtime assets).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -14,27 +15,17 @@ OUT_DIR="$ROOT/dist"
 DMG_NAME="${SKYDIVE_DMG_NAME:-MiniSkydive-macOS-${ARCH}.dmg}"
 DMG_PATH="$OUT_DIR/$DMG_NAME"
 
-# Only use an explicit Apple Developer ID if provided via SKYDIVE_SIGN_ID;
-# otherwise use universal Apple Silicon ad-hoc signing (`-`) so the DMG runs on ANY user's Mac.
-SIGN_ID="${SKYDIVE_SIGN_ID:-}"
+source "$ROOT/scripts/package_assets.sh"
 
-PBS_TAG="${SKYDIVE_PBS_TAG:-20261215}"
-PBS_PYVER="${SKYDIVE_PBS_PYVER:-3.12.16}"
-if [ "$ARCH" = "arm64" ]; then
-  PBS_TRIPLE="aarch64-apple-darwin"
-else
-  PBS_TRIPLE="x86_64-apple-darwin"
-fi
-PBS_TARBALL="cpython-${PBS_PYVER}+${PBS_TAG}-${PBS_TRIPLE}-install_only_stripped.tar.gz"
-PBS_URL="https://github.com/astral-sh/python-build-standalone/releases/download/${PBS_TAG}/cpython-${PBS_PYVER}%2B${PBS_TAG}-${PBS_TRIPLE}-install_only_stripped.tar.gz"
-CACHE_DIR="${SKYDIVE_BUILD_CACHE:-$HOME/.cache/miniskydive-build}"
-CACHED_PBS="$CACHE_DIR/$PBS_TARBALL"
+# Only use an explicit Apple Developer ID if provided via SKYDIVE_SIGN_ID;
+# otherwise ad-hoc sign (`-`). Public distribution still needs Developer ID signing and notarization.
+SIGN_ID="${SKYDIVE_SIGN_ID:-}"
 
 echo "==> Step 1/5: Building Release app bundle"
 "$SCRIPT_DIR/bundle.sh"
 
-mkdir -p "$OUT_DIR" "$CACHE_DIR"
-STAGE="$(mktemp -d "${TMPDIR:-/tmp}/miniskydive-dmg.XXXXXXXX")"
+mkdir -p "$OUT_DIR"
+STAGE="$(make_work_dir miniskydive-dmg)"
 trap 'rm -rf "$STAGE"' EXIT
 
 DMG_ROOT="$STAGE/dmg"
@@ -45,74 +36,31 @@ DEST_APP="$DMG_ROOT/$APP_NAME"
 cp -R "$APP_DIR/build/MiniSkydive.app" "$DEST_APP"
 
 BACKEND_DIR="$DEST_APP/Contents/Resources/backend"
-mkdir -p "$BACKEND_DIR" "$BACKEND_DIR/models"
-cp "$ROOT/config.toml" "$BACKEND_DIR/config.toml"
+mkdir -p "$BACKEND_DIR"
+stage_config "$BACKEND_DIR"
 
-# Bundle lightweight Silero VAD ONNX (~1.8 MB) directly so local VAD works offline out of the box
-if [ -x "$ROOT/.venv/bin/python" ]; then
-  SILERO_ONNX="$("$ROOT/.venv/bin/python" -c 'from skydive_agent.audio.vad import _locate_silero_onnx; print(_locate_silero_onnx())' 2>/dev/null || true)"
-  if [ -n "$SILERO_ONNX" ] && [ -f "$SILERO_ONNX" ]; then
-    cp "$SILERO_ONNX" "$BACKEND_DIR/models/silero_vad.onnx"
-  fi
-fi
+stage_assets "$BACKEND_DIR"
+fetch_pinned "python-macos-$ARCH" "$STAGE/python-runtime.tar.gz"
 
-# Bundle SenseVoice-Small int8 offline weights BY DEFAULT (`SKYDIVE_BUNDLE_SENSEVOICE=1`)
-# so any clean Mac detects & transcribes speech offline in ~20ms with ZERO HuggingFace download or hang!
-SENSEVOICE_CACHE="$HOME/Library/Application Support/Skydive-Agent/models/sensevoice"
-BUILD_SV_CACHE="$CACHE_DIR/sensevoice"
-if [ "${SKYDIVE_BUNDLE_SENSEVOICE:-1}" = "1" ]; then
-  mkdir -p "$BACKEND_DIR/models/sensevoice" "$BUILD_SV_CACHE"
-  for fname in tokens.txt model.int8.onnx; do
-    if [ -s "$SENSEVOICE_CACHE/$fname" ]; then
-      cp "$SENSEVOICE_CACHE/$fname" "$BACKEND_DIR/models/sensevoice/$fname"
-    elif [ -s "$BUILD_SV_CACHE/$fname" ]; then
-      cp "$BUILD_SV_CACHE/$fname" "$BACKEND_DIR/models/sensevoice/$fname"
-    else
-      echo "    Fetching SenseVoice-Small ($fname) into build cache..."
-      curl -fL --retry 3 -o "$BUILD_SV_CACHE/$fname.part" \
-        "https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/$fname" \
-        || curl -fL --retry 3 -o "$BUILD_SV_CACHE/$fname.part" \
-        "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/$fname"
-      mv "$BUILD_SV_CACHE/$fname.part" "$BUILD_SV_CACHE/$fname"
-      cp "$BUILD_SV_CACHE/$fname" "$BACKEND_DIR/models/sensevoice/$fname"
-    fi
-  done
-fi
-
-# Fetch relocatable python-build-standalone tarball once (cached in ~/.cache/miniskydive-build)
-if [ ! -s "$CACHED_PBS" ]; then
-  echo "    Downloading relocatable Python ($PBS_TARBALL)..."
-  curl -fL --retry 3 -o "$CACHED_PBS.part" "$PBS_URL"
-  mv "$CACHED_PBS.part" "$CACHED_PBS"
-fi
-
-tar -xzf "$CACHED_PBS" -C "$BACKEND_DIR"
+tar -xzf "$STAGE/python-runtime.tar.gz" -C "$BACKEND_DIR"
 EMBED_PY="$BACKEND_DIR/python/bin/python3"
 
 # Build & install clean non-editable skydive_agent + runtime wheels into bundled site-packages
 PKG_SRC="$STAGE/pkg_src"
 mkdir -p "$PKG_SRC"
-cp "$ROOT/pyproject.toml" "$ROOT/README.md" "$ROOT/LICENSE" "$PKG_SRC/"
-rsync -a --exclude '__pycache__' --exclude '*.pyc' --exclude '*.pyo' --exclude '*.egg-info' --exclude '.DS_Store' \
-  "$ROOT/src" "$PKG_SRC/"
+cp "$ROOT/LICENSE" "$PKG_SRC/"
+stage_sources "$PKG_SRC"
+assert_clean_package "$PKG_SRC"
 
 PYPI_FALLBACK="https://pypi.tuna.tsinghua.edu.cn/simple"
 "$EMBED_PY" -m pip install --quiet --disable-pip-version-check "$PKG_SRC" \
   || "$EMBED_PY" -m pip install --quiet --disable-pip-version-check -i "$PYPI_FALLBACK" "$PKG_SRC"
 
-if [ ! -f "$BACKEND_DIR/models/silero_vad.onnx" ]; then
-  "$EMBED_PY" -m pip install --quiet --no-deps silero-vad \
-    || "$EMBED_PY" -m pip install --quiet -i "$PYPI_FALLBACK" --no-deps silero-vad
-  SILERO_FOUND="$("$EMBED_PY" -c 'from skydive_agent.audio.vad import _locate_silero_onnx; print(_locate_silero_onnx())')"
-  cp "$SILERO_FOUND" "$BACKEND_DIR/models/silero_vad.onnx"
-  "$EMBED_PY" -m pip uninstall -y --quiet silero-vad || true
-fi
-
 # Strip build-only packages, headers, Tcl/Tk, tests, and non-relocatable CLI script wrappers
 "$EMBED_PY" -m pip uninstall -y --quiet pip setuptools wheel 2>/dev/null || true
 rm -rf \
   "$BACKEND_DIR/python/include" \
-  "$BACKEND_DIR/python/share" \
+  "$BACKEND_DIR/python/share/man" \
   "$BACKEND_DIR/python/lib/pkgconfig" \
   "$BACKEND_DIR/python/lib/tcl"* \
   "$BACKEND_DIR/python/lib/tk"* \
@@ -133,10 +81,13 @@ find "$BACKEND_DIR/python/bin" -mindepth 1 -maxdepth 1 ! -name 'python*' -exec r
 find "$BACKEND_DIR/python" -name '__pycache__' -type d -prune -exec rm -rf {} +
 find "$BACKEND_DIR/python" -name '*.pyc' -delete
 find "$BACKEND_DIR/python" -name '*.a' -delete
+find "$BACKEND_DIR/python" -name 'direct_url.json' -delete
+# The sounddevice macOS wheel also carries Windows DLLs, including optional ASIO builds.
+find "$BACKEND_DIR/python" -path '*/_sounddevice_data/portaudio-binaries/*.dll' -delete
 
 # Pre-compile deterministic relative .pyc bytecode BEFORE codesign so startup is instant
 # and runtime (-B / PYTHONDONTWRITEBYTECODE=1) never mutates the signed .app bundle!
-"$EMBED_PY" -m compileall -q -f -p / "$BACKEND_DIR/python/lib/python3.12" || true
+"$EMBED_PY" -m compileall -q -f -s "$BACKEND_DIR/python/lib/python3.12" "$BACKEND_DIR/python/lib/python3.12" || true
 
 # Verify relocatability: ZERO Mach-O binary inside backend/python may link against /opt/homebrew, /usr/local, or /Users/*
 echo "==> Step 3/5: Auditing Mach-O relocatability & signing nested binaries"
@@ -172,6 +123,13 @@ fi
 
 # Standard macOS DMG layout: App + Applications symlink + Quick Start note
 ln -s /Applications "$DMG_ROOT/Applications"
+cp "$ROOT/README.md" "$DMG_ROOT/"
+cp "$BACKEND_DIR/LICENSE" "$BACKEND_DIR/THIRD_PARTY_NOTICES.md" "$BACKEND_DIR/UPSTREAMS.md" "$DMG_ROOT/"
+cp -R "$BACKEND_DIR/licenses" "$DMG_ROOT/"
+test -s "$DMG_ROOT/THIRD_PARTY_NOTICES.md"
+test -s "$BACKEND_DIR/python/lib/python3.12/LICENSE.txt"
+
+assert_clean_package "$DMG_ROOT" "$BACKEND_DIR/python"
 
 cat > "$DMG_ROOT/Quick Start.txt" <<'TXT'
 MiniSkydive — You Speak, I Act (macOS 14+)
@@ -179,8 +137,12 @@ MiniSkydive — You Speak, I Act (macOS 14+)
 
 1. Drag "MiniSkydive.app" into "Applications".
 2. Open MiniSkydive from Applications:
-   - Fully self-contained: Python 3.12, Silero VAD, and runtime libraries are
-     pre-bundled inside MiniSkydive.app (no Xcode, no Python install needed).
+   - Self-contained runtime: Python 3.12, Silero VAD, and libraries are bundled
+     inside MiniSkydive.app (no Xcode or Python install needed).
+   - The bundled Python runtime is trimmed of headers, tests, Tcl/Tk, pip,
+     setuptools, wheel, and build-only wrappers; licenses and notices are included.
+   - Default builds bundle SenseVoice speech weights; if omitted, local ASR may
+     download them on first use.
    - If macOS Gatekeeper prompts on first launch, right-click MiniSkydive.app
      and choose "Open".
 3. Grant macOS permissions when prompted:
@@ -189,6 +151,8 @@ MiniSkydive — You Speak, I Act (macOS 14+)
    - Microphone
 4. Click "API" in the menu bar (or Settings -> API & Model) to configure your
    OpenAI-compatible Vision LLM Base URL, Model, and API Key.
+5. Self-built DMGs use ad-hoc signing unless SKYDIVE_SIGN_ID is provided;
+   Apple Developer ID signing and notarization are required for distribution.
 
 Shortcuts:
   Ctrl+Space  Mute / resume 7x24 voice listening

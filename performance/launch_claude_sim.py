@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import uuid
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 from urllib.parse import urlsplit
 
 from claude_sim_mcp import (
@@ -195,7 +195,7 @@ def main():
     parser.add_argument("--view", choices=VIEWS, help="单臂视图，双臂始终使用 raw")
     parser.add_argument("--record-dir", type=Path)
     parser.add_argument(
-        "--workdir", type=Path, default=Path("/private/tmp/claude-sim-run")
+        "--workdir", type=Path, default=Path(gettempdir()) / "claude-sim-run"
     )
     parser.add_argument("--print-command", action="store_true")
     speed = parser.add_mutually_exclusive_group()

@@ -1,25 +1,23 @@
 # MiniSkydive for Windows 10/11 (x64)
 
-MiniSkydive runs natively on Windows 10 & Windows 11 (x64) with a lightweight native floating companion bar, a click-through full-screen ink, caption & **Virtual AI Cursor** overlay (`WS_EX_LAYERED | WS_EX_TRANSPARENT`, excluded from self-capture on Win10 2004+/Win11), Per-Monitor DPI Awareness v2, Win32 `SendInput` Unicode/CJK injection, full-duplex **OpenAI Realtime** & **Google Gemini Live** WebSocket streaming (Clash / v2rayN System Proxy compatible), and built-in local `SenseVoice-Small int8` streaming speech recognition.
+> Modified by MiniSkydive Robotics Lab from [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5` ([Apache-2.0](../LICENSE)); local changes and selective `dcd095a` syncs are listed in [`UPSTREAMS.md`](../../UPSTREAMS.md). This repository publishes no prebuilt Windows installers; upstream `.exe`/`.zip` downloads do not contain these changes.
 
-## Option 1 · Standalone Installer (`.exe`)
+## Run from source
 
-1. Download [**`MiniSkydive-Windows-x64-Setup.exe`**](https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Windows-x64-Setup.exe) (or portable [**`MiniSkydive-Windows-x64.zip`**](https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Windows-x64.zip)) from [GitHub Releases](https://github.com/MiG-NJU/MiniSkydive/releases/latest).
-2. Double-click **`MiniSkydive-Windows-x64-Setup.exe`**:
-   - Extracts to `%LOCALAPPDATA%\Programs\MiniSkydive` and creates a **MiniSkydive** shortcut on your Desktop & Start Menu.
-   - Automatically bootstraps an isolated Python 3.12 runtime on first launch (even if Python is not installed) and pre-bundles offline `silero_vad.onnx` & `SenseVoice-Small int8`.
-   - Launches the windowless native `MiniSkydive.exe` GUI floating bar.
-3. Click **`⚙`** on the bottom Floating Bar:
-   - Choose **`HTTP VLM`**, **`OpenAI Realtime`** (auto-fills `wss://api.openai.com/v1/realtime` & `gpt-4o-realtime-preview`), or **`Gemini Live`** (auto-fills `BidiGenerateContent` & `gemini-2.0-flash-live-001`), and enter your API Key.
-   - Toggle **`↖ Virtual AI Cursor ON / OFF`** to show or hide the smooth click-through AI pointer indicator.
-   - Click **`Save & Apply`** — switches protocol/model live without restarting the app.
-4. Speak or type commands — press **`Esc`** anytime to interrupt, or **`Esc × 2`** to pause 7×24 listening.
+From `cmd.exe` on Windows 10/11 (x64), clone the current source:
 
-## Option 2 · Run from Source on Windows
+```bash
+git clone https://github.com/xingkonglxl/miniskydive-robotics.git
+cd miniskydive-robotics/miniskydive
+```
 
 ```bat
-git clone https://github.com/MiG-NJU/MiniSkydive.git
-cd MiniSkydive
 windows\install_windows.bat
 windows\start_windows.bat
 ```
+
+The batch installer requires **Python 3.11+ on `PATH`** (`uv` alone is not accepted) and uses `miniskydive\.venv`. `start_windows.bat` defaults to rehearsal; pass `--live` to the script or installed launcher for real input. First installation may download Python packages and optional Silero VAD; SenseVoice may also download its model on first local ASR use. Missing or unloadable Silero falls back to `energy`; pure offline use and fixed `20 ms` latency are not guaranteed.
+
+Configure an OpenAI-compatible vision service in **`⚙`** or `.env.local`. `%LOCALAPPDATA%\MiniSkydive\settings.json` stores keys as local **plaintext**, not in Windows Credential Manager. Changing the vision or ASR endpoint clears the corresponding key.
+
+Optional packaging via [`windows/package_windows.sh`](../windows/package_windows.sh) needs Bash, Python 3, `rsync`, `zip`/`unzip`, `curl`, `shasum`, network access for pinned assets, and Go for native launchers. The build converts the bundled 256×256 PNG icon with Python's standard library. Self-built packages may download Python or dependencies on first launch; `dist/` outputs are unsigned.

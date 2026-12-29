@@ -3,10 +3,10 @@
   <p><strong>You Speak, I Act</strong> — An open-source Skydive style desktop agent</p>
   <p><strong>macOS · Windows · Linux · Android Phone · MCP/Skill</strong></p>
   <p>
-    <a href="https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-macOS-arm64.dmg"><img src="https://img.shields.io/badge/macOS-14%2B%20(.dmg)-0ea5e9?style=flat-square&logo=apple&logoColor=white" alt="macOS App (.dmg)" /></a>
-    <a href="docs/windows.md"><img src="https://img.shields.io/badge/Windows-10%2F11%20x64%20(.exe)-0078d4?style=flat-square&logo=windows11&logoColor=white" alt="Windows App (.exe)" /></a>
-    <a href="docs/linux.md"><img src="https://img.shields.io/badge/Linux-x86__64%20(.run)-f59e0b?style=flat-square&logo=linux&logoColor=white" alt="Linux App (.run)" /></a>
-    <a href="https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Android.apk"><img src="https://img.shields.io/badge/Phone-Android%20(.apk%20%2F%20ADB)-65a30d?style=flat-square&logo=android&logoColor=white" alt="Android Phone" /></a>
+    <a href="https://github.com/xingkonglxl/miniskydive-robotics/tree/main/miniskydive"><img src="https://img.shields.io/badge/macOS-source-0ea5e9?style=flat-square&logo=apple&logoColor=white" alt="macOS source" /></a>
+    <a href="docs/windows.md"><img src="https://img.shields.io/badge/Windows-source-0078d4?style=flat-square&logo=windows11&logoColor=white" alt="Windows source" /></a>
+    <a href="docs/linux.md"><img src="https://img.shields.io/badge/Linux-source-f59e0b?style=flat-square&logo=linux&logoColor=white" alt="Linux source" /></a>
+    <a href="docs/phone.md"><img src="https://img.shields.io/badge/Phone-source-65a30d?style=flat-square&logo=android&logoColor=white" alt="Android source" /></a>
     <br />
     <a href="plugin/skydive-computer-use"><img src="https://img.shields.io/badge/Plugin%20%26%20Skill-MCP%20%2F%20SKILL.md-7c3aed?style=flat-square" alt="MCP Plugin & Skill" /></a>
     <a href="#open-api-configuration-url-model--token"><img src="https://img.shields.io/badge/API-HTTP%20VLM%20%C2%B7%20OpenAI%20Realtime%20%C2%B7%20Gemini%20Live-334155?style=flat-square" alt="HTTP VLM & Realtime API" /></a>
@@ -17,6 +17,13 @@
     <strong>English</strong> &nbsp;|&nbsp; <a href="README.zh-CN.md">简体中文</a>
   </p>
 </div>
+
+> **Modified by MiniSkydive Robotics Lab:** This `miniskydive/` directory is based on
+> [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) `19013b5`
+> ([Apache-2.0](LICENSE)), with local modifications and selective syncs from upstream
+> `dcd095a` ([`UPSTREAMS.md`](../UPSTREAMS.md)). This repository publishes no signed or
+> prebuilt desktop/Android binaries; upstream binaries and demo assets do not include these
+> changes.
 
 <p align="center">
   [<a href="https://miniskydive.github.io">🌐 Project Homepage</a>] &nbsp;|&nbsp; [<a href="https://youtu.be/8TUHeB0NAtU">📽️ Demo Video (English)</a>] &nbsp;|&nbsp; [<a href="https://youtu.be/d3icdHYXgNI">📽️ 演示视频（中文）</a>]
@@ -45,21 +52,21 @@ https://github.com/user-attachments/assets/1f8a1316-9ca6-4552-9b19-08eb231611d2
   <img src="assets/method.svg" alt="MiniSkydive Method Overview" width="100%" />
 </p>
 
-- **Real-Time Streaming (Act Before You Finish)**: Listens to your voice and watches screen changes continuously — starting actions before you finish speaking, reacting automatically when the screen updates, and stopping immediately whenever you interrupt.
-- **Fast Action &amp; Deep Planning**: Fast mode executes GUI actions and voice replies immediately without thinking delay; planning mode checks whether the task actually succeeded, recalls past screens, and runs shell tools while new frames keep recording in the background.
-- **Computer Memory**: *The boundary of memory is the boundary of your computer* — breaking app silos so anything accessible on your Mac (browsers, local files, docs, chats, terminals, and IDEs) can be remembered and recalled by time range.
+- **Real-Time Streaming**: Listens to voice and watches screen changes, and can begin actions while speech is still finishing or stop when interrupted.
+- **Fast Action &amp; Deep Planning**: Fast mode prioritizes immediate GUI actions and replies; planning mode can check task results and recall earlier frames while recording continues.
+- **Computer Memory**: Recall previously recorded screen and conversation content by time range when enabled. The repository config disables persistent desktop memory, startup restoration, and shell tools by default.
 
 <br />
 
 ## Open API Configuration (URL, Model &amp; Token)
 
-Bring **any OpenAI-compatible HTTP Vision LLM**, **OpenAI Realtime WebSocket API**, or **Google Gemini Live WebSocket API**, plus toggleable **Virtual AI Cursor** (`↖ AI` pointer glide indicator). Configure your **Protocol Mode**, **URL**, **Model**, and **API Token** in whichever way fits your workflow:
+Connect an **OpenAI-compatible HTTP Vision LLM** (with the matching wire dialect or a local adapter), **OpenAI Realtime WebSocket API**, or **Google Gemini Live WebSocket API**, plus toggleable **Virtual AI Cursor** (`↖ AI` pointer glide indicator). Configure **Protocol Mode**, **URL**, **Model**, and **API Token**:
 
 | Method | How to Configure |
 | :--- | :--- |
-| **Desktop App UI (`macOS` / `Windows` / `Linux`)** | Click **`⚙`** on the Floating Bar (or **Settings → API &amp; Model** on macOS) → select **HTTP VLM**, **OpenAI Realtime**, or **Gemini Live**, toggle **Virtual AI Cursor**, enter **URL**, **Model**, and **API Token** → **Save &amp; Apply** (hot-switches live without restart) |
-| **Local `.env.local`** | `cp .env.example .env.local` and set `SKYDIVE_API_BASE_URL`, `SKYDIVE_MODEL`, `SKYDIVE_API_TOKEN` *(git-ignored)* |
-| **Project [`config.toml`](config.toml)** | Edit `dialect` (`deepseek` / `openai_realtime` / `gemini_live`), `base_url`, `model`, and `virtual_cursor` under `[llm]` and `[agent]` |
+| **Desktop App UI (`macOS` / `Windows` / `Linux`)** | Click **`⚙`** on the Floating Bar (or **Settings → API &amp; Model** on macOS) → select **HTTP VLM**, **OpenAI HTTP**, **OpenAI Realtime**, or **Gemini Live**, enter the service settings → **Save &amp; Apply** |
+| **Local `.env.local`** | `cp -n .env.example .env.local` and set `SKYDIVE_API_BASE_URL`, `SKYDIVE_MODEL`, `SKYDIVE_API_TOKEN` *(git-ignored)* |
+| **Project [`config.toml`](config.toml)** | Local development settings; release scripts copy the credential-free [`config.example.toml`](config.example.toml) instead |
 | **Runtime HTTP API** | Live-switch without restarting via `GET` / `POST http://127.0.0.1:8790/v1/config` |
 
 ```bash
@@ -75,7 +82,7 @@ curl -X POST http://127.0.0.1:8790/v1/config \
     "asr": { "mode": "local" }
   }'
 
-# Example 2: Full-duplex OpenAI Realtime API (or dialect="gemini_live" for Gemini Live)
+# Example 2: Full-duplex OpenAI Realtime API (Gemini Live needs its own WS URL, model, and API key)
 curl -X POST http://127.0.0.1:8790/v1/config \
   -H "Content-Type: application/json" \
   -d '{
@@ -88,9 +95,10 @@ curl -X POST http://127.0.0.1:8790/v1/config \
 ```
 
 > **Model &amp; Protocol Support:**
-> - **HTTP Vision Reasoning LLM (`dialect: "deepseek"`)**: Supports any OpenAI-compatible `/v1/chat/completions` vision model (`image_url`).
+> - **HTTP Vision Reasoning LLM (`dialect: "deepseek"` or `"openai"`)**: Sends OpenAI-style image inputs (`image_url`), but vendor extensions and streaming behavior vary. Use the matching dialect or a local adapter when an endpoint rejects optional fields.
 > - **Realtime Full-Duplex Streaming (`openai_realtime` / `gemini_live`)**: Native bidirectional WebSocket streaming for **OpenAI Realtime API** (`/v1/realtime`) and **Google Gemini Live API** (`BidiGenerateContent`, e.g. `gemini-2.0-flash-live-001`, with automatic `contextWindowCompression` and `sessionResumption`), compatible out of the box with Windows System Proxy (Clash / v2rayN).
-> - **Speech Recognition (ASR)**: Ships with **built-in on-device streaming ASR (`SenseVoice-Small int8`)** enabled by default (~20 ms partial latency, zero ASR API key required), or switch to **Remote API** anytime (and bypassed automatically when using native Realtime voice streaming).
+> - **Gemini Live**: Changing `dialect` alone is not sufficient. Set `url` to a Gemini `BidiGenerateContent` WebSocket endpoint (for example `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`), use a Gemini Live model such as `gemini-2.0-flash-live-001`, and supply the matching API key.
+> - **Speech Recognition (ASR)**: Local `SenseVoice-Small int8` is the default (no ASR key); **Remote API** and native Realtime voice streaming are also available. First local use may download and verify SenseVoice in a source checkout when uncached. Missing or unloadable Silero VAD falls back to `energy`; pure offline use and a fixed `20 ms` latency are not guaranteed.
 
 <br />
 
@@ -102,26 +110,26 @@ curl -X POST http://127.0.0.1:8790/v1/config \
     <td align="center" width="20%">
       <img src="assets/platforms/macos.svg" width="38" height="38" alt="macOS" /><br />
       <strong>macOS</strong><br />
-      <sub>✓ Available</sub><br />
-      <a href="https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-macOS-arm64.dmg">Apple Silicon (.dmg)</a>
+      <sub>Build from source</sub><br />
+      <a href="../README.md#miniskydive">Source build instructions</a>
     </td>
     <td align="center" width="20%">
       <img src="assets/platforms/windows.svg" width="38" height="38" alt="Windows" /><br />
       <strong>Windows</strong><br />
-      <sub>✓ Available</sub><br />
-      <a href="https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Windows-x64-Setup.exe">Windows 10/11 (.exe)</a> · <a href="docs/windows.md">Guide</a>
+      <sub>Build from source</sub><br />
+      <a href="../README.md#miniskydive">Source build instructions</a> · <a href="docs/windows.md">Guide</a>
     </td>
     <td align="center" width="20%">
       <img src="assets/platforms/linux.svg" width="38" height="38" alt="Linux" /><br />
       <strong>Linux</strong><br />
-      <sub>✓ Available</sub><br />
-      <a href="https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Linux-x86_64.run">Linux x86_64 (.run)</a> · <a href="docs/linux.md">Guide</a>
+      <sub>Build from source</sub><br />
+      <a href="../README.md#miniskydive">Source build instructions</a> · <a href="docs/linux.md">Guide</a>
     </td>
     <td align="center" width="20%">
       <img src="assets/platforms/android.svg" width="38" height="38" alt="Phone" /><br />
       <strong>Phone</strong><br />
-      <sub>✓ Android App &amp; ADB</sub><br />
-      <a href="https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Android.apk">Android (.apk)</a> · <a href="docs/phone.md">Guide</a>
+      <sub>Build from source</sub><br />
+      <a href="../README.md#miniskydive">Source build instructions</a> · <a href="docs/phone.md">Guide</a>
     </td>
     <td align="center" width="20%">
       <img src="assets/platforms/plugin.svg" width="38" height="38" alt="Skill & Plugin" /><br />
@@ -133,31 +141,41 @@ curl -X POST http://127.0.0.1:8790/v1/config \
 </table>
 </div>
 
-**Option 1 · Native App Installers (macOS `.dmg`, Windows `.exe`, Linux `.run`)**
+**Distribution status**
 
-- **macOS 14+ (Apple Silicon)**: Download [**`MiniSkydive-macOS-arm64.dmg`**](https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-macOS-arm64.dmg), drag `MiniSkydive.app` into **Applications**, launch it, and configure your model in **Settings → API &amp; Model** (local `SenseVoice-Small int8` ASR runs out of the box).
-- **Windows 10/11 (x64)**: Download [**`MiniSkydive-Windows-x64-Setup.exe`**](https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Windows-x64-Setup.exe) (or portable [`.zip`](https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Windows-x64.zip)), double-click to install &amp; launch, then click **`⚙`** on the Floating Bar to pick **HTTP VLM / OpenAI Realtime / Gemini Live**, enter your API Key, and toggle **Virtual AI Cursor** (see [Windows Guide](docs/windows.md)).
-- **Linux (x86_64)**: Download [**`MiniSkydive-Linux-x86_64.run`**](https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Linux-x86_64.run) (or portable [`.tar.gz`](https://github.com/MiG-NJU/MiniSkydive/releases/latest/download/MiniSkydive-Linux-x86_64.tar.gz)) and run `chmod +x MiniSkydive-Linux-x86_64.run && ./MiniSkydive-Linux-x86_64.run` (see [Linux Guide](docs/linux.md)).
+This repository currently publishes no signed or prebuilt desktop/Android installers.
+Upstream binaries do not contain this fork's changes and should not be mixed with it.
+Build locally from source below, or build a package from `app/scripts/`, `windows/`, or
+`linux/`. Release scripts copy `config.example.toml`, include `LICENSE` and this README,
+and reject literal credentials in the template; built artifacts still need a full
+third-party-license review before redistribution.
 
-**Option 2 · Build &amp; Run from Source**
+**Build &amp; Run from Source**
 
-**Requirements:** macOS 14+ (Apple Silicon recommended), Xcode Command Line Tools (`xcode-select --install`), Python 3.11+ (or `uv`), and any OpenAI-compatible **vision-capable** LLM API.
+**Requirements:** macOS 14+ (Apple Silicon recommended), Xcode Command Line Tools (`xcode-select --install`), Python 3.11+ (or `uv`), and a configured OpenAI-compatible **vision-capable** LLM API.
 
 ```bash
-git clone https://github.com/MiG-NJU/MiniSkydive.git
-cd MiniSkydive
+git clone https://github.com/xingkonglxl/miniskydive-robotics.git
+cd miniskydive-robotics/miniskydive
 
 # 1. Install dependencies & build the native macOS app
 ./install.sh
 
 # 2. Configure your API Base URL, Model & Token (or enter them directly in the App UI)
-cp .env.example .env.local
+cp -n .env.example .env.local
 
 # 3. Launch MiniSkydive
 ./start_app.sh
 ```
 
-> On first launch, grant `MiniSkydive` **Microphone**, **Accessibility**, and **Screen Recording** permissions in *System Settings → Privacy &amp; Security*. (For ad-hoc signed `.dmg` builds, drag `MiniSkydive.app` to **Applications** first; if macOS Gatekeeper blocks first launch, click **Open Anyway** in *System Settings → Privacy &amp; Security* or run `xattr -cr /Applications/MiniSkydive.app`.)
+The macOS scripts create and use this directory's own `.venv` (`miniskydive/.venv` in a
+repository checkout), separate from the repository-root environment used by shared tests and
+benchmarks. On first launch, the app starts in rehearsal mode. **Drive mode** is saved across
+restarts, so check the toggle and enable it explicitly before real desktop control. Use the
+microphone toggle to control listening. Source builds do not bundle model weights unless you
+run a packaging script.
+
+> On first launch, grant `MiniSkydive` **Microphone**, **Accessibility**, and **Screen Recording** permissions in *System Settings → Privacy &amp; Security*. (For ad-hoc signed `.dmg` builds, drag `MiniSkydive.app` to **Applications** first; if macOS Gatekeeper blocks first launch, click **Open Anyway** in *System Settings → Privacy &amp; Security*.)
 
 <br />
 
@@ -166,9 +184,9 @@ cp .env.example .env.local
 | Shortcut | Action | Command | Purpose |
 | :--- | :--- | :--- | :--- |
 | `Esc` | Clear screen ink and exit Draw mode, or stop the current task | `./start_app.sh` | Launch agent &amp; menu bar app |
-| `Esc × 2` | Pause 7×24 listening | `./start_app.sh doctor` | Check endpoints &amp; permissions |
-| `⌃Space` | Mute / unmute mic | `./start_app.sh stop` | Stop app &amp; local runtime |
-| `⌥Space` | Toggle control panel | `.venv/bin/pytest -v` | Run test suite |
+| `Esc × 2` | Pause 7×24 listening | `./start_app.sh doctor` | Check local config, VAD, and permissions |
+| `⌃Space` | Mute / unmute mic | `./start_app.sh stop` | Quit this repository's app; stop foreground processes with Ctrl+C |
+| `⌥Space` | Toggle control panel | [Root test setup](../README.md#miniskydive) | Tests and shared benchmark venv |
 | `⌥D` | Toggle drawing on screen | `./app/scripts/bundle.sh` | Rebuild the macOS app |
 
 Click the paintbrush on the floating bar (or press `⌥D`) to draw on screen with a Metal pen or marker, change colors, clear ink, or optionally route replies to the bottom caption bar. Explicit `caption` overlays always display in the bottom bar (Liquid Glass on macOS 26, blurred backdrop on macOS 14–15), while standard voice/reply cards keep the default floating bar UX.
@@ -183,4 +201,29 @@ We gratefully acknowledge **SkyDive** for its pioneering work and inspiration in
 
 ## License
 
-This project is released under the [Apache-2.0 License](LICENSE).
+The imported [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) tree and derived
+files retain the [Apache-2.0 License](LICENSE). Original code and documentation added by
+MiniSkydive Robotics Lab (xingkonglxl) are also licensed under Apache-2.0; see
+[`UPSTREAMS.md`](../UPSTREAMS.md), which is at the repository root in source and beside
+this README in the macOS package. Bundled speech assets and runtime components retain their
+separate terms in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+## Data and Privacy
+
+Configured vision endpoints receive task text, screenshots, and relevant conversation
+history. If a fallback endpoint is configured, requests can be sent there too. Remote
+ASR and realtime voice services receive audio.
+
+Desktop settings store API keys as **plaintext** local files rather than in a system
+keychain: macOS uses `~/Library/Application Support/Skydive-Agent/credentials.json`,
+Windows uses `%LOCALAPPDATA%\MiniSkydive\settings.json`, and Linux uses
+`$XDG_CONFIG_HOME/miniskydive/settings.json` (default `~/.config/miniskydive/settings.json`).
+Changing the service URL requires entering the key again; legacy macOS entries that were
+not bound to an endpoint also require one-time re-entry. API keys may instead come from
+the environment, `.env.local`, or a bridge token file outside the repository.
+
+Session history, captured frames, and controlled benchmark records stay under the configured
+`runs_dir` or `--out-dir`. The native macOS launcher also writes backend output to
+`~/Library/Logs/Skydive-Agent/brain.log` (override the directory with `SKYDIVE_LOG_DIR`), while
+the Linux/Windows Go launchers write `brain.log` and `client.log` under `runs/` in their
+installation directory. Inspect these records and logs before sharing.

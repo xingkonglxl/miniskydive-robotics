@@ -1,9 +1,10 @@
-"""Zero-dependency MCP (Model Context Protocol) Stdio server for Skydive-Agent macOS computer-use.
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
+"""Cross-platform computer-use server over stdio, without an MCP SDK dependency.
 
-Exposes Skydive-Agent's native macOS screen capture, Quartz mouse/keyboard/drawing
-primitives, app/URL launching, and optional daemon task delegation over standard
+Exposes Skydive-Agent's screen capture, native mouse/keyboard/drawing primitives,
+app/URL launching, and optional daemon task delegation over standard
 JSON-RPC 2.0 stdio so Antigravity, Codex, Claude Code, and any MCP agent harness
-can use macOS computer-use directly as an MCP toolset.
+can use computer-use directly as an MCP toolset.
 """
 from __future__ import annotations
 
@@ -37,7 +38,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "computer_screenshot",
         "description": (
-            "Capture the current screen (macOS desktop, Windows 10/11 desktop, or connected Android phone via ADB) "
+            "Capture the current screen (macOS, Windows 10/11, or Linux desktop, or a connected Android phone via ADB) "
             "as a JPEG image and return its exact pixel resolution (W x H). Use the returned W x H pixel coordinates "
             "directly with `computer_action`."
         ),
@@ -60,7 +61,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "target": {
                     "type": "string",
-                    "description": "Optional target device override: 'auto' (default host OS), 'macos', 'windows', or 'android'/'phone'.",
+                    "description": "Optional target device override: 'auto' (default host OS), 'macos', 'windows', 'linux', or 'android'/'phone'.",
                 },
                 "adb_serial": {
                     "type": "string",
@@ -72,7 +73,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "computer_action",
         "description": (
-            "Execute one or more GUI/touch commands on macOS, Windows 10/11, or Android Phone (ADB) in pixel coordinates "
+            "Execute one or more GUI/touch commands on macOS, Windows 10/11, Linux, or Android Phone (ADB) in pixel coordinates "
             "matching the latest screenshot. "
             "Supported lines: `click X Y [left|right|middle]`, `double_click X Y`, `right_click X Y`, `move X Y`, "
             "`drag X1 Y1 X2 Y2`, `stroke X1 Y1 X2 Y2 ...`, `circle CX CY R`, `ellipse CX CY RX RY [ANGLE]`, "
@@ -111,7 +112,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "target": {
                     "type": "string",
-                    "description": "Optional target device override: 'auto', 'macos', 'windows', or 'android'/'phone'.",
+                    "description": "Optional target device override: 'auto', 'macos', 'windows', 'linux', or 'android'/'phone'.",
                 },
                 "adb_serial": {
                     "type": "string",
@@ -123,7 +124,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "computer_open",
-        "description": "Open an application by name/package or open a URL on macOS, Windows, or Android Phone.",
+        "description": "Open an application by name/package or open a URL on macOS, Windows, Linux, or Android Phone.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -131,7 +132,7 @@ TOOLS: list[dict[str, Any]] = [
                 "url": {"type": "string", "description": "HTTP(S) URL to open directly."},
                 "return_screenshot": {"type": "boolean", "default": True},
                 "settle_ms": {"type": "integer", "default": 400},
-                "target": {"type": "string", "description": "Optional target device override: 'auto', 'macos', 'windows', or 'android'/'phone'."},
+                "target": {"type": "string", "description": "Optional target device override: 'auto', 'macos', 'windows', 'linux', or 'android'/'phone'."},
                 "adb_serial": {"type": "string", "description": "Optional ADB device serial when `target` is 'android'/'phone'."},
             },
         },

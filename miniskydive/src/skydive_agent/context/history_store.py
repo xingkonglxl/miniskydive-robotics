@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Persistent dual-format session memory (`history.txt` + structured `events.jsonl` + `frames/`).
 
 Every initial screenshot, post-action screenshot, user utterance/text, streamed

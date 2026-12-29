@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Tests for streaming partial VAD/ASR and speculative fast-model early execution."""
 from __future__ import annotations
 

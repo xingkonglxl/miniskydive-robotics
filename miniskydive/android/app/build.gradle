@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
@@ -22,29 +23,11 @@ android {
         noCompress 'onnx'
     }
 
-    signingConfigs {
-        release {
-            def ksFile = file("../keystore/miniskydive-release.jks")
-            if (ksFile.exists()) {
-                storeFile ksFile
-                storePassword "miniskydive"
-                keyAlias "miniskydive"
-                keyPassword "miniskydive"
-                enableV1Signing true
-                enableV2Signing true
-                enableV3Signing true
-            }
-        }
-    }
-
     buildTypes {
         release {
+            // Release artifacts are unsigned by default; configure production signing externally.
             minifyEnabled false
             shrinkResources false
-            def ksFile = file("../keystore/miniskydive-release.jks")
-            if (ksFile.exists()) {
-                signingConfig signingConfigs.release
-            }
         }
         debug {
             applicationIdSuffix ".debug"

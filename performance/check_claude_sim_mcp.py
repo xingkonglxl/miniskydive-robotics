@@ -12,7 +12,7 @@ import time
 from contextlib import redirect_stdout
 from datetime import datetime
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 from types import SimpleNamespace
 
 from mcp import ClientSession, StdioServerParameters, stdio_client
@@ -190,9 +190,11 @@ def check_goal_contract():
     assert custom in prompt
     assert "黑碗" not in prompt and "白盘" not in prompt
     assert "set_goal(goal=...)" in prompt and "不要为了换目标 reset" in prompt
+    assert "以新回执的 finish_instruction 为准" in prompt
     assert "目标达成后保持夹紧" not in prompt
     keep = task("spatial03", goal=custom, hold=True)
     assert "目标达成后保持夹紧" in keep
+    assert "以新回执的 finish_instruction 为准" in keep
     continuing = task("lift_pot", goal="保持水平放回桌面", initialized=True)
     assert "reset" not in continuing and "set_goal" not in continuing
     assert "目标达成后保持夹紧" not in continuing
@@ -484,6 +486,7 @@ async def check_goal_switching(client):
     switched = await capture(client, "set_goal", goal=first_goal)
     assert switched["scene"] == "spatial03" and switched["goal"] == first_goal
     assert switched["goal_changed"] and switched["layout_reset"] is False
+    assert "结束时依据当前目标语义" in switched["finish_instruction"]
     assert switched["batches"] == 0 and switched["elapsed_ms"] == 0
     assert switched["frame_seq"] == 1 and switched["hold"] is None
     assert math.dist(switched["xyz_mm"], moved["xyz_mm"]) < 0.5
@@ -676,6 +679,7 @@ async def check_dual_arm(client):
     assert lifted["hold"] is True
     changed = await capture(client, "set_goal", goal="保持当前高度并松开双爪")
     assert changed["hold"] is None and changed["frame_seq"] == 1
+    assert "结束时依据当前目标语义" in changed["finish_instruction"]
     for side in ("left", "right"):
         assert_displacement(lifted, changed, side, [0, 0, 0])
         assert 30 < arm_pose(changed, side)[1] < 42
@@ -734,6 +738,10 @@ def check_launcher_views():
     ):
         payload, args = printed(scene, view)
         argv = payload["claude_argv"]
+        assert (
+            Path(payload["cwd"]).absolute()
+            == (Path(gettempdir()) / "claude-sim-run").absolute()
+        )
         assert argv[argv.index("--model") + 1] == REQUESTED_MODEL
         assert "--settings" not in argv
         assert args[args.index("--view") + 1] == view

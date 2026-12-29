@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 import Foundation
 
 /// Locates, bootstraps (for standalone DMG installs), and manages the local Python
@@ -55,6 +56,26 @@ public final class BrainLauncher {
 
     public static var installRecordURL: URL {
         supportDirectoryURL.appendingPathComponent("brain.json")
+    }
+
+    private static func openLogHandle() throws -> FileHandle {
+        let fm = FileManager.default
+        let customDirectory = !(ProcessInfo.processInfo.environment["SKYDIVE_LOG_DIR"] ?? "").isEmpty
+        try fm.createDirectory(
+            at: logDirectoryURL, withIntermediateDirectories: true,
+            attributes: customDirectory ? nil : [.posixPermissions: 0o700]
+        )
+        if !customDirectory {
+            try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: logDirectoryURL.path)
+        }
+        let url = brainLogURL
+        if !fm.fileExists(atPath: url.path) {
+            fm.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
+        }
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        return handle
     }
 
     private let lock = NSLock()
@@ -179,13 +200,7 @@ public final class BrainLauncher {
                 at: URL(fileURLWithPath: plan.workingDirectory, isDirectory: true),
                 withIntermediateDirectories: true
             )
-            try FileManager.default.createDirectory(at: Self.logDirectoryURL, withIntermediateDirectories: true)
-            let logURL = Self.brainLogURL
-            if !FileManager.default.fileExists(atPath: logURL.path) {
-                FileManager.default.createFile(atPath: logURL.path, contents: nil)
-            }
-            let logHandle = try FileHandle(forWritingTo: logURL)
-            try logHandle.seekToEnd()
+            let logHandle = try Self.openLogHandle()
 
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: plan.pythonExecutable)
@@ -206,7 +221,7 @@ public final class BrainLauncher {
             if (env["LANG"] ?? "").isEmpty {
                 env["LANG"] = "en_US.UTF-8"
             }
-            for (k, v) in extraEnv where !v.isEmpty {
+            for (k, v) in extraEnv {
                 env[k] = v
             }
             proc.environment = env
@@ -265,13 +280,7 @@ public final class BrainLauncher {
                 proc.executableURL = URL(fileURLWithPath: "/bin/bash")
                 proc.arguments = [scriptPath, supportDir]
                 do {
-                    try FileManager.default.createDirectory(at: Self.logDirectoryURL, withIntermediateDirectories: true)
-                    let logURL = Self.brainLogURL
-                    if !FileManager.default.fileExists(atPath: logURL.path) {
-                        FileManager.default.createFile(atPath: logURL.path, contents: nil)
-                    }
-                    let handle = try FileHandle(forWritingTo: logURL)
-                    try handle.seekToEnd()
+                    let handle = try Self.openLogHandle()
                     proc.standardOutput = handle
                     proc.standardError = handle
                     try proc.run()

@@ -183,6 +183,91 @@ const motion = (id) => '[data-motion="' + id + '"]';
       assert.equal(await p.isVisible('#message'), false);
     }
     console.log('PASS linked grippers, lift, Esc, switch, shuffle, reset');
+
+    const slider = p.locator('.panel.left .grip input[type="range"]');
+    const moveSlider = async (fraction) => {
+      const box = await slider.boundingBox();
+      await p.mouse.move(box.x + box.width * fraction, box.y + box.height / 2);
+    };
+    await moveSlider(0.3);
+    await p.mouse.down();
+    await moveSlider(0.5);
+    await p.mouse.up();
+    const moved = (await state()).left.gripperMm;
+    near(moved, 40, 2);
+    await slider.press('ArrowLeft');
+    near((await state()).left.gripperMm, moved - 1, 0.6);
+    console.log('PASS gripper range via mouse and keyboard');
+
+    const beforeCancel = await reset();
+    await p.evaluate(() => {
+      const key = document.querySelector('[data-motion="left-Y+"]');
+      key.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 91, bubbles: true }));
+      key.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 91, bubbles: true }));
+    });
+    await paint();
+    const afterCancel = await state();
+    assert.equal(afterCancel.revision, beforeCancel.revision);
+    near(delta(beforeCancel, afterCancel, 'left', 1), 0);
+    assert.equal(await p.locator('.held').count(), 0);
+    console.log('PASS pointercancel removes queued dual button action');
+
+    await p.click('#sync');
+    await p.fill('#leftXYZ', '5 6 7');
+    await p.click('#editGoal');
+    await p.fill('#goalInput', '保留的编辑草稿');
+    const beforeBadSeed = await state();
+    await assert.rejects(p.evaluate(() => skydive.selectScene('breakfast', -1)), /布局编号/);
+    assert.equal((await state()).revision, beforeBadSeed.revision);
+    assert.equal(await p.getAttribute('#sync', 'aria-pressed'), 'true');
+    assert.equal(await p.inputValue('#leftXYZ'), '5 6 7');
+    assert(await p.isVisible('#goalInput'));
+    assert.equal(await p.inputValue('#goalInput'), '保留的编辑草稿');
+    await p.click('#goalCancel');
+    await p.click('#sync');
+    console.log('PASS rejected layout seed preserves sync, vectors and goal draft');
+
+    const holdSlider = async () => {
+      await moveSlider(0.4);
+      await p.mouse.down();
+      assert(Number(await slider.inputValue()) < 50, 'the drag should have a pending draft');
+    };
+    const releaseSlider = async (switched) => {
+      const measured = Math.round(switched.left.gripperMm);
+      assert.equal(Number(await slider.inputValue()), measured);
+      await p.keyboard.press('Shift');
+      await moveSlider(0.25);
+      await p.mouse.up();
+      await paint();
+      assert.equal(Number(await slider.inputValue()), measured);
+      assert.equal((await state()).revision, switched.revision, 'stale slider or button action');
+    };
+    await holdSlider();
+    await releaseSlider(await step({ left: { gripper: -10 } }));
+    for (const method of ['selectScene', 'randomize', 'reset']) {
+      await p.click('#sync');
+      await p.fill('#leftXYZ', '7 0 0');
+      await p.fill('#rightXYZ', '7');
+      await p.press('#rightXYZ', 'Enter');
+      assert(await p.isVisible('#message'));
+      await holdSlider();
+      const switched = await p.evaluate((method) => {
+        // Queue a long press and interrupt it before the next animation frame.
+        const key = document.querySelector('[data-motion="left-Y+"]');
+        key.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 77 }));
+        return method === 'selectScene' ? skydive.selectScene('breakfast') : skydive[method]();
+      }, method);
+      await releaseSlider(switched);
+      assert.equal(switched.sceneId, 'breakfast');
+      assert.equal(await p.locator('.held').count(), 0);
+      assert.equal(await p.getAttribute('#sync', 'aria-pressed'), 'false');
+      assert.equal(await p.inputValue('#leftXYZ'), '');
+      assert.equal(await p.inputValue('#rightXYZ'), '');
+      assert.equal(await p.isVisible('#message'), false);
+      await p.press('#leftXYZ', 'Enter');
+      assert.equal((await state()).revision, switched.revision, 'stale action after ' + method);
+    }
+    console.log('PASS external API clears pending slider, buttons, XYZ, warnings and linked state');
     for (const [width, height] of [
       [1440, 900],
       [1280, 720],

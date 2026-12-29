@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Post-action low-thinking JSON reflector sharing 100% of the append-only 32K KV-cache prefix."""
 
 from __future__ import annotations

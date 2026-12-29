@@ -1,4 +1,7 @@
-"""Exercise installed MiniSkydive's WebSocket with synthetic audio/frames only."""
+"""Check the installed WebSocket workflow with synthetic speech and frames.
+
+The session reports the configured model, not the actual model or service tier.
+"""
 
 import asyncio
 import base64
@@ -14,7 +17,7 @@ import httpx
 import websockets
 from PIL import Image, ImageDraw, ImageFont
 
-from verify_models import APP
+from verify_models import APP, require
 
 sys.path.insert(0, str(APP.parent / "asr-test"))
 from skydive_agent.api.skydive_session import MEDIA_HEADER, resample_pcm16
@@ -28,7 +31,10 @@ BLUE_PHRASE = "点击蓝色按钮"
 def card(after, side):
     img = Image.new("RGB", (800, 480), "white")
     d = ImageDraw.Draw(img)
-    font = ImageFont.load_default(size=27)
+    try:
+        font = ImageFont.load_default(size=27)
+    except TypeError:  # Pillow < 10.1 has no size argument.
+        font = ImageFont.load_default()
     d.text(
         (50, 30),
         "Button test   /   " + ("SUCCESS: BLUE BUTTON CLICKED" if after else "READY"),
@@ -64,6 +70,11 @@ def card_message(side, text, after=False):
 
 def hit(side, x, y):
     return 80 + 400 * side <= x <= 320 + 400 * side and 170 <= y <= 310
+
+
+def provider_matches(provider, model):
+    dialect, _, configured = provider.partition(":")
+    return bool(dialect) and configured == model
 
 
 async def speech(ws, audio):
@@ -125,9 +136,13 @@ async def trial(model, side, port, audio):
             displays=[{"id": 11}],
         )
         created = json.loads(await ws.recv())
-        assert (
-            created["type"] == "session.created"
-            and model in created["data"]["provider"]
+        session = created.get("data") or {}
+        provider = str(session.get("provider") or "")
+        require(
+            created.get("type") == "session.created"
+            and provider_matches(provider, model)
+            and session.get("mode") == "dry-run",
+            f"演练会话未按请求模型 {model} 建立或未进入演练模式",
         )
 
         async def frame(after, seq):
@@ -165,6 +180,35 @@ async def trial(model, side, port, audio):
     return r
 
 
+def validate_switch_response(response, model):
+    require(response.status_code == 200, f"切换模型 HTTP {response.status_code}")
+    payload = response.json()
+    require(
+        isinstance(payload, dict),
+        f"切换模型回执无效，期望 {model}",
+    )
+    require(
+        payload.get("model") == model,
+        f"切换模型回执不一致，期望 {model}",
+    )
+
+
+def ensure_results(results):
+    require(bool(results), "未产生语音验证结果")
+    failed = [
+        str(r.get("model") or i + 1)
+        for i, r in enumerate(results)
+        if not (
+            r.get("hit")
+            and r.get("correct_zh")
+            and isinstance(r.get("actions"), list)
+            and r["actions"].count("click") == 1
+            and r.get("state") == "done"
+        )
+    ]
+    require(not failed, f"合成语音、点击或完成状态验证失败：{', '.join(failed)}")
+
+
 async def verify(port, audio):
     results = []
     async with httpx.AsyncClient(
@@ -188,7 +232,7 @@ async def verify(port, audio):
                     "asr": {"mode": "local"},
                 },
             )
-            assert c.json()["model"] == model
+            validate_switch_response(c, model)
 
         try:
             for side, model in enumerate(MODELS):
@@ -197,16 +241,11 @@ async def verify(port, audio):
                 (PERF / "voice-results.json").write_text(json.dumps(results, indent=2))
         finally:
             await switch(cfg["model"])
-    assert all(
-        r.get("hit")
-        and r.get("correct_zh")
-        and r["actions"].count("click") == 1
-        and r.get("state") == "done"
-        for r in results
-    )
+    ensure_results(results)
 
 
 async def main():
+    print("仅验证合成语音与截图的演练流程；模型名为请求值，未核验实际模型或服务档。")
     # Model changes apply to every connected client. Use the registered runtime
     # on a private, ephemeral loopback port so the user's GUI is never affected.
     import uvicorn
@@ -237,7 +276,7 @@ async def main():
             async with asyncio.timeout(15):
                 while not server.started and not job.done():
                     await asyncio.sleep(0.05)
-            assert server.started
+            require(server.started, "本地演练服务未在 15 秒内启动")
             await verify(sock.getsockname()[1], audio)
         finally:
             server.should_exit = True

@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 package launcher
 
 import (
@@ -6,12 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"miniskydive/launcher/backend"
 )
 
 const DefaultPort = 8790
@@ -88,51 +90,42 @@ func ExtractZipSafely(zipBytes []byte, destDir string, stripPrefix string) (int,
 	return written, nil
 }
 
-// WaitForHealth polls healthURL until HTTP 200 is returned or timeout expires.
-func WaitForHealth(healthURL string, timeout time.Duration, interval time.Duration) bool {
-	client := &http.Client{
-		Timeout:   900 * time.Millisecond,
-		Transport: &http.Transport{Proxy: nil},
-	}
-	deadline := time.Now().Add(timeout)
-	for {
-		resp, err := client.Get(healthURL)
-		if err == nil {
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return true
-			}
-		}
-		if time.Now().After(deadline) {
-			return false
-		}
-		time.Sleep(interval)
-	}
-}
-
 // BuildBrainArgs constructs the CLI arguments for `skydive_agent.cli serve`.
-func BuildBrainArgs(rootDir string, target string, port int) []string {
+func BuildBrainArgs(rootDir string, target string, port int, live bool) []string {
 	if target == "" {
 		target = "windows"
+	}
+	mode := "--dry-run"
+	if live {
+		mode = "--live"
 	}
 	return []string{
 		"-m", "skydive_agent.cli", "serve",
 		"--config", filepath.Join(rootDir, "config.toml"),
 		"--target", target,
-		"--live",
+		mode,
 		"--host", "127.0.0.1",
 		"--port", fmt.Sprintf("%d", port),
 	}
 }
 
 // BuildClientArgs constructs the CLI arguments for `windows/miniskydive_win.py`.
-func BuildClientArgs(rootDir string, port int, ownsBackend bool) []string {
+func BuildClientArgs(rootDir string, port int, ownsBackend, freshBackend bool, target string, live bool) []string {
 	args := []string{
 		filepath.Join(rootDir, "windows", "miniskydive_win.py"),
 		"--url", fmt.Sprintf("ws://127.0.0.1:%d/v1/session", port),
 	}
 	if ownsBackend {
 		args = append(args, "--owns-backend")
+	}
+	if freshBackend {
+		args = append(args, "--fresh-backend")
+	}
+	if target != "" {
+		args = append(args, "--target", target)
+	}
+	if live {
+		args = append(args, "--live")
 	}
 	return args
 }
@@ -172,41 +165,39 @@ func ResolveInstallDir() (string, error) {
 	return filepath.Join(home, "AppData", "Local", "Programs", "MiniSkydive"), nil
 }
 
-// LaunchApp boots first-time setup if needed, ensures the local brain server is running,
-// and launches the MiniSkydive Windows Floating Bar & Overlay.
-func LaunchApp(rootDir string, phoneMode bool, port int) error {
-	readyStamp := filepath.Join(rootDir, ".venv", ".miniskydive_win_ready")
-	pyw := filepath.Join(rootDir, ".venv", "Scripts", "pythonw.exe")
+// LaunchApp validates the bundled runtime, ensures the local brain server is
+// running, and launches the MiniSkydive Windows Floating Bar & Overlay.
+func LaunchApp(rootDir string, phoneMode bool, port int, live bool) error {
 	py := filepath.Join(rootDir, ".venv", "Scripts", "python.exe")
 
-	if _, err := os.Stat(readyStamp); err != nil || !fileExists(py) {
-		bootstrap := filepath.Join(rootDir, "runtime", "bootstrap.ps1")
-		cmd := exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", bootstrap)
-		cmd.Dir = rootDir
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("first-launch runtime setup failed: %w", err)
-		}
+	bootstrap := filepath.Join(rootDir, "runtime", "bootstrap.ps1")
+	setupCmd := exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", bootstrap)
+	setupCmd.Dir = rootDir
+	if err := setupCmd.Run(); err != nil {
+		return fmt.Errorf("Windows runtime validation/setup failed: %w", err)
+	}
+	if !fileExists(py) {
+		return fmt.Errorf("Windows runtime is missing %s after bootstrap", py)
 	}
 
-	// Prefer python.exe launched with CREATE_NO_WINDOW (zero console flash AND valid log streams;
-	// pythonw.exe leaves sys.stdout/sys.stderr detached on Windows which can break uvicorn/logging).
-	pythonBin := py
-	if !fileExists(pythonBin) {
-		pythonBin = pyw
-	}
+	// Launch python.exe with CREATE_NO_WINDOW: zero console flash and valid log streams.
+	// pythonw.exe leaves sys.stdout/sys.stderr detached, which can break uvicorn/logging.
 	logDir := filepath.Join(rootDir, "runs")
 	_ = os.MkdirAll(logDir, 0o755)
 
-	target := "windows"
+	target := ""
 	if phoneMode {
 		target = "android"
 	}
-	healthURL := fmt.Sprintf("http://127.0.0.1:%d/health", port)
 	pyEnv := append(os.Environ(), "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8", "PYTHONUNBUFFERED=1")
 	brainLogPath := filepath.Join(logDir, "brain.log")
-	ownsBackend := false
-	if !WaitForHealth(healthURL, 500*time.Millisecond, 100*time.Millisecond) {
-		brainCmd := exec.Command(pythonBin, BuildBrainArgs(rootDir, target, port)...)
+	ready, err := backend.Wait(port, 500*time.Millisecond)
+	if err != nil {
+		return err
+	}
+	freshBackend := !ready
+	if freshBackend {
+		brainCmd := exec.Command(py, BuildBrainArgs(rootDir, target, port, live)...)
 		brainCmd.Dir = rootDir
 		brainCmd.Env = pyEnv
 		var lf *os.File
@@ -225,9 +216,10 @@ func LaunchApp(rootDir string, phoneMode bool, port int) error {
 		if lf != nil {
 			_ = lf.Close()
 		}
-		if !WaitForHealth(healthURL, 30*time.Second, 250*time.Millisecond) {
-			if brainCmd.Process != nil {
-				_ = brainCmd.Process.Kill()
+		if ready, err := backend.Wait(port, 30*time.Second); !ready {
+			_ = brainCmd.Process.Kill()
+			if err != nil {
+				return err
 			}
 			tail := ReadLogTail(brainLogPath, 600)
 			if tail != "" {
@@ -235,8 +227,8 @@ func LaunchApp(rootDir string, phoneMode bool, port int) error {
 			}
 			return fmt.Errorf("MiniSkydive local runtime did not become ready on 127.0.0.1:%d within 30s (check %s)", port, brainLogPath)
 		}
-		ownsBackend = true
 	}
+	ownsBackend := freshBackend && !phoneMode
 
 	if phoneMode {
 		openCmd := exec.Command("cmd.exe", "/c", "start", "", fmt.Sprintf("http://127.0.0.1:%d/phone", port))
@@ -244,7 +236,7 @@ func LaunchApp(rootDir string, phoneMode bool, port int) error {
 		_ = openCmd.Start()
 	}
 
-	clientCmd := exec.Command(pythonBin, BuildClientArgs(rootDir, port, ownsBackend && !phoneMode)...)
+	clientCmd := exec.Command(py, BuildClientArgs(rootDir, port, ownsBackend, freshBackend, target, live)...)
 	clientCmd.Dir = rootDir
 	clientCmd.Env = pyEnv
 	var cf *os.File
@@ -254,7 +246,7 @@ func LaunchApp(rootDir string, phoneMode bool, port int) error {
 		clientCmd.Stderr = cf
 	}
 	ConfigureBackgroundProcess(clientCmd)
-	err := clientCmd.Start()
+	err = clientCmd.Start()
 	if cf != nil {
 		_ = cf.Close()
 	}

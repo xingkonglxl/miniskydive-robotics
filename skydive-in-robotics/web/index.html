@@ -30,10 +30,10 @@ Third-party notices are in licenses/.
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f4f6fa" />
     <link rel="icon" href="assets/star.svg" type="image/svg+xml" />
-    <title>MiniSkydive · 单臂与双臂</title>
+    <title>MiniSkydive Robotics Lab · 单臂与双臂</title>
     <link rel="stylesheet" href="src/controls.css?v=1" />
     <link rel="stylesheet" href="src/style.css?v=5" />
-    <link rel="stylesheet" href="src/welcome.css?v=6" />
+    <link rel="stylesheet" href="src/welcome.css?v=7" />
     <link rel="stylesheet" href="src/focus.css?v=4" />
     <link rel="stylesheet" href="src/tcp.css" />
   </head>
@@ -43,46 +43,42 @@ Third-party notices are in licenses/.
         <div class="welcome-header">
           <a
             class="repo-link"
-            href="https://github.com/619lyz/skydive-in-robotics?tab=readme-ov-file"
+            href="https://github.com/xingkonglxl/miniskydive-robotics"
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="GitHub · 619lyz/skydive-in-robotics"
+            aria-label="GitHub · xingkonglxl/miniskydive-robotics"
           >
             <img src="assets/github.svg" width="32" height="32" alt="GitHub" />
-            <span>619lyz</span><span class="repo-slash">/</span><strong>skydive-in-robotics</strong>
+            <span>xingkonglxl</span><span class="repo-slash">/</span><strong>miniskydive-robotics</strong>
           </a>
           <div class="welcome-nav">
             <a
-              href="https://github.com/619lyz/skydive-in-robotics/blob/main/docs/guide.zh-CN.md?tab=readme-ov-file"
+              href="https://github.com/xingkonglxl/miniskydive-robotics/blob/main/skydive-in-robotics/docs/guide.zh-CN.md"
               target="_blank"
               rel="noopener noreferrer"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M3 5q4-2 9 0 4-2 9 0v14q-4-2-9 0-5-2-9 0ZM12 5v14" />
               </svg>
-              原版指南
+              操作指南
             </a>
             <a
               id="feedbackLink"
-              href="https://github.com/619lyz/skydive-in-robotics/issues/new?tab=readme-ov-file"
+              href="https://github.com/xingkonglxl/miniskydive-robotics/issues/new"
               target="_blank"
               rel="noopener noreferrer"
-              title="在 GitHub 上公开提交问题，需要登录"
-              aria-label="上游反馈 · 在 GitHub 上公开提交问题，需要登录"
+              title="在 GitHub 上反馈问题，需要登录"
+              aria-label="问题反馈 · 在 GitHub 上反馈问题，需要登录"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path
                   d="M20 14a3 3 0 0 1-3 3H9l-5 4v-4a3 3 0 0 1-2-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3ZM7 8h8M7 12h5"
                 />
               </svg>
-              上游反馈
+              问题反馈
             </a>
-            <a
-              href="https://github.com/619lyz/skydive-in-robotics?tab=readme-ov-file"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              上游源码
+            <a href="demos/index.html">
+              实时回放
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13" /></svg>
             </a>
           </div>
@@ -91,10 +87,10 @@ Third-party notices are in licenses/.
           <div class="welcome-copy">
             <p class="welcome-eyebrow"><span></span>机械臂仿真台</p>
             <h2 id="welcomeTitle" lang="en" tabindex="-1" autofocus>
-              Skydive <span>in Robotics</span>
+              MiniSkydive <span>Robotics Lab</span>
             </h2>
             <p class="welcome-question">
-              平移、旋转、开合夹爪，<br />单臂与双臂各 50 个任务。
+              单臂与双臂各 50 个任务，<br />平移、旋转并开合夹爪。
             </p>
           </div>
           <div class="welcome-art" aria-hidden="true">
@@ -118,13 +114,13 @@ Third-party notices are in licenses/.
             <div class="welcome-links">
               <a
                 id="starRepo"
-                href="https://github.com/619lyz/skydive-in-robotics?tab=readme-ov-file"
+                href="https://github.com/xingkonglxl/miniskydive-robotics"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Star on GitHub · 在新标签页打开仓库"
+                aria-label="Star MiniSkydive · 在新标签页打开项目仓库"
               >
                 <img src="assets/star.svg" width="21" height="21" alt="" />
-                Star on GitHub
+                Star MiniSkydive
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13" /></svg>
               </a>
               <a id="enterSim" class="launch" href="#sim">
@@ -140,24 +136,42 @@ Third-party notices are in licenses/.
               <svg viewBox="0 0 32 26" aria-hidden="true">
                 <path d="M30 22Q6 23 5 3m-4 8L5 2l7 6" />
               </svg>
-              如果这个项目对你有帮助，欢迎到仓库点个 Star！
+              喜欢这个项目？欢迎在 GitHub 上点个 Star。
             </p>
           </div>
         </div>
         <div class="welcome-footer">
           <div class="welcome-meta">
             <a
-              href="https://github.com/619lyz/skydive-in-robotics/blob/main/LICENSE?tab=readme-ov-file"
+              href="https://github.com/xingkonglxl/miniskydive-robotics/blob/main/skydive-in-robotics/LICENSE"
               target="_blank"
               rel="noopener noreferrer"
-              >MIT License</a
+              >上游代码 MIT</a
+            >
+            <a
+              href="https://github.com/xingkonglxl/miniskydive-robotics/blob/main/LICENSE"
+              target="_blank"
+              rel="noopener noreferrer"
+              >原创代码 Apache-2.0</a
+            >
+            <a
+              href="https://creativecommons.org/licenses/by/4.0/"
+              target="_blank"
+              rel="noopener noreferrer"
+              >视频/封面 CC BY 4.0</a
+            >
+            <a
+              href="https://github.com/xingkonglxl/miniskydive-robotics"
+              target="_blank"
+              rel="noopener noreferrer"
+              >署名：MiniSkydive Robotics Lab (xingkonglxl)</a
             >
             <a
               id="changelog"
-              href="https://github.com/619lyz/skydive-in-robotics/blob/main/CHANGELOG.md?tab=readme-ov-file"
+              href="https://github.com/xingkonglxl/miniskydive-robotics/blob/main/skydive-in-robotics/CHANGELOG.md"
               target="_blank"
               rel="noopener noreferrer"
-              >上游日志</a
+              >更新日志</a
             >
           </div>
           <div class="welcome-specs" lang="en">
@@ -176,7 +190,7 @@ Third-party notices are in licenses/.
         <aside id="focusTip" aria-labelledby="focusTipTitle" hidden>
           <i data-icon="focus"></i>
           <div>
-            <strong id="focusTipTitle">用 Skydive 测试时，推荐开启简约模式</strong>
+            <strong id="focusTipTitle">用 MiniSkydive 测试时，推荐开启简约模式</strong>
             <p>只显示双路画面和操控台，按 <kbd>Esc</kbd> 返回。</p>
           </div>
           <button id="tryFocus" type="button">进入简约模式</button>
@@ -612,10 +626,10 @@ Third-party notices are in licenses/.
       <script src="src/kinematics.js"></script>
       <script src="src/props.js"></script>
       <script src="src/kitchen.js"></script>
-      <script src="src/catalog.js"></script>
+      <script src="src/catalog.js?v=2"></script>
       <script src="assets/food.js"></script>
       <script src="src/tabletop.js"></script>
-      <script src="src/scene.js?v=3"></script>
+      <script src="src/scene.js?v=4"></script>
       <script src="vendor/mujoco.js"></script>
       <script src="src/robot-shapes.js"></script>
       <script src="src/physics.js"></script>
@@ -625,9 +639,9 @@ Third-party notices are in licenses/.
       <script src="src/gizmo.js?v=2"></script>
       <script src="src/xyz.js"></script>
       <script src="src/tcp.js"></script>
-      <script src="src/ui.js?v=9"></script>
+      <script src="src/ui.js?v=10"></script>
       <script src="src/bridge.js"></script>
     </template>
-    <script src="src/welcome.js?v=5"></script>
+    <script src="src/welcome.js?v=6"></script>
   </body>
 </html>

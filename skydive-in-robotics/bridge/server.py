@@ -288,7 +288,7 @@ if __name__ == "__main__":
     parser.add_argument("--port", default=8765, type=int)
     options = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", options.port), Handler) as server:
-        print(f"请打开 http://127.0.0.1:{server.server_port}/ 并保持页面开启。按 Ctrl+C 退出。", flush=True)
+        print(f"请打开 http://127.0.0.1:{server.server_port}/#sim 并保持页面开启。按 Ctrl+C 退出。", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

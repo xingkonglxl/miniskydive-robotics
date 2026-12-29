@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """Starlette HTTP + Full-Duplex WebSocket API for Skydive-Agent 7x24 runtime.
 
 Supports strict multi-session isolation so multiple concurrent testers/clients never
@@ -18,6 +19,7 @@ import os
 import re
 import signal
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -30,24 +32,19 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from ..actions.android_executor import list_android_devices
 from ..actions.executor import check_platform_permissions, normalize_device_target
+from ..agent.prompts import system_prompt
 from ..agent.runtime import SkyDiveRuntime
 from ..config import AppConfig, LLMConfig, sanitize_ascii_field
 from ..context.history_store import HistoryStore
-from ..llm.realtime_bridge import resolve_realtime_provider
+from ..llm.realtime_bridge import llm_auth_scope, resolve_realtime_provider, validate_llm_base_url
 from .console_ui import CONSOLE_HTML
 from .effort import EffortSettings, model_command
 from .security import LocalOriginGuard
 from .skydive_session import SkydiveAppSession
 
 _SAFE_SID_RE = re.compile(r"[^A-Za-z0-9._-]+")
-_UNICODE_DASH_RE = re.compile(r"[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]")
-_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200d\ufeff]")
 _NO_STORE = {"Cache-Control": "no-store"}
 _EFFORT_HTML_PATH = Path(__file__).with_name("effort.html")
-
-
-def _clean_ascii_field(raw: str) -> str:
-    return sanitize_ascii_field(raw)
 
 
 def _sanitize_session_id(raw: str | None) -> str | None:
@@ -192,8 +189,17 @@ def _local_effort_request(req: Request | WebSocket) -> bool:
     return origin is None or origin == f"{scheme}://{req.url.netloc}"
 
 
-def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None = None) -> Starlette:
+def create_app(
+    cfg: AppConfig | None = None,
+    *,
+    runtime: SkyDiveRuntime | None = None,
+    force_dry_run: bool = False,
+) -> Starlette:
     rt = runtime or SkyDiveRuntime(cfg)
+    if force_dry_run:
+        rt.set_mode(dry_run=True)
+        rt.cfg.agent.allow_slow_bash = False
+        rt.memory.system_prompt = system_prompt(False)
     effort_settings = EffortSettings(rt.cfg.llm)
     _apply_effort_to_runtime(rt, effort_settings)
     sessions = SessionManager(rt, effort_settings)
@@ -227,7 +233,7 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
         try:
             await asr_obj.prewarm()
         except Exception as exc:
-            print(f"[ASR] Startup prewarm warning: {exc}", flush=True)
+            print(f"[ASR] Startup prewarm warning: {type(exc).__name__}", flush=True)
 
     async def health(req: Request) -> JSONResponse:
         target = sessions.get(_extract_session_id(req))
@@ -280,9 +286,9 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
             ("api_key", "api_key"),
             ("dialect", "dialect"),
         ):
-            if dst_k not in llm_in and isinstance(body.get(src_k), str):
+            if dst_k not in llm_in and src_k in body:
                 llm_in[dst_k] = body[src_k]
-        if "base_url" not in llm_in and isinstance(llm_in.get("url"), str):
+        if "base_url" not in llm_in and "url" in llm_in:
             llm_in["base_url"] = llm_in["url"]
         if "api_key" not in llm_in and isinstance(llm_in.get("token"), str):
             llm_in["api_key"] = llm_in["token"]
@@ -311,7 +317,37 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
         if "jpeg_quality" not in cap_in and body.get("jpeg_quality") is not None:
             cap_in["jpeg_quality"] = body.get("jpeg_quality")
 
+        llm_key = sanitize_ascii_field(llm_in["api_key"]) if isinstance(llm_in.get("api_key"), str) else None
+        asr_key = asr_in["api_key"].strip() if isinstance(asr_in.get("api_key"), str) else None
+        llm_dialect = llm_in["dialect"].strip() if isinstance(llm_in.get("dialect"), str) else ""
+        llm_base_url = sanitize_ascii_field(llm_in["base_url"]).rstrip("/") if isinstance(llm_in.get("base_url"), str) else ""
+        if "base_url" in llm_in and not llm_base_url:
+            return JSONResponse({"error": "LLM base URL must not be empty"}, status_code=400)
+        llm_model = sanitize_ascii_field(llm_in["model"]) if isinstance(llm_in.get("model"), str) else ""
+        if "model" in llm_in and not llm_model:
+            return JSONResponse({"error": "LLM model must not be empty"}, status_code=400)
+        asr_endpoint = asr_in["endpoint"].strip() if isinstance(asr_in.get("endpoint"), str) else ""
+
+        # Validate every session before changing credentials, capture settings or caches.
+        updates = []
         for r in _all_runtimes():
+            llm = r.cfg.llm
+            # Validation needs only URL/dialect/model; never read ambient credentials here.
+            candidate = replace(
+                llm, dialect=llm_dialect or llm.dialect, base_url=llm_base_url or llm.base_url,
+                model=llm_model or llm.model, api_key_cleared=True,
+            )
+            if llm_in:
+                if not candidate.model:
+                    return JSONResponse({"error": "LLM model must not be empty"}, status_code=400)
+                try:
+                    validate_llm_base_url(candidate)
+                except ValueError:
+                    return JSONResponse({"error": "Invalid LLM base URL"}, status_code=400)
+            updates.append((r, candidate))
+
+        for r, candidate in updates:
+            asr_scope_before = r.cfg.asr.endpoint.strip().rstrip("/")
             if isinstance(vcur_in, bool):
                 r.cfg.agent.virtual_cursor = vcur_in
             if cap_in.get("max_edge") is not None:
@@ -324,36 +360,39 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
                     r.cfg.agent.jpeg_quality = max(30, min(95, int(cap_in["jpeg_quality"])))
                 except (TypeError, ValueError):
                     pass
-            if isinstance(llm_in.get("dialect"), str) and llm_in["dialect"].strip():
-                r.cfg.llm.dialect = llm_in["dialect"].strip()
-            if isinstance(llm_in.get("base_url"), str) and _clean_ascii_field(llm_in["base_url"]):
-                r.cfg.llm.base_url = _clean_ascii_field(llm_in["base_url"]).rstrip("/")
-                if hasattr(r.llm, "_dedup_checked"):
-                    r.llm._dedup_checked = False  # type: ignore[attr-defined]
-                    r.llm._dedup_enabled = False  # type: ignore[attr-defined]
-                    r.llm._uploaded_img_keys.clear()  # type: ignore[attr-defined]
-            if isinstance(llm_in.get("model"), str) and _clean_ascii_field(llm_in["model"]):
-                r.cfg.llm.model = _clean_ascii_field(llm_in["model"])
+            if candidate.base_url != r.cfg.llm.base_url and hasattr(r.llm, "_dedup_checked"):
+                r.llm._dedup_checked = False  # type: ignore[attr-defined]
+                r.llm._dedup_enabled = False  # type: ignore[attr-defined]
+                r.llm._uploaded_img_keys.clear()  # type: ignore[attr-defined]
+            old_scope = llm_auth_scope(r.cfg.llm)
+            new_scope = llm_auth_scope(candidate)
+            key = llm_key
+            if key is None and new_scope != old_scope:
+                # Only completing the built-in HTTP default can inherit an unbound key.
+                bind_default = old_scope == ("http", "") and new_scope == ("http", LLMConfig.base_url)
+                key = (r.cfg.llm.api_key() or "") if bind_default else ""
+            if key is not None:
+                r.cfg.llm.api_key_value = key
+                r.cfg.llm.api_key_cleared = not key
+            r.cfg.llm.dialect = candidate.dialect
+            r.cfg.llm.base_url = candidate.base_url
+            r.cfg.llm.model = candidate.model
             client_cfg = getattr(r.llm, "cfg", None)
             if isinstance(client_cfg, LLMConfig) and client_cfg is not r.cfg.llm:
-                if "model" in llm_in:
-                    client_cfg.model = r.cfg.llm.model
-                if "base_url" in llm_in:
-                    client_cfg.base_url = r.cfg.llm.base_url
-            if isinstance(llm_in.get("api_key"), str):
-                val = _clean_ascii_field(llm_in["api_key"])
-                r.cfg.llm.api_key_value = val
-                r.cfg.llm.api_key_cleared = val == ""
+                client_cfg.dialect = r.cfg.llm.dialect
+                client_cfg.base_url = r.cfg.llm.base_url
+                client_cfg.model = r.cfg.llm.model
+                client_cfg.api_key_value = r.cfg.llm.api_key_value
+                client_cfg.api_key_cleared = r.cfg.llm.api_key_cleared
             if isinstance(asr_in.get("mode"), str) and asr_in["mode"].strip():
                 r.cfg.asr.mode = asr_in["mode"].strip()
-            if isinstance(asr_in.get("endpoint"), str) and asr_in["endpoint"].strip():
-                r.cfg.asr.endpoint = asr_in["endpoint"].strip()
+            if asr_endpoint:
+                r.cfg.asr.endpoint = asr_endpoint
             if isinstance(asr_in.get("model"), str) and asr_in["model"].strip():
                 r.cfg.asr.model = asr_in["model"].strip()
-            if isinstance(asr_in.get("api_key"), str):
-                val = asr_in["api_key"].strip()
-                r.cfg.asr.api_key_value = val
-                r.cfg.asr.api_key_cleared = val == ""
+            if asr_key is not None or r.cfg.asr.endpoint.strip().rstrip("/") != asr_scope_before:
+                r.cfg.asr.api_key_value = asr_key or ""
+                r.cfg.asr.api_key_cleared = not asr_key
         _apply_all_efforts()
         for sess in list(sessions._app_sessions.values()):
             await sess.notify_config_updated()
@@ -539,7 +578,12 @@ def create_app(cfg: AppConfig | None = None, *, runtime: SkyDiveRuntime | None =
             speed = getattr(runtime.llm, "bridge_speed", None)
             return effort_settings.command(text, runtime.cfg.llm, _save_effort, speed)
 
-        session = SkydiveAppSession(ws, rt, effort_command=effort_command)
+        session = SkydiveAppSession(
+            ws,
+            rt,
+            effort_command=effort_command,
+            force_dry_run=force_dry_run,
+        )
         sessions.register_app_session(session)
         try:
             await session.run()

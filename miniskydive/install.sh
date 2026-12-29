@@ -1,4 +1,5 @@
 #!/bin/bash
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 # One-command installer for Skydive-Agent (macOS Apple Silicon / Intel, macOS 14+)
 set -euo pipefail
 

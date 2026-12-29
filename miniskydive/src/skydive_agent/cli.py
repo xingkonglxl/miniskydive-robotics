@@ -1,3 +1,4 @@
+# Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 """CLI entrypoint for skydive-agent (`serve` | `asr-serve` | `mic` | `smoke`)."""
 from __future__ import annotations
 
@@ -41,20 +42,24 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--config", default="config.toml")
     s.add_argument("--host")
     s.add_argument("--port", type=int)
-    s.add_argument("--dialect", choices=["qwen4", "deepseek", "openai", "openai_realtime", "gemini", "gemini_live"])
+    s.add_argument(
+        "--dialect",
+        choices=["qwen4", "deepseek", "vllm", "openai", "openai_realtime", "gemini", "gemini_live"],
+        help="Model protocol. The vllm alias is available here, not in desktop settings.",
+    )
     s.add_argument("--llm-base-url")
     s.add_argument("--model")
     s.add_argument("--vad-backend", choices=["auto", "silero", "energy"])
     s.add_argument("--asr-mode", choices=["local", "auto", "ws", "http", "mock"])
     s.add_argument("--asr-endpoint")
     s.add_argument("--dry-run", action="store_true", help="Force dry-run executor")
-    s.add_argument("--live", action="store_true", help="Force real device executor (macOS / Windows / Android)")
+    s.add_argument("--live", action="store_true", help="Force real device executor (macOS / Windows / Linux / Android)")
     s.add_argument(
         "--target",
         choices=["auto", "macos", "windows", "linux", "android", "phone"],
         help="Control target device: auto (host OS), macos, windows, linux, or android/phone (ADB)",
     )
-    s.add_argument("--adb-serial", help="Specific Android ADB serial (e.g. emulator-5554 or 192.168.1.20:5555)")
+    s.add_argument("--adb-serial", help="Specific Android ADB serial (e.g. emulator-5554 or <ip>:<port>)")
 
     a = sub.add_parser("asr-serve", help="Start Qwen3-ASR-1.7B HTTP + WS streaming ASR server")
     a.add_argument("--host", default="127.0.0.1")
@@ -115,7 +120,7 @@ def main(argv: list[str] | None = None) -> None:
             cfg.agent.device_target = "android" if args.target == "phone" else args.target
         if args.adb_serial:
             cfg.agent.adb_serial = args.adb_serial
-        app = create_app(cfg)
+        app = create_app(cfg, force_dry_run=args.dry_run)
         from .api.security import is_loopback_host
 
         if not is_loopback_host(cfg.server.host):

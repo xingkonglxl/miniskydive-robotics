@@ -1,3 +1,4 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 package ai.miniskydive.app.ui
 
 import ai.miniskydive.app.R
@@ -31,6 +32,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.widget.doAfterTextChanged
 
 class MainActivity : AppCompatActivity() {
 
@@ -59,6 +61,9 @@ class MainActivity : AppCompatActivity() {
         window.statusBarColor = Color.parseColor("#0B0F19")
         setContentView(buildRootLayout())
         populateFromPrefs(prefs.load())
+        // Register after initial population so restored credentials are preserved until a real edit.
+        clearKeyWhenEndpointChanges(llmUrlField, llmKeyField)
+        clearKeyWhenEndpointChanges(asrUrlField, asrKeyField)
     }
 
     override fun onResume() {
@@ -198,7 +203,7 @@ class MainActivity : AppCompatActivity() {
         }
         asrUrlField = inputBox("https://api.siliconflow.cn/v1/audio/transcriptions")
         asrModelField = inputBox("FunAudioLLM/SenseVoiceSmall")
-        asrKeyField = inputBox("独立 ASR Key (留空则复用 LLM Key)", secret = true)
+        asrKeyField = inputBox("独立 ASR Key (留空则不携带认证)", secret = true)
         remoteAsrBox.addView(labeledInputRow("ASR URL", asrUrlField))
         remoteAsrBox.addView(labeledInputRow("ASR Model", asrModelField))
         remoteAsrBox.addView(labeledInputRow("ASR Key", asrKeyField))
@@ -240,6 +245,17 @@ class MainActivity : AppCompatActivity() {
         } else {
             asrLocalRadio.isChecked = true
             remoteAsrBox.visibility = View.GONE
+        }
+    }
+
+    private fun clearKeyWhenEndpointChanges(endpointField: EditText, keyField: EditText) {
+        var previousEndpoint = endpointField.text?.toString().orEmpty()
+        endpointField.doAfterTextChanged { text ->
+            val currentEndpoint = text?.toString().orEmpty()
+            if (currentEndpoint != previousEndpoint) {
+                previousEndpoint = currentEndpoint
+                keyField.text.clear()
+            }
         }
     }
 
@@ -393,7 +409,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), dp(9), dp(12), dp(9))
             background = cardDrawable("#0F172A", "#334155", 10f)
             inputType = if (secret) {
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             } else {
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }

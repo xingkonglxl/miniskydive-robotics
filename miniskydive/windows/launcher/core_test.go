@@ -1,15 +1,12 @@
+// Modified from MiG-NJU/MiniSkydive by MiniSkydive Robotics Lab.
 package launcher
 
 import (
 	"archive/zip"
 	"bytes"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
-	"time"
 )
 
 func makeZip(t *testing.T, entries map[string]string) []byte {
@@ -33,7 +30,7 @@ func makeZip(t *testing.T, entries map[string]string) []byte {
 
 func TestExtractZipSafelyAndStripPrefix(t *testing.T) {
 	raw := makeZip(t, map[string]string{
-		"MiniSkydive-Windows/config.toml":               "[server]\nport = 8790\n",
+		"MiniSkydive-Windows/config.toml":                "[server]\nport = 8790\n",
 		"MiniSkydive-Windows/windows/miniskydive_win.py": "print('ok')\n",
 		"MiniSkydive-Windows/MiniSkydive.exe":            "MZ-fake",
 	})
@@ -61,51 +58,39 @@ func TestExtractZipRejectsZipSlip(t *testing.T) {
 	}
 }
 
-func TestWaitForHealthPollsUntilReady(t *testing.T) {
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if hits.Add(1) < 3 {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"state":"idle"}`))
-	}))
-	defer srv.Close()
-
-	if !WaitForHealth(srv.URL+"/health", 2*time.Second, 20*time.Millisecond) {
-		t.Fatal("expected WaitForHealth to succeed once server returns 200")
-	}
-	if hits.Load() < 3 {
-		t.Fatalf("expected at least 3 polls, got %d", hits.Load())
-	}
-}
-
 func TestBuildBrainAndClientArgs(t *testing.T) {
-	bArgs := BuildBrainArgs(`C:\MiniSkydive`, "android", 8790)
-	if len(bArgs) != 12 || bArgs[6] != "android" || bArgs[11] != "8790" {
+	bArgs := BuildBrainArgs(`C:\MiniSkydive`, "android", 8790, false)
+	if len(bArgs) != 12 || bArgs[6] != "android" || bArgs[7] != "--dry-run" || bArgs[11] != "8790" {
 		t.Fatalf("unexpected brain args: %#v", bArgs)
 	}
-	cArgsShared := BuildClientArgs(`C:\MiniSkydive`, 8790, false)
+	if live := BuildBrainArgs(`C:\MiniSkydive`, "android", 8790, true); live[7] != "--live" {
+		t.Fatalf("expected explicit live mode: %#v", live)
+	}
+	if defaulted := BuildBrainArgs(`C:\MiniSkydive`, "", 8790, false); defaulted[6] != "windows" {
+		t.Fatalf("expected Windows brain target fallback: %#v", defaulted)
+	}
+	cArgsShared := BuildClientArgs(`C:\MiniSkydive`, 8790, false, false, "", false)
 	if len(cArgsShared) != 3 || cArgsShared[2] != "ws://127.0.0.1:8790/v1/session" {
 		t.Fatalf("unexpected shared client args: %#v", cArgsShared)
 	}
-	cArgsOwned := BuildClientArgs(`C:\MiniSkydive`, 8790, true)
-	if len(cArgsOwned) != 4 || cArgsOwned[3] != "--owns-backend" {
+	cArgsOwned := BuildClientArgs(`C:\MiniSkydive`, 8790, true, true, "", false)
+	if len(cArgsOwned) != 5 || cArgsOwned[3] != "--owns-backend" || cArgsOwned[4] != "--fresh-backend" {
 		t.Fatalf("unexpected owned client args: %#v", cArgsOwned)
+	}
+	cArgsPhone := BuildClientArgs(`C:\MiniSkydive`, 8790, false, true, "android", false)
+	if len(cArgsPhone) != 6 || cArgsPhone[3] != "--fresh-backend" || cArgsPhone[4] != "--target" || cArgsPhone[5] != "android" {
+		t.Fatalf("unexpected phone client args: %#v", cArgsPhone)
+	}
+	if live := BuildClientArgs(`C:\MiniSkydive`, 8790, true, true, "", true); live[len(live)-1] != "--live" {
+		t.Fatalf("expected explicit live client args: %#v", live)
+	}
+	cPhoneLive := BuildClientArgs(`C:\MiniSkydive`, 8790, false, true, "android", true)
+	if cPhoneLive[len(cPhoneLive)-1] != "--live" || cPhoneLive[4] != "--target" || cPhoneLive[5] != "android" {
+		t.Fatalf("expected explicit phone live client args: %#v", cPhoneLive)
 	}
 }
 
-func TestWaitForHealthTimeoutReturnsFalseAndReadLogTail(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	defer srv.Close()
-
-	if WaitForHealth(srv.URL+"/health", 80*time.Millisecond, 20*time.Millisecond) {
-		t.Fatal("expected WaitForHealth to return false when health stays 503")
-	}
-
+func TestReadLogTail(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "brain.log")
 	if err := os.WriteFile(logPath, []byte("header\nImportError: boom\n"), 0o644); err != nil {
 		t.Fatalf("write log: %v", err)

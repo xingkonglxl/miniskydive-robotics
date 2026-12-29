@@ -189,7 +189,14 @@ def read_response(streamed, record, started):
         if kind == "response.function_call_arguments.done":
             record["args_done_ms"] = elapsed
         if kind == "response.completed":
-            response = event["response"]
+            response = event.get("response")
+            if not isinstance(response, dict):
+                raise TrialError("model response payload is not an object")
+            if response.get("error"):
+                raise TrialError("model response contains error")
+            status = response.get("status", "completed")
+            if status != "completed":
+                raise TrialError(f"model response status {status}")
             record["completed_ms"] = elapsed
             break
         if kind in ("response.failed", "response.incomplete", "error"):
@@ -240,7 +247,7 @@ def model_request(client, args, history, tools, record):
             headers={"Authorization": bridge._authorization()},
         ) as streamed:
             response = read_response(streamed, record, started)
-        if response is None or response.get("error"):
+        if response is None:
             raise TrialError("model response did not complete")
         usage = response.get("usage") or {}
         calls = [

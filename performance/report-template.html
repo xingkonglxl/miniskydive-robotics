@@ -102,7 +102,7 @@ td,td.num{border:none;padding:0;text-align:left;white-space:normal}td:before{dis
 <p>额外探针把上限改到 4096 后，点按样本耗用 2180 个输出 token 才返回点击，拖拽页面样本耗用 1826 个。现给 DeepSeek 快速和默认档至少 6144，高档及最高至少 12288；GPT 快速、中档和默认至少 4096，高和最高至少 8192。上限不是每次都要用完的目标值。调整后四组都能连续执行，但都没有放稳。</p>
 <div id="rawTable" class="table"></div></details></section>
 <section id="notes"><div class="k">04　/　怎么测的</div><h2>只算松手后碗留在盘中的结果</h2>
-<div class="box"><p>使用本机 MiniSkydive 的 SkyDiveRuntime、动作解析器、复核和本地模型桥。独立无头 Chrome 打开 <a href="https://619lyz.github.io/skydive-in-robotics/#sim">指定页面</a>，从缓存加载原站静态资源，场景 spatial03，1280 × 828。固定初始状态，以文本下达同一目标和控件说明。模型观察网页截图和历史动作，没有预置轨迹、DOM 坐标或物体位姿。</p>
+<div class="box"><p>使用本机 MiniSkydive 的 SkyDiveRuntime、动作解析器、复核和本地模型桥。实验时，独立无头 Chrome 从缓存加载上游 <code>619lyz/skydive-in-robotics</code> 的 <code>#sim</code> 页面，场景为 <code>spatial03</code>，视口为 1280 × 828。固定初始状态，以文本下达同一目标和控件说明。模型观察网页截图和历史动作，没有预置轨迹、DOM 坐标或物体位姿。</p>
 <p>由 Playwright 在隔离页执行鼠标命令，允许点按预设步长、方向和夹爪，或在轴控件内拖动；未开放自定义键入。直接调用网页的机器人控制接口不在测试中。getState 只记录反馈、辅助等待画面稳定。人工验收全景、腕部、夹爪开合及目标去向；模型自报完成不算证据。</p>
 <p>这是模型控制网页的测试，不覆盖 Mac 原生鼠标注入、三屏选屏或麦克风。部分组并行运行，网络负载、缓存和模型输出存在波动。GPT 首轮在调整输出预算前完成；后续点按复测用调整后的预算。首轮中 GPT 并未报告输出被截断。</p>
 <p>代码回归：207 项通过，1 项未通过。缺少 Windows 安装包，无法运行其文件检查。Mac 版另验签名、应用会话、录屏、辅助功能、设置页、WebSocket 和模型联调。</p></div></section>
