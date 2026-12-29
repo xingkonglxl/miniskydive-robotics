@@ -1,0 +1,113 @@
+/* Shared interaction styles for single- and dual-arm drag pads. Page CSS owns
+ * the pad's box dimensions and positioning. */
+.pad {
+  display: block;
+  min-height: 0;
+  stroke: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  overflow: hidden;
+}
+.pad [data-handle] {
+  pointer-events: none;
+}
+.pad [data-grip],
+.pad .negative,
+.pad .axis-text {
+  pointer-events: all;
+  cursor: grab;
+}
+.pad .hit {
+  pointer-events: stroke;
+  stroke: transparent;
+  stroke-width: 20;
+  cursor: grab;
+}
+.pad .axis-text {
+  font: 650 15px var(--num, var(--numeric, ui-monospace, monospace));
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: currentColor;
+}
+.pad .label {
+  font:
+    600 14px/1 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: currentColor;
+}
+.pad .stroke {
+  stroke: currentColor;
+  stroke-width: 3;
+}
+.pad .axis-line {
+  stroke-width: 4;
+}
+.pad .back {
+  stroke-dasharray: 5 6;
+  opacity: 0.53;
+}
+.pad .faint {
+  opacity: 0.27;
+}
+.pad .hot .stroke {
+  stroke-width: 4.5;
+}
+.pad .hot .axis-line {
+  stroke-width: 5.5;
+}
+.pad.manipulating,
+.pad.manipulating * {
+  cursor: grabbing !important;
+}
+
+/* The two workbenches share the same in-place goal editor. */
+#goalEditor {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+#goalEditor input {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid #a9c1ed;
+  border-radius: 8px;
+  font-size: 13px;
+}
+#goalEditor input,
+#goalEditor button {
+  height: 32px;
+}
+#goalEditor button {
+  padding: 0 9px;
+  border-color: #d7e2f3;
+  background: #f5f8fd;
+  color: #40516a;
+  font-size: 12px;
+  white-space: nowrap;
+}
+#goalEditor button:hover {
+  background: #eaf1ff;
+}
+#goalEditor #goalSave {
+  border-color: transparent;
+  background: var(--accent, var(--blue));
+  color: white;
+}
+@media (max-width: 740px) {
+  #goalEditor input {
+    flex-basis: 100%;
+  }
+  #goalEditor button {
+    flex: 1;
+  }
+}

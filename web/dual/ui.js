@@ -6,9 +6,12 @@
   const axes = ['X', 'Y', 'Z', 'Rx', 'Ry', 'Rz'];
   const icon = (name) => '<svg aria-hidden="true"><use href="#' + name + '"/></svg>';
   let api,
+    gizmo,
     linked = false,
     frame = 'world',
-    timer;
+    shownScene,
+    timer,
+    goalEditor;
   const task = $('task');
   const groups = new Map();
   for (const { id, title, instruction, ref } of window.RobotScenes.dual) {
@@ -84,12 +87,16 @@
   const active = new Map();
   let pending = [],
     request = 0;
-  function stop() {
+  function stopKeys() {
     for (const press of active.values()) press.el.classList.remove('held');
     active.clear();
     pending = [];
     cancelAnimationFrame(request);
     request = 0;
+  }
+  function stop() {
+    stopKeys();
+    gizmo?.stop();
   }
   function send(batch) {
     const state = api.getState(),
@@ -171,6 +178,10 @@
     bind(el, part);
   }
   const indicators = {};
+  function moveEE(ee, frame, side) {
+    const command = { frame, ee };
+    api.step(linked ? { left: command, right: command } : { [side]: command });
+  }
   function vectorControl(panel, side) {
     const form = document.createElement('form');
     form.className = 'vector';
@@ -179,7 +190,7 @@
       '<div class="position"><span>世界坐标</span><output></output></div>' +
       '<label for="' + id + '">增量 XYZ <small>mm</small></label>' +
       '<input id="' + id + '" aria-label="' + names[side] + ' XYZ 增量，毫米" ' +
-      'placeholder="10  -5  0" autocomplete="off" spellcheck="false" maxlength="80">' +
+      'placeholder="如 10 -5 0" autocomplete="off" spellcheck="false" maxlength="80">' +
       '<button type="submit">应用 ↵</button>';
     panel.append(form);
     const input = form.querySelector('input');
@@ -195,8 +206,7 @@
       run(() => {
         const delta = parseXYZ(input.value);
         if (!delta.some(Boolean)) throw new Error('平移增量不能全为 0');
-        const command = { frame, ee: [...delta, 0, 0, 0] };
-        api.step(linked ? { left: command, right: command } : { [side]: command });
+        moveEE([...delta, 0, 0, 0], frame, side);
         clearVectors(linked ? sides : [side]);
       });
     };
@@ -206,7 +216,7 @@
     const name = names[side],
       panel = document.createElement('section');
     panel.className = 'panel ' + side;
-    panel.setAttribute('aria-label', name + '末端增量');
+    panel.setAttribute('aria-label', name + '末端控制');
     panel.innerHTML =
       '<header><h2><b>' +
       (side === 'left' ? 'L' : 'R') +
@@ -247,6 +257,38 @@
       sliding: () => sliding,
       ...vectorControl(panel, side),
     };
+    const pads = document.createElement('div');
+    pads.className = 'pads';
+    pads.setAttribute('role', 'group');
+    pads.setAttribute('aria-label', name + '拖拽控制');
+    for (const [kind, title, hint, label] of [
+      ['move', '末端平移', '沿箭头拖动', '沿彩色轴箭头拖动'],
+      ['turn', '末端旋转', '沿圆环拖动', '沿彩色旋转圆环拖动'],
+    ]) {
+      const card = document.createElement('section');
+      card.className = 'axis-pad';
+      card.innerHTML =
+        '<h3><span>' +
+        title +
+        '</span><small>' +
+        hint +
+        '</small></h3>' +
+        '<svg id="' +
+        side +
+        (kind === 'move' ? 'MovePad' : 'TurnPad') +
+        '" class="pad" data-side="' +
+        side +
+        '" data-kind="' +
+        kind +
+        '" aria-label="' +
+        name +
+        label +
+        '"></svg>';
+      pads.append(card);
+    }
+    panel.append(pads);
+    const buttonGrid = document.createElement('div');
+    buttonGrid.className = 'button-grid';
     for (let row = 0; row < 2; row++) {
       const axesRow = document.createElement('div');
       axesRow.className = 'axes';
@@ -268,19 +310,19 @@
         }
         axesRow.append(pair);
       }
-      panel.append(axesRow);
+      buttonGrid.append(axesRow);
     }
+    panel.append(buttonGrid);
     $('panels').append(panel);
   }
-  let shownScene;
   function render(state) {
-    if (state.sceneId !== shownScene || task.value !== state.sceneId) {
+    const sceneChanged = state.sceneId !== shownScene || task.value !== state.sceneId;
+    if (sceneChanged) {
       shownScene = state.sceneId;
       task.value = state.sceneId;
-      task.title = state.instruction;
-      $('instruction').textContent = state.instruction;
       $('sceneRef').textContent = task.selectedOptions[0].parentNode.label;
     }
+    goalEditor?.render(state);
     for (const side of sides) {
       const width = state[side].gripperMm;
       const { slider, out, sliding, position } = indicators[side];
@@ -305,12 +347,21 @@
     document.body.classList.toggle('linked', on);
     for (const side of sides) indicators[side].submit.textContent = on ? '双臂 ↵' : '应用 ↵';
   }
+  function setMode(mode) {
+    stop();
+    document.body.classList.toggle('drag-mode', mode === 'drag');
+    for (const name of ['drag', 'button']) pressed($(name + 'Mode'), name === mode);
+    clearVectors();
+  }
   function change(fn) {
+    goalEditor?.close();
     sync(false);
     run(fn);
     render(api.getState());
   }
   $('sync').onclick = () => sync(!linked);
+  $('dragMode').onclick = () => setMode('drag');
+  $('buttonMode').onclick = () => setMode('button');
   for (const key of ['world', 'tool'])
     $(key).onclick = () => {
       stop();
@@ -319,7 +370,10 @@
       for (const k of ['world', 'tool']) pressed($(k), k === key);
     };
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') sync(false);
+    if (e.key !== 'Escape') return;
+    if (goalEditor?.isOpen()) goalEditor.close(true);
+    else if (gizmo?.active()) gizmo.stop();
+    else sync(false);
   });
   task.onchange = () => change(() => api.selectScene(task.value));
   $('reset').onclick = () => change(() => api.reset());
@@ -335,6 +389,28 @@
   (async () => {
     api = window.createDualSimulation(await window.loadPhysicsEngine(), render, fatal);
     window.skydive = api;
+    goalEditor = window.SkydiveInstruction.editor({
+      scenes: window.RobotScenes.dual,
+      trigger: task,
+      stop: () => {
+        stop();
+        $('message').hidden = true;
+      },
+      save: api.setInstruction,
+      warn,
+    });
+    goalEditor.render(api.getState());
+    gizmo = window.makeGizmo({
+      moveEE,
+      getFrame: () => frame,
+      stopKeys: () => {
+        stopKeys();
+        clearVectors();
+      },
+      batch: true,
+      limits: [285, 85],
+      onError: warn,
+    });
     $('busy').hidden = true;
     document.querySelector('main').inert = false;
   })().catch(fatal);

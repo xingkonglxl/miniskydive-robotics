@@ -205,6 +205,30 @@ main {
   flex-shrink: 0;
   gap: 14px;
 }
+.goal-line,
+.goal-display {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+}
+.goal-line {
+  gap: 6px;
+}
+.goal-display {
+  gap: 7px;
+}
+.goal-status {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid #b9cdf6;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--tint);
+  font-size: 10px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
 .scene-header h2 {
   flex: 1 1 auto;
   min-width: 0;
@@ -214,6 +238,31 @@ main {
   overflow-wrap: anywhere;
   color: #364256;
   gap: 14px;
+}
+.scene-header h2 > span {
+  display: -webkit-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.goal-action {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  color: #748297;
+  border-radius: 7px;
+}
+.goal-action.custom,
+.goal-action:hover {
+  color: var(--accent);
+  background: var(--tint);
+}
+.goal-action svg {
+  width: 16px;
+  height: 16px;
 }
 .scene-header h2:before {
   content: '';
@@ -1472,6 +1521,13 @@ button[data-motion].held {
   .visual-column {
     grid-template-rows: auto auto;
   }
+  .scene-header {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .goal-line {
+    flex-basis: 100%;
+  }
   .lower-deck {
     grid-template-columns: 1fr;
     grid-template-rows: 54vw 214px;
@@ -1608,69 +1664,6 @@ body:not(.axis-mode) #gizmo,
   align-self: stretch;
   width: 100%;
   height: 100%;
-  min-height: 0;
-  display: block;
-  stroke: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  touch-action: none;
-  overflow: hidden;
-}
-.pad [data-handle] {
-  pointer-events: none;
-}
-.pad [data-grip],
-.pad .negative,
-.pad .axis-text {
-  pointer-events: all;
-  cursor: grab;
-}
-.pad .hit {
-  pointer-events: stroke;
-  stroke: transparent;
-  stroke-width: 20;
-  cursor: grab;
-}
-.pad .axis-text {
-  font: 650 15px var(--numeric);
-  text-anchor: middle;
-  dominant-baseline: central;
-  fill: currentColor;
-}
-.pad .label {
-  font:
-    600 14px/1 -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
-  text-anchor: middle;
-  dominant-baseline: central;
-  fill: currentColor;
-}
-.pad .stroke {
-  stroke: currentColor;
-  stroke-width: 3;
-}
-.pad .axis-line {
-  stroke-width: 4;
-}
-.pad .back {
-  stroke-dasharray: 5 6;
-  opacity: 0.53;
-}
-.pad .faint {
-  opacity: 0.27;
-}
-.pad .hot .stroke {
-  stroke-width: 4.5;
-}
-.pad .hot .axis-line {
-  stroke-width: 5.5;
-}
-.pad.manipulating,
-.pad.manipulating * {
-  cursor: grabbing !important;
 }
 .pad-config {
   display: flex;

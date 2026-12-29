@@ -92,13 +92,15 @@
     let physics,
       props,
       task,
+      instruction,
       last,
       lag = 0,
       serial = 0,
       previous,
       disposed = false;
+    const taskState = () => ({ revision: serial, sceneId: task, instruction });
     const getState = () => {
-      const result = { revision: serial, sceneId: task, instruction: tasks[task] };
+      const result = taskState();
       for (const side of sides) result[side] = feedback(side, physics.read(side)).sensed;
       return result;
     };
@@ -112,7 +114,7 @@
       }
       previous = observed;
       const models = {},
-        state = { revision: serial, sceneId: task, instruction: tasks[task] };
+        state = taskState();
       sides.forEach((side, i) => {
         const { model, sensed } = feedback(side, readings[i]);
         models[side] = model;
@@ -144,6 +146,7 @@
       props?.dispose();
       props = next;
       physics = nextPhysics;
+      if (task !== name) instruction = tasks[name];
       task = name;
       return commit(true);
     }
@@ -151,6 +154,15 @@
       physics.reset();
       return commit(true);
     };
+    function setInstruction(value) {
+      const next = root.SkydiveInstruction.normalize(value);
+      if (next === instruction) return getState();
+      instruction = next;
+      serial++;
+      const state = getState();
+      onState(state);
+      return state;
+    }
     function step(action) {
       validateObject(action, sides);
       const goals = {};
@@ -207,6 +219,7 @@
       getState,
       step,
       reset,
+      setInstruction,
       observe,
       capture: view.capture,
       selectScene,

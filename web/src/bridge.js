@@ -16,6 +16,7 @@
     'setGripper',
     'listScenes',
     'selectScene',
+    'setInstruction',
     'setControls',
     'step',
     'reset',
