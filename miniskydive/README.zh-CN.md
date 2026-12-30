@@ -110,25 +110,25 @@ curl -X POST http://127.0.0.1:8790/v1/config \
       <img src="assets/platforms/macos.svg" width="38" height="38" alt="macOS" /><br />
       <strong>macOS</strong><br />
       <sub>源码构建</sub><br />
-      <a href="../README.md#miniskydive">源码构建说明</a>
+      <a href="../README.zh-CN.md#miniskydive">源码构建说明</a>
     </td>
     <td align="center" width="20%">
       <img src="assets/platforms/windows.svg" width="38" height="38" alt="Windows" /><br />
       <strong>Windows</strong><br />
       <sub>源码构建</sub><br />
-      <a href="../README.md#miniskydive">源码构建说明</a> · <a href="docs/windows.zh-CN.md">指南</a>
+      <a href="../README.zh-CN.md#miniskydive">源码构建说明</a> · <a href="docs/windows.zh-CN.md">指南</a>
     </td>
     <td align="center" width="20%">
       <img src="assets/platforms/linux.svg" width="38" height="38" alt="Linux" /><br />
       <strong>Linux</strong><br />
       <sub>源码构建</sub><br />
-      <a href="../README.md#miniskydive">源码构建说明</a> · <a href="docs/linux.zh-CN.md">指南</a>
+      <a href="../README.zh-CN.md#miniskydive">源码构建说明</a> · <a href="docs/linux.zh-CN.md">指南</a>
     </td>
     <td align="center" width="20%">
       <img src="assets/platforms/android.svg" width="38" height="38" alt="Phone" /><br />
       <strong>Phone</strong><br />
       <sub>源码构建</sub><br />
-      <a href="../README.md#miniskydive">源码构建说明</a> · <a href="docs/phone.zh-CN.md">指南</a>
+      <a href="../README.zh-CN.md#miniskydive">源码构建说明</a> · <a href="docs/phone.zh-CN.md">指南</a>
     </td>
     <td align="center" width="20%">
       <img src="assets/platforms/plugin.svg" width="38" height="38" alt="Skill & Plugin" /><br />
@@ -180,7 +180,7 @@ macOS 脚本会创建并使用当前目录自己的 `.venv`（仓库检出中即
 | `Esc` | 清除屏幕标注并退出绘画模式，或中止当前任务 | `./start_app.sh` | 启动桌面助手与本地服务 |
 | `Esc × 2` | 暂停 7×24 监听 | `./start_app.sh doctor` | 检查本机配置、VAD 与系统权限 |
 | `⌃Space` | 静音 / 恢复麦克风 | `./start_app.sh stop` | 退出本仓库 App；前台进程按 Ctrl+C 停止 |
-| `⌥Space` | 显示 / 隐藏控制面板 | [根目录测试配置](../README.md#miniskydive) | 测试与共享基准虚拟环境 |
+| `⌥Space` | 显示 / 隐藏控制面板 | [根目录测试配置](../README.zh-CN.md#miniskydive) | 测试与共享基准虚拟环境 |
 | `⌥D` | 开启 / 退出屏幕绘画模式 | `./app/scripts/bundle.sh` | 重新构建 macOS 应用 |
 
 点击悬浮栏上的画笔图标（或按 `⌥D`），即可开启 Metal 屏幕绘画、切换画笔与荧光笔、更改颜色、清除墨迹，或按需开启将回复同步到底部字幕条。显式 `caption` 指令始终通过底部字幕条呈现（macOS 26 使用液态玻璃效果，macOS 14–15 使用模糊背景），默认保留原有悬浮栏回复卡片交互。

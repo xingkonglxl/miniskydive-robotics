@@ -1,6 +1,6 @@
 # 原速回放 · 单臂与双臂
 
-[打开在线仿真台](https://xingkonglxl.github.io/miniskydive-robotics/) · [返回项目主页](../../README.md#实时操作回放) · [离线体验说明](../../README.md#立即体验)
+[打开在线仿真台](https://xingkonglxl.github.io/miniskydive-robotics/) · [返回项目主页](../../README.zh-CN.md#实时操作回放) · [离线体验说明](../../README.zh-CN.md#立即体验)
 
 模型通过 Responses / MCP 看图，操作仿真台的 XYZ 增量和夹爪。单臂使用 `compact` 视图，双臂使用 `raw` 视图，按需补充历史帧（`adaptive`）。
 
@@ -18,7 +18,7 @@ Mac 客户端连接远端自部署服务，推理请求关闭思考（[OFF 配�
 
 左右夹爪一次闭合便夹住两侧锅柄，再分两步同步抬高 100 毫米。
 
-[![双臂夹住两侧锅柄并水平抬锅](deepseek_lift_pot.webp)](../../README.md#deepseek-local)
+[![双臂夹住两侧锅柄并水平抬锅](deepseek_lift_pot.webp)](../../README.zh-CN.md#deepseek-local)
 
 <a id="deepseek-tray"></a>
 
@@ -28,7 +28,7 @@ Mac 客户端连接远端自部署服务，推理请求关闭思考（[OFF 配�
 
 左右夹爪分别夹住两侧手柄，同步抬起托盘。复核时玻璃杯和奶盒仍直立在托盘上。
 
-[![双臂抬起装有玻璃杯和奶盒的托盘](deepseek_tray.webp)](../../README.md#deepseek-local)
+[![双臂抬起装有玻璃杯和奶盒的托盘](deepseek_tray.webp)](../../README.zh-CN.md#deepseek-local)
 
 ## GPT-6.3 Astra · low
 
@@ -42,7 +42,7 @@ Mac 客户端连接远端自部署服务，推理请求关闭思考（[OFF 配�
 
 绿色横梁的两端分别落在木柱上，松爪后仍保持水平。
 
-[![单臂 · 横梁架桥](arch_beam.webp)](../../README.md#实时操作回放)
+[![单臂 · 横梁架桥](arch_beam.webp)](../../README.zh-CN.md#实时操作回放)
 
 <a id="spatial06"></a>
 
@@ -52,7 +52,7 @@ Mac 客户端连接远端自部署服务，推理请求关闭思考（[OFF 配�
 
 从白色烤盅上取走黑碗，放到白盘上。烤盅留在原位。
 
-[![单臂 · 黑碗放上白盘](spatial06.webp)](../../README.md#实时操作回放)
+[![单臂 · 黑碗放上白盘](spatial06.webp)](../../README.zh-CN.md#实时操作回放)
 
 <a id="ring"></a>
 
@@ -62,7 +62,7 @@ Mac 客户端连接远端自部署服务，推理请求关闭思考（[OFF 配�
 
 腕部相机里可以看到橙柱穿过蓝环中心。夹爪退开后，蓝环落在底座上。
 
-[![单臂 · 圆环套柱](ring.webp)](../../README.md#实时操作回放)
+[![单臂 · 圆环套柱](ring.webp)](../../README.zh-CN.md#实时操作回放)
 
 ### 双臂
 
@@ -74,7 +74,7 @@ Mac 客户端连接远端自部署服务，推理请求关闭思考（[OFF 配�
 
 左臂先把中央高台上的蓝块移入左侧木托盘并退开，右臂再把红块搬上腾空的高台。松爪后两块均留在目标位置。
 
-[![双臂 · 腾台换展](stage_clear.webp)](../../README.md#实时操作回放)
+[![双臂 · 腾台换展](stage_clear.webp)](../../README.zh-CN.md#实时操作回放)
 
 <a id="fruit-dispatch"></a>
 
@@ -84,7 +84,7 @@ Mac 客户端连接远端自部署服务，推理请求关闭思考（[OFF 配�
 
 右臂把红苹果从木板移到中央矮台，松爪退开后，左臂再将苹果放到左侧白盘中央。两臂各抓取一次。
 
-[![双臂 · 果盘接力](fruit_dispatch.webp)](../../README.md#实时操作回放)
+[![双臂 · 果盘接力](fruit_dispatch.webp)](../../README.zh-CN.md#实时操作回放)
 
 <a id="book-return"></a>
 
@@ -94,7 +94,7 @@ Mac 客户端连接远端自部署服务，推理请求关闭思考（[OFF 配�
 
 左臂先把蓝书上的黄块放进左侧蓝筐并退开，右臂再把玩具车摆到腾空的蓝书上。终帧黄块留在筐内，玩具车位于书台。
 
-[![双臂 · 书台归车](book_return.webp)](../../README.md#实时操作回放)
+[![双臂 · 书台归车](book_return.webp)](../../README.zh-CN.md#实时操作回放)
 
 <a id="sample-swap"></a>
 
@@ -104,7 +104,7 @@ Mac 客户端连接远端自部署服务，推理请求关闭思考（[OFF 配�
 
 右臂把高台上的金色电芯直立放入右侧木托盘，左臂把蓝块从左侧白盘移上空高台。过程中触发一次机械臂未到位保护，模型按新图继续后完成换座。
 
-[![双臂 · 工件换座](sample_swap.webp)](../../README.md#实时操作回放)
+[![双臂 · 工件换座](sample_swap.webp)](../../README.zh-CN.md#实时操作回放)
 
 <a id="barrier"></a>
 
@@ -114,6 +114,6 @@ Mac 客户端连接远端自部署服务，推理请求关闭思考（[OFF 配�
 
 两爪把长梁抬过中央立柱，落入绿框。立柱保持直立。
 
-[![双臂 · 越障搬梁](barrier.webp)](../../README.md#实时操作回放)
+[![双臂 · 越障搬梁](barrier.webp)](../../README.zh-CN.md#实时操作回放)
 
 录像与预览采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，署名 **MiniSkydive Robotics Lab (xingkonglxl)**。

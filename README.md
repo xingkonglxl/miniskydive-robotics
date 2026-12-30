@@ -1,204 +1,185 @@
-# MiniSkydive Robotics Lab
+<div align="center">
+  <a href="https://xingkonglxl.github.io/miniskydive-robotics/"><img src="skydive-in-robotics/web/assets/panda-star.webp" width="96" alt="Franka Panda gripper holding a yellow star" /></a>
+  <h1>MiniSkydive Robotics Lab</h1>
+  <p><strong>English</strong> &nbsp;|&nbsp; <a href="README.zh-CN.md">简体中文</a></p>
+  <p><strong>Control a robot arm in your browser or let a vision model plan each move from the main and wrist cameras.</strong></p>
+  <p>
+    <strong><a href="https://xingkonglxl.github.io/miniskydive-robotics/">Launch simulator →</a></strong> &nbsp;·&nbsp;
+    <a href="https://xingkonglxl.github.io/miniskydive-robotics/web/index.html?task=spatial06&amp;control=axis#sim">Single arm · Bowl to plate</a> &nbsp;·&nbsp;
+    <a href="https://xingkonglxl.github.io/miniskydive-robotics/web/dual/index.html?task=fruit_dispatch">Dual arms · Apple handoff</a> &nbsp;·&nbsp;
+    <a href="https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html">Watch replays</a>
+  </p>
+</div>
 
-**[打开在线仿真台 →](https://xingkonglxl.github.io/miniskydive-robotics/)** · [单臂：黑碗放上白盘](https://xingkonglxl.github.io/miniskydive-robotics/web/index.html?task=spatial06&control=axis#sim) · [双臂：果盘接力](https://xingkonglxl.github.io/miniskydive-robotics/web/dual/index.html?task=fruit_dispatch) · [原速回放](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html)
+**50 single-arm tasks and 60 dual-arm tasks** run in a desktop browser. Manual control requires no installation, account or API key. Connect the MiniSkydive desktop assistant to give voice commands. The simulator controls and task descriptions are in Chinese.
 
-在电脑浏览器里操控机械臂，试试 **50 个单臂任务和 60 个双臂任务**。手动操作无需安装、登录或密钥。
-也可以连接 MiniSkydive 桌面助手，让视觉模型根据主相机和腕部画面调整动作。
+[Get started](#try-it-now) · [Visual duplex control (experimental)](#duplex) · [Self-hosted DeepSeek](#deepseek-local) · [Benchmarks (Chinese)](performance/results/deepseek-20261229/) · [Desktop assistant](#miniskydive)
 
-**[视觉双工控制（实验）](performance/BENCHMARK.md#duplex)** · 在本地单臂和双臂仿真中，机械臂初步到位后，模型就能看图规划下一步，同时仿真器继续检查姿态和夹持状态。复核通过才执行，画面明显变化时重新看图。可用 `--duplex` 与默认串行模式对比。
+<a id="实时操作回放"></a>
 
-[操作指南](#立即体验) · [自部署 DeepSeek](#deepseek-local) · [实测报告](performance/results/deepseek-20261229/) · [桌面助手](#miniskydive)
+## Real-time replays
 
-## 实时操作回放
-
-点击画面放大。下方标注的是从首帧到最后一次动作观测的用时，包含模型等待。录像以 **×1 原速**循环播放，保留片尾复核。
+Click a preview to play the recording. Times run from the first frame to the observation after the last action, including time spent waiting for the model. The previews loop at **1× speed** and include the final check after the timed segment.
 
 <a id="deepseek-local"></a>
 
-### 自部署 DeepSeek V4.1 Flash (1214) · OFF
+### Self-hosted DeepSeek V4.1 Flash (1214) · OFF
 
-| 双臂 · 抬锅 | 双臂 · 载物平衡 |
+| Dual-arm · Pot lift | Dual-arm · Balanced load |
 | :---: | :---: |
-| [![双臂夹住两侧锅柄并水平抬锅](docs/previews/deepseek_lift_pot.webp)](docs/previews/README.md#deepseek-lift-pot)<br>**双臂抬锅　5.3 秒** | [![双臂抬起装有玻璃杯和奶盒的托盘](docs/previews/deepseek_tray.webp)](docs/previews/README.md#deepseek-tray)<br>**同步抬起载物托盘　5.8 秒** |
+| [![Both grippers clamp the side handles and lift the pot level](docs/previews/deepseek_lift_pot.webp)](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html?clip=deepseek-local-off-lift_pot-2)<br>**Dual-arm pot lift · 5.3 s** | [![Both arms lift a tray holding a glass and a milk carton](docs/previews/deepseek_tray.webp)](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html?clip=deepseek-local-off-balanced_tray-1)<br>**Balanced tray lift · 5.8 s** |
 
 ### GPT-6.3 Astra · low
 
-| 单臂操作 | 双臂协作 |
+| Single-arm operation | Dual-arm collaboration |
 | :---: | :---: |
-| [![单臂 · 横梁架桥](docs/previews/arch_beam.webp)](docs/previews/README.md#arch-beam)<br>**单臂 · 横梁架桥　13.9 秒** | [![双臂 · 腾台换展](docs/previews/stage_clear.webp)](docs/previews/README.md#stage-clear)<br>**双臂 · 腾台换展　43.1 秒** |
-| [![单臂 · 黑碗放上白盘](docs/previews/spatial06.webp)](docs/previews/README.md#spatial06)<br>**单臂 · 黑碗放上白盘　28.3 秒** | [![双臂 · 果盘接力](docs/previews/fruit_dispatch.webp)](docs/previews/README.md#fruit-dispatch)<br>**双臂 · 果盘接力　47.3 秒** |
-| [![单臂 · 圆环套柱](docs/previews/ring.webp)](docs/previews/README.md#ring)<br>**单臂 · 圆环套柱　22.7 秒** | [![双臂 · 越障搬梁](docs/previews/barrier.webp)](docs/previews/README.md#barrier)<br>**双臂 · 越障搬梁　28.4 秒** |
+| [![Single arm bridges a green beam across two posts](docs/previews/arch_beam.webp)](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html?clip=arch_beam)<br>**Single-arm · Bridge two posts · 13.9 s** | [![Dual arms clear the central podium and place the red block on it](docs/previews/stage_clear.webp)](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html?clip=stage_clear)<br>**Dual-arm · Replace a block on the podium · 43.1 s** |
+| [![Single arm moves the black bowl from a white ramekin onto a white plate](docs/previews/spatial06.webp)](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html?clip=spatial06)<br>**Single-arm · Bowl onto plate · 28.3 s** | [![The right arm moves an apple to the center platform and the left arm transfers it to a plate](docs/previews/fruit_dispatch.webp)](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html?clip=fruit_dispatch)<br>**Dual-arm · Apple handoff · 47.3 s** |
+| [![Single arm lowers a blue ring over an orange post](docs/previews/ring.webp)](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html?clip=ring)<br>**Single-arm · Ring onto post · 22.7 s** | [![Dual arms carry a long beam over a central post](docs/previews/barrier.webp)](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html?clip=barrier)<br>**Dual-arm · Beam over obstacle · 28.4 s** |
 
-[十段大图回放](docs/previews/README.md) · [DeepSeek 与 GPT 实测报告](performance/results/deepseek-20261229/closed-loop-summary.md)
+[Full-size previews](docs/previews/README.md) (Chinese captions) · [DeepSeek and GPT benchmark report](performance/results/deepseek-20261229/closed-loop-summary.md) (Chinese)
 
-录像、封面及 `docs/previews/` 预览采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，
-署名 **MiniSkydive Robotics Lab (xingkonglxl)**，来源
-[MiniSkydive Robotics Lab](https://github.com/xingkonglxl/miniskydive-robotics)。
+Recordings and poster images used by the replay gallery, plus the previews under `docs/previews/`, are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+attribution **MiniSkydive Robotics Lab (xingkonglxl)**, source
+[MiniSkydive Robotics Lab](https://github.com/xingkonglxl/miniskydive-robotics).
 
-## 立即体验
+<a id="立即体验"></a>
 
-在[仿真主页](https://xingkonglxl.github.io/miniskydive-robotics/)按物体、场景名或目标搜索，也可以直接打开[单臂数值专注版](https://xingkonglxl.github.io/miniskydive-robotics/web/index.html?control=numeric#focus)。
-试着在增量框输入 `0 0 10`，按回车让夹爪上移 10 毫米。双臂模式支持独立控制或同步移动，
-其中 10 个[非对称协作任务](skydive-in-robotics/docs/dual.md#非对称协作)需要左右臂分工。
+## Try it now
 
-[在线回放](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html)支持按模型或臂型筛选、暂停、拖动进度和全屏。
-点击「打开原布局」可尝试录像中的任务。物理仿真在浏览器本地运行，需要 WebGL、WebAssembly 和 `DecompressionStream`。
+Use search on the [simulator home page](https://xingkonglxl.github.io/miniskydive-robotics/) to filter tasks by object, scene name or goal, or open the [single-arm numeric focus layout](https://xingkonglxl.github.io/miniskydive-robotics/web/index.html?control=numeric#focus). Try entering `0 0 10` in an increment field and pressing Enter to move the gripper up by 10 mm. Dual-arm mode supports independent and synchronized motion; 10 [asymmetric cooperation tasks](skydive-in-robotics/docs/dual.md#非对称协作) require the two arms to divide the work.
+
+In the [replay gallery](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html), filter by model or arm type, pause, scrub through a clip or switch to full screen. Select **打开原布局** (Open original layout) to try the same task. The physics simulation runs locally in the browser and requires WebGL, WebAssembly and `DecompressionStream`.
 
 <details>
-<summary>可选：下载整个离线包（仿真器 + 全部录像）</summary>
+<summary>Optional: download the complete offline bundle (simulator + all recordings)</summary>
 
-[下载离线版（ZIP）](https://github.com/xingkonglxl/miniskydive-robotics/archive/refs/heads/gh-pages.zip) · [浏览独立站点分支](https://github.com/xingkonglxl/miniskydive-robotics/tree/gh-pages)
+[Download the offline bundle (ZIP)](https://github.com/xingkonglxl/miniskydive-robotics/archive/refs/heads/gh-pages.zip) · [Browse the standalone-site branch](https://github.com/xingkonglxl/miniskydive-robotics/tree/gh-pages)
 
-解压后双击根目录的 `index.html` 进入任务目录，或直接打开 `web/demos/index.html` 观看录像。
-离线包包含 MuJoCo WebAssembly、Three.js、28 种 Kenney CC0 食物模型及其余模型和材质，断网也能运行。
+Extract the archive and open `index.html` in its root for the task catalog, or open `web/demos/index.html` to watch the recordings.
+The bundle includes MuJoCo WebAssembly, Three.js, 28 Kenney CC0 food models and all other models and materials, so it runs without a network connection.
 
 </details>
 
-**语音操作（macOS）**：仿真网页本身不采集声音。打开 [MiniSkydive 桌面助手](miniskydive/README.zh-CN.md#快速开始)，
-选择视觉模型和本地语音识别，开启浮窗麦克风。允许屏幕录制后可先演练；
-要实际点击和输入，还需授予辅助功能权限并开启「桌面控制」。例如在单臂数值界面说「把夹爪向上移动 10 毫米」。
+**Voice control (macOS):** The simulator page itself does not capture audio. Open the [MiniSkydive desktop assistant](miniskydive/README.md#quick-start), choose a vision model and local speech recognition, and turn on the floating microphone. After granting Screen Recording permission you can rehearse; to click and type, grant Accessibility permission and turn on **Drive mode** (桌面控制). For example, say “Move the gripper up 10 mm” on the single-arm numeric screen.
 
-## 在同一布局换目标
+## Change the target in the same layout
 
-单臂、双臂页面都可以点目标旁的铅笔，输入一句话后按回车。物体、夹持状态和相机保持原位。
-修改说明不会自动生成新物体、碰撞体、操作技能或成功判据；目标是否达成仍需看图核对。
-要让模型接着执行，在 MCP 会话中明确要求换目标，或在受控基准里重复使用
-`--goal`（[连续任务示例](performance/BENCHMARK.md#受控-responses-闭环)）。
+Both the single-arm and dual-arm pages let you click the pencil beside the goal, enter a sentence and press Enter. Objects, grasp state and camera stay where they are. Changing the description does not automatically create new objects, collision bodies, manipulation skills or success criteria; verify the goal visually. To have the model act on it, explicitly ask for the new goal in an MCP session, or pass `--goal` multiple times in a controlled benchmark ([continuous-task example](performance/BENCHMARK.md#受控-responses-闭环)).
 
-## 独立站点部署
+<a id="独立站点部署"></a>
 
-GitHub Pages 从 `gh-pages` 分支的根目录发布。根目录的 `index.html` 是任务目录，
-`web/` 包含仿真器、录像和依赖。站内使用相对路径，同一份目录也可离线运行。
+## Standalone site deployment
 
-在仓库根目录构建和验证与独立站点同结构的离线包。构建仅需 Python 3；断网验证还需
-Playwright 和 Chrome，请先按[下方说明](#miniskydive)创建根目录 `.venv` 并安装
-`performance/requirements.txt`。`check_package.py` 会检查 110 个场景入口、搜索与臂型
-筛选、四条主入口、真实动作和录像播放：
+GitHub Pages publishes from the root of the `gh-pages` branch. Its root `index.html` is the task catalog, while `web/` contains the simulators, recordings and dependencies. All site links are relative, so the same directory also runs offline.
+
+Build and verify an offline bundle with the same layout as the standalone site from the repository root. The build requires only Python 3. Offline verification also needs Playwright and Chrome, so first create the root `.venv` as described [below](#miniskydive) and install `performance/requirements.txt`. `check_package.py` checks all 110 task entries, search and arm-type filters, the four primary entry points, real actions and replay playback:
 
 ```sh
 .venv/bin/python skydive-in-robotics/packaging/package_sim.py --output /tmp/MiniSkydive-Simulator.zip
 .venv/bin/python skydive-in-robotics/packaging/check_package.py /tmp/MiniSkydive-Simulator.zip
 ```
 
-更新站点时，将解压后 `MiniSkydive-Simulator/` 中的 `index.html`、`LICENSE.txt`、
-`LICENSE-APACHE.txt`、`UPSTREAMS.md` 和整个 `web/` 替换到 `gh-pages` 工作树根目录，核对变更后提交。
-保持入口与资源的相对位置。
-离线站点默认从 `file://` 读取资源；`web/assets/food.js` 与 `web/licenses/food.txt` 会和其他
-模型及许可一并进入包中。
+To update the site, replace `index.html`, `LICENSE.txt`, `LICENSE-APACHE.txt`, `UPSTREAMS.md` and the entire `web/` directory in the `gh-pages` worktree with the corresponding files from the extracted `MiniSkydive-Simulator/` directory, review the changes and commit them. Keep entry points and assets in the same relative positions.
+The offline site reads resources from `file://` by default; `web/assets/food.js` and `web/licenses/food.txt` are bundled with the other models and licenses.
 
-## 本地启动与直达入口
+<a id="本地启动与直达入口"></a>
+
+## Local launch and direct URLs
 
 ```bash
 python3 -m http.server 8017 --bind 127.0.0.1 --directory skydive-in-robotics/web
 ```
 
-服务启动后，在本机浏览器打开：
+After the server starts, open these URLs in a local browser:
 
-| 入口 | 地址 | 说明 |
+| Entry point | URL | Description |
 | --- | --- | --- |
-| 单臂数值专注版 | `http://127.0.0.1:8017/index.html?control=numeric#focus` | `?control=numeric#focus` 直达紧凑数值布局，默认打开桌面取碗场景，适合直接观察两路画面和操作基座 XYZ 输入框。 |
-| 单臂数值完整版 | `http://127.0.0.1:8017/index.html?control=numeric#sim` | `?control=numeric#sim` 保留完整页面和 50 项场景菜单；先选择任意单臂任务，再直接输入增量或目标坐标。 |
-| 单臂拖拽控制 | `http://127.0.0.1:8017/index.html?control=axis#sim` | 完整页面中可用三维控制轴拖动平移和旋转，并可拖动主画面调整视角。 |
-| 双臂仿真 | `http://127.0.0.1:8017/dual/index.html` | 左右各有 XYZ 箭头和旋转环，可独立或同步拖动，按住 Shift 微调；也可切换按钮或输入增量。 |
+| Single-arm numeric focus | `http://127.0.0.1:8017/index.html?control=numeric#focus` | `?control=numeric#focus` opens the compact numeric layout on the tabletop bowl task, showing both camera views and base-frame XYZ inputs. |
+| Single-arm numeric full page | `http://127.0.0.1:8017/index.html?control=numeric#sim` | `?control=numeric#sim` retains the full page and 50-task menu; choose any single-arm task, then enter a relative increment or target coordinates. |
+| Single-arm drag control | `http://127.0.0.1:8017/index.html?control=axis#sim` | On the full page, drag the 3D axes to translate or rotate the gripper and drag the main view to adjust the camera. |
+| Dual-arm simulator | `http://127.0.0.1:8017/dual/index.html` | Each arm has XYZ arrows and rotation rings, controllable independently or together; hold Shift for fine adjustment, or switch to buttons or increment inputs. |
 
-数值面板支持输入相对增量（如 `10 -5 0`）后按回车，也可切换到“目标”输入基座系
-绝对坐标。完整控制台 `?control=axis#sim` 另提供每轴 `1/5/10/25/50 mm` 微调按钮与
-拖拽控制。`#focus` 会进入更紧凑的专注布局，增大两个相机画面的可见面积；`#sim`
-保留完整页面。仅改变布局或使用 `file://` 不会缩短模型推理耗时；要减少往返，可让
-MiniSkydive 每轮把点击输入框、输入 XYZ、按回车放在同一段回复中。
+The numeric panel accepts a relative increment such as `10 -5 0` followed by Enter, or you can switch to **目标** (Target) to enter absolute coordinates in the robot base frame. The full console `?control=axis#sim` also provides per-axis `1/5/10/25/50 mm` nudge buttons and drag controls. `#focus` enters a more compact layout with more space for both camera views; `#sim` keeps the full page. Changing the layout or using `file://` does not shorten model inference time; to cut round trips, have MiniSkydive click the input field, type the XYZ values and press Enter in one response.
 
-单臂菜单可按场景 ID、名称、类别或任务说明搜索，并按类别筛选；打开菜单后搜索框自动获得
-焦点，`↑` / `↓` 在匹配项间移动，`Enter` 选择搜索框下的首项，`Esc` 关闭菜单。双臂任务使用
-按类别分组的原生下拉框，同样可用键盘选择。地址栏也可用 `?task=<ID>` 直达任意任务，例如
-`index.html?task=apple_dish&control=axis#sim` 或 `dual/index.html?task=breakfast`。
+The single-arm menu searches by scene ID, name, category or instruction and filters by category. When the menu opens, search receives focus; `↑` / `↓` move between matches, `Enter` selects the first match below the search field, and `Esc` closes the menu. Dual-arm tasks use a native dropdown grouped by category and support keyboard selection. You can also open any task via `?task=<ID>`, for example `index.html?task=apple_dish&control=axis#sim` or `dual/index.html?task=breakfast`.
 
-## 内置场景
+## Built-in tasks
 
-### 单臂：50 个场景
+### Single arm: 50 tasks
 
-下表前 5 项来自上游 `619lyz/skydive-in-robotics`，字母叠塔、饮料出篮由本仓库新增。
+The first five entries below come from upstream `619lyz/skydive-in-robotics`; the letter stack and can retrieval tasks were added in this repository.
 
-| 场景 | ID | 目标 |
+| Scene | ID | Goal |
 | --- | --- | --- |
-| 桌面取碗 | `spatial03` | 将桌面中央的黑碗放到白盘上 |
-| 黑碗放上白盘 | `spatial06` | 将白色烤盅上的黑碗取下并放到白盘上 |
-| 积木归位 | `block` | 将红色 A 积木放进红色方框内 |
-| 饮料收纳 | `can` | 将黄色饮料罐放入蓝绿色收纳篮 |
-| 圆环套柱 | `ring` | 将蓝色圆环套到橙色立柱上 |
-| 字母叠塔 | `stack` | 将红色 A 积木叠在蓝色 B 积木上 |
-| 饮料出篮 | `serve` | 将篮中的黄色饮料罐直立放在紫色圆杯垫上 |
+| Tabletop bowl pickup | `spatial03` | Move the black bowl from the center of the table onto the white plate |
+| Bowl onto plate | `spatial06` | Remove the black bowl from the white ramekin and place it on the white plate |
+| Block placement | `block` | Place the red A block inside the red frame |
+| Can storage | `can` | Place the yellow drink can inside the teal storage basket |
+| Ring onto post | `ring` | Put the blue ring onto the orange post |
+| Letter stack | `stack` | Stack the red A block on top of the blue B block |
+| Can retrieval | `serve` | Take the yellow can out of the basket and place it upright on the round purple coaster |
 
-其余 43 项为本仓库新增的参数化桌面任务，包括「鲜果市集」12 项、「厨房餐点」13 项、
-「工坊装配」15 项和「日常收纳」3 项。
+The other 43 tasks are parametric tabletop tasks added in this repository: **Fresh Market** (12), **Kitchen Meals** (13), **Workshop Assembly** (15) and **Everyday Storage** (3).
 
-### 双臂：60 个场景
+### Dual arm: 60 tasks
 
-下表的双臂抬锅、积木堆叠来自同一上游，双色分拣由本仓库新增。
+The pot lift and block stack below come from the same upstream project; two-color sorting was added in this repository.
 
-| 场景 | ID | 目标 |
+| Scene | ID | Goal |
 | --- | --- | --- |
-| 双臂抬锅 | `lift_pot` | 双爪夹住两侧锅柄，将锅水平抬离桌面 |
-| 积木堆叠 | `stack_blocks_two` | 左右臂配合，将绿色积木叠在红色积木上 |
-| 双色分拣 | `sort_blocks_two` | 左右臂分别将红色单点积木和绿色双点积木放入对应标记框 |
+| Dual-arm pot lift | `lift_pot` | Clamp both pot handles with the two grippers and lift the pot level off the table |
+| Block stacking | `stack_blocks_two` | Work together to stack the green block on the red block |
+| Two-color sorting | `sort_blocks_two` | Place the red single-dot block and green double-dot block in their matching marked frames, one arm per block |
 
-其余 57 项为本仓库新增的参数化桌面任务，包括「餐厨料理」7 项、「日常收纳」3 项、「桌面整理」1 项、
-「装配维护」4 项、「桌面布置」4 项、「堆叠搭建」8 项、「协同搬运」11 项、「中央接力」6 项、
-「双臂分拣」3 项和「非对称协作」10 项。
-完整 ID、名称和目标可在首页场景目录或仿真器菜单中选择；打开菜单即可看到任务说明。
+The other 57 tasks are parametric tabletop tasks added in this repository: **Kitchen & Dining** (7), **Everyday Storage** (3), **Desk Organization** (1), **Assembly & Maintenance** (4), **Tabletop Layout** (4), **Stacking & Building** (8), **Cooperative Carrying** (11), **Central Handoff** (6), **Dual-Arm Sorting** (3) and **Asymmetric Cooperation** (10).
+Search the catalog by ID, name or goal. Select a task in the simulator to see its instructions.
 
-仿真使用 Franka Panda，夹爪最大开度为 80 mm。MCP 只操作 XYZ 增量和夹爪，单臂采用基座系，
-双臂采用共享世界系。这里的动作和碰撞均为简化仿真，不能直接用于通用真机控制。
+The simulator uses Franka Panda arms with an 80 mm maximum gripper opening. MCP accepts only XYZ increments and gripper actions, expressed in the robot base frame for single-arm tasks and a shared world frame for dual-arm tasks. Actions and collisions are simplified for simulation and should not be used directly for general real-robot control.
 
-所有场景都使用本地 MuJoCo WebAssembly 物理与本地材质资源。上面两张表中的 10 个场景使用各自的模型与
-碰撞形状；参数化桌面场景使用 28 种 Kenney Food Kit 2.0 CC0 食物模型和其他本地物件。食物外观
-是完整视觉网格，碰撞采用扁底、简化圆柱或盒体等近似几何，桌盘、篮筐、立柱和孔座也使用近似
-盒体、圆柱、分段环形凸体或组合体，不能当作精确的 CAD 碰撞模型。单臂页面切换场景会重置
-机械臂和道具；双臂页面还支持带种子的随机布局和同步控制。
+All tasks use MuJoCo WebAssembly physics and local material assets in the browser. The 10 scenes in the two tables above use their own models and collision shapes; parametric tabletop scenes use 28 Kenney Food Kit 2.0 CC0 food models and other local objects. Food models have full visual meshes but simplified collision shapes such as flat bases, cylinders and boxes. Plates, baskets, posts and sockets also use approximate boxes, cylinders, segmented ring hulls or primitive combinations, so they are not precision CAD collision models. Switching scenes resets the robot and props on single-arm pages; dual-arm pages also support seeded random layouts and synchronized control.
 
-## 用 Claude Code / MCP 操作仿真
+## Control the simulator with Claude Code / MCP
 
-[Claude Code MCP 使用与验证文档](performance/claude_sim_mcp.md) 介绍如何用本地
-stdio MCP 的五个工具操作全部 110 个单臂和双臂场景：用 `reset` 选场景，`set_goal` 原地换目标，`act` 执行数值增量与
-夹爪动作，`observe` 刷新画面，`recall` 对照本轮较早的 1–2 张图。原生 Claude Code
-启动器交互选场景时单臂默认 `compact`，指定场景时默认 `metric`，双臂始终为 `raw`。
-启动器每轮目标限 15 批动作或 180 秒，结束时汇总模型与速度档回执。
+[Claude Code MCP usage and verification](performance/claude_sim_mcp.md) (Chinese) explains how to use five local stdio MCP tools to operate all 110 single-arm and dual-arm tasks: `reset` selects a scene, `set_goal` changes the goal without resetting, `act` applies numeric increments and gripper actions, `observe` refreshes the view, and `recall` compares one or two earlier images from the current episode. In the native Claude Code launcher, interactive single-arm selection defaults to `compact`, a named single-arm scene defaults to `metric`, and dual-arm always uses `raw`. The launcher limits each goal to 15 action batches or 180 seconds and ends with a summary of model and speed-tier receipts.
 
-[受控 Responses 基准](performance/BENCHMARK.md#受控-responses-闭环) 用同一套仿真工具
-比较三种图片历史策略，默认单臂 `compact`、双臂 `raw`。默认 `adaptive` 通常只发送
-当前图；模型可在遮挡、多物体难辨或失败复盘时调用 `recall`，带图的动作错误还可
-自动附带动作前一帧。`latest` 只发最新图，`full` 重发全部图片，两者都禁用
-`recall` 和自动补帧。原生 Claude Code
-如何处理历史图片由客户端决定，MCP 不保证相同的压缩策略。
+The [controlled Responses benchmark](performance/BENCHMARK.md#受控-responses-闭环) compares three image-history policies using the same simulator tools, with `compact` as the default for single-arm scenes and `raw` for dual-arm scenes. The default `adaptive` policy usually sends only the current image; the model can call `recall` when objects are occluded, multiple objects are hard to distinguish, or a failure needs review. When an action with an image fails, the frame before the action can also be attached automatically. `latest` sends only the newest image, while `full` resends all images; both disable `recall` and automatically attached frames. Native Claude Code clients decide how they handle image history, so the MCP server does not guarantee the same compression policy.
 
-## 隐私与数据边界
+<a id="duplex"></a>
 
-- 配置视觉模型后，MiniSkydive 会把用户指令、屏幕截图和必要的对话历史发送到该端点；
-  配置了备用模型时，故障转移后的请求会发往备用端点。远程 ASR 和实时语音服务会接收音频。
-- 桌面设置把 API 密钥以**明文**保存在本机文件中，不使用系统钥匙串。macOS 写入
-  `~/Library/Application Support/Skydive-Agent/credentials.json`，Windows 写入
-  `%LOCALAPPDATA%\MiniSkydive\settings.json`，Linux 默认写入 `~/.config/miniskydive/settings.json`。
-  更换服务地址后须重新输入密钥；macOS 旧版未绑定服务地址的密钥也需重新输入一次。
-- 命令行可用环境变量或 `.env.local` 配置密钥；桥接令牌单独保存在仓库外。
-  打包脚本使用仓库中的无凭据模板 `miniskydive/config.example.toml`，不会打包本机的
-  `config.toml`、`.env.local` 或桥接令牌。
-- `[agent]` 下的 `allow_slow_bash` 默认关闭。显式设为 `true` 后，慢推理/反思阶段的模型可调用 Bash 工具，
-  命令以本机当前用户权限执行，没有沙箱隔离。
-- 会话历史、屏幕帧与受控基准日志保存在本机配置的 `runs_dir` 或命令指定的
-  `--out-dir` 中；独立 MCP 仅在指定 `--record-dir` 时落盘证据。分享前请检查视频、日志
-  和证据中的个人信息。
+### Visual duplex control (experimental)
 
-## 目录
+In the local Responses benchmark, the model starts planning from an early image while the simulator checks that the final XYZ move in a batch has settled. The next action waits for verification. If the scene changes significantly, the controller discards the result and asks the model to look again. Actions remain sequential, with only one model request in flight. This option does not apply to manual browser control or desktop voice commands.
 
-- `miniskydive/`：基于 MiG-NJU/MiniSkydive `19013b5` 的桌面端与 Python 运行时，选择性同步至上游主线 [`3c226be`](UPSTREAMS.md)。包含本机 GPT/DeepSeek 推理强度设置、GPT 快速闭环、实时帧控制、桌面控制及对应测试。
-- `skydive-in-robotics/`：基于 619lyz/skydive-in-robotics `5ec0550` 的浏览器仿真器。包含 50 个单臂与 60 个双臂离线场景、场景搜索与筛选、任务说明、键盘导航、28 种 Kenney CC0 食物模型、近似桌面碰撞、基座系 XYZ 增量/目标输入、单轴微调，以及 `packaging/` 中的离线包构建与验证脚本。
-- `performance/`：本地浏览器中的闭环、截图、模型首字、Claude Code MCP 与报告生成工具。详细用法见 `performance/BENCHMARK.md`、`performance/claude_sim_mcp.md` 和 `performance/REPORTS.md`。
-- `integrations/valen/`：只监听回环地址的 Responses API 桥接与自测。令牌由本机外部文件提供，仓库不保存真实值。
-- `asr-test/transcribe.py`、`verify_installed.py`、`verify_models.py`：本机语音、WebSocket 与模型联调脚本，仅使用合成图片和合成语音。
+[Install the benchmark dependencies](#miniskydive), start the [local bridge](#local-bridge-and-integration-checks), then run the dual-arm pot lift from the repository root:
+
+```bash
+.venv/bin/python -B performance/responses_loop_bench.py --scene lift_pot \
+  --effort low --duplex --out-dir /tmp/skydive-duplex
+```
+
+Use `spatial03` instead of `lift_pot` for the single-arm bowl task. Choose a new output directory for each run and omit `--duplex` for the default serial baseline. Inspect `verified.jpg` before comparing times. Extra checks can outweigh the time saved. See [timing and results](performance/BENCHMARK.md#duplex) (Chinese).
+
+## Privacy and data handling
+
+- MiniSkydive sends your instructions, screenshots and relevant conversation history to the configured vision model. If you configure a fallback, requests may go to that endpoint after a failure. Remote speech recognition and real-time voice services receive audio.
+- The desktop app stores API keys in **plain text** on disk, outside the system keychain. The locations are `~/Library/Application Support/Skydive-Agent/credentials.json` on macOS, `%LOCALAPPDATA%\MiniSkydive\settings.json` on Windows and `~/.config/miniskydive/settings.json` by default on Linux. Re-enter the key when you change endpoints. On macOS, re-enter older keys once if they were saved without an associated endpoint.
+- For the CLI, supply keys through environment variables or `.env.local`. Keep the bridge token outside the repository. The packaging scripts use `miniskydive/config.example.toml`, which contains no credentials, and exclude your local `config.toml`, `.env.local` and bridge token.
+- `allow_slow_bash` under `[agent]` is off by default. Setting it to `true` allows the model to run Bash commands during review, with your local user privileges and no sandbox.
+- Session history, screenshots and benchmark logs are saved locally in `runs_dir` or the directory you pass to `--out-dir`. The standalone MCP server saves evidence only when you specify `--record-dir`. Check recordings, logs and other artifacts for personal information before sharing.
+
+## Repository layout
+
+- [miniskydive/](miniskydive/) — Desktop app and Python runtime based on MiG-NJU/MiniSkydive `19013b5`, with selected updates through [`3c226be`](UPSTREAMS.md). Includes GPT and DeepSeek reasoning controls, a faster GPT action loop, live frame handling, desktop control and tests.
+- [skydive-in-robotics/](skydive-in-robotics/) — Browser simulator based on 619lyz/skydive-in-robotics `5ec0550`. Includes 50 single-arm and 60 dual-arm offline tasks, search and filters, instructions, keyboard navigation, 28 CC0 food models from Kenney, approximate collision geometry, relative and absolute XYZ controls in the robot base frame, and per-axis adjustments. The [packaging scripts](skydive-in-robotics/packaging/) build and verify the offline bundle.
+- [performance/](performance/) — Browser control loops, screenshot and time-to-first-token measurements, Claude Code MCP tools and report generators. See the [benchmark guide](performance/BENCHMARK.md), [MCP guide](performance/claude_sim_mcp.md) and [report formats](performance/REPORTS.md) (in Chinese).
+- [integrations/valen/](integrations/valen/) — A loopback-only Responses API bridge and its tests. The bridge reads its token from a local file outside the repository.
+- [asr-test/transcribe.py](asr-test/transcribe.py), [verify_installed.py](verify_installed.py) and [verify_models.py](verify_models.py) — Local speech, WebSocket and model integration checks using synthetic images and speech.
 
 ## MiniSkydive
 
-本仓库提供修改后的源码，未发布桌面端或 Android 安装包。以下命令都从仓库根目录执行。
-Python 测试和基准共用根目录的 `.venv`，需要 Python 3.11+：
+This repository distributes modified source code. It does not publish desktop or Android installers.
+Run the following commands from the repository root. Python tests and benchmarks share a root `.venv` and require Python 3.11 or later:
 
 ```bash
 python3 -c 'import sys; assert sys.version_info >= (3, 11), "MiniSkydive requires Python 3.11+"'
@@ -207,29 +188,24 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -q miniskydive/tests -k 'not test_compiled_windows_exe_pe64_headers_and_zero_secrets'
 ```
 
-上述测试排除了依赖本地 `miniskydive/dist/` 产物的 Windows 安装包检查。
-macOS App 的源码启动脚本单独使用 `miniskydive/.venv`，由安装脚本创建。需 macOS 14+ 和
-Xcode Command Line Tools，详见[桌面端说明](miniskydive/README.zh-CN.md#快速开始)。
-其他平台见 [Windows](miniskydive/docs/windows.zh-CN.md)、[Linux](miniskydive/docs/linux.zh-CN.md)、[Android](miniskydive/docs/phone.zh-CN.md)。
+The test command skips one Windows installer check that requires a local build in `miniskydive/dist/`.
+The macOS source launcher uses a separate `miniskydive/.venv`, created by the installer. It requires macOS 14 or later and Xcode Command Line Tools. See the [desktop quick start](miniskydive/README.md#quick-start) or the guides for [Windows](miniskydive/docs/windows.md), [Linux](miniskydive/docs/linux.md) and [Android](miniskydive/docs/phone.md).
 
 ```bash
 ./miniskydive/install.sh
 ./miniskydive/start_app.sh
 ```
 
-启动桌面版或后端前，先在本机配置模型端点，或在应用设置里填写自己的 OpenAI
-兼容视觉模型。默认配置是占位值；可运行
-`cp -n miniskydive/.env.example miniskydive/.env.local`，设置
-`SKYDIVE_API_BASE_URL`、`SKYDIVE_MODEL` 和 `SKYDIVE_API_TOKEN`。
-打包脚本只复制无凭据的 `miniskydive/config.example.toml`；本地开发和临时实验可修改
-受 Git 跟踪的 `config.toml`，但请始终把真实密钥放在 `.env.local` 或环境变量中。
+Configure your model endpoint locally before starting the app or backend, or enter an OpenAI-compatible vision model in the app settings.
+The defaults are placeholders. Run `cp -n miniskydive/.env.example miniskydive/.env.local` and set
+`SKYDIVE_API_BASE_URL`, `SKYDIVE_MODEL` and `SKYDIVE_API_TOKEN`.
+You can edit the tracked `config.toml` for local experiments, but keep real keys in `.env.local` or environment variables.
 
-默认语音识别在本机运行；源码首次使用时，若无缓存，SenseVoice 会联网下载模型和词表。
-Silero VAD 缺失或无法加载时退回能量检测（`energy`），更容易受环境噪声影响。
-首次使用不保证离线可用，识别延迟取决于设备与音频。可用
-`.venv/bin/python -m pip install --no-deps silero-vad` 为测试环境补装 Silero 权重。
+Speech recognition runs locally by default. On first use, SenseVoice downloads its model and vocabulary if they are not cached, so you may need internet access.
+If Silero VAD is missing or fails to load, the app falls back to energy detection (`energy`), which is more sensitive to background noise.
+Latency depends on your hardware and audio. To install Silero weights in the test environment, run `.venv/bin/python -m pip install --no-deps silero-vad`.
 
-### 基准与报告
+### Benchmarks and reports
 
 ```bash
 .venv/bin/python -m pip install -r performance/requirements.txt
@@ -237,28 +213,30 @@ Silero VAD 缺失或无法加载时退回能量检测（`energy`），更容易�
   --out-dir /tmp/skydive-smoke
 ```
 
-基准需本机安装 Chrome。`--dry-run` 只在隔离的无头浏览器中操作仿真器，不请求模型。
-实测会把仿真截图发送到配置的模型服务。原始图片与日志留在本机，交付时应通过脚本参数显式提供证据
-目录。报告输入要求见 `performance/REPORTS.md`。
+Install Chrome locally. The dry run operates the simulator in an isolated headless browser without calling a model.
+Live benchmarks send simulator screenshots to your configured model service. Raw images and logs stay on your machine.
+Pass the evidence directory explicitly to the report scripts. See [report inputs](performance/REPORTS.md) (in Chinese).
 
-### 本机桥接与联调
+<a id="本机桥接与联调"></a>
 
-浮窗中，`/fast` 是低推理强度的快捷键，`/think` 查询当前设置。服务档单独控制：
-桥接的 GPT 会话用 `/speed fast` 请求 `priority`（可能增加用量），`/speed default`
-恢复不指定档位，重连后也会恢复。发 `/speed` 可分别查看最近动作和复核的桥接
-回执；若显示 `default` 或未确认，不能当作优先档。分流时两阶段的模型名可以不同，
-桥接名本身也不能证明底层构建版本。浮窗不会通过 `/deep` 改动全局路由。
+### Local bridge and integration checks
 
-`integrations/valen/` 只做 `127.0.0.1` 上的协议转发，模型凭据由上游本机服务
-持有。自测只使用临时假服务：
+In the floating panel, `/fast` sets reasoning effort to low. Use `/think` to check the current setting.
+The service tier is separate. In a bridged GPT session, `/speed fast` requests `priority` and may increase usage.
+`/speed default` removes the tier preference, as does reconnecting.
+Use `/speed` to inspect the latest action and review responses separately. A `default` or unconfirmed tier does not indicate priority service.
+The two stages can use different models, and a bridge alias alone does not identify a specific model build. The panel's `/deep` command does not change global routing.
+
+The bridge in `integrations/valen/` forwards requests only on `127.0.0.1`. The upstream local service holds the model credentials.
+The self-test uses temporary mock services:
 
 ```bash
 npm --prefix integrations/valen test
 ```
 
-桥接是可选功能。macOS 应用、Python 和 Node 启动时读取同一份
-`~/.config/miniskydive/bridge.json`（可用 `SKYDIVE_BRIDGE_CONFIG` 指定绝对路径）。
-未配置时可使用标准 API，快捷切换按钮不显示。示例（用实际端口和模型 ID 替换）：
+The bridge is optional. The macOS app, Python runtime and Node service read `~/.config/miniskydive/bridge.json` at startup.
+To use another file, set `SKYDIVE_BRIDGE_CONFIG` to its absolute path. Without this configuration, standard APIs still work, but the quick-switch buttons are hidden.
+Replace the example ports and model IDs with your own:
 
 ```json
 {
@@ -270,25 +248,23 @@ npm --prefix integrations/valen test
 }
 ```
 
-`port` 为桥接监听端口，`upstream_port` 对应已运行的本地 `POST /responses` 适配器。
-令牌单独保存在仓库外，仅文件所有者可读写（32–4096 个可见 ASCII 字符，权限 600）。
-若 DeepSeek 实际回执使用不同的 ID，可加 `deepseek_receipt` 指定唯一允许的别名。
-执行 `npm --prefix integrations/valen start`，重启应用后选择 GPT 或 DeepSeek。
-命令行后端需在 `miniskydive/.env.local` 中设置 `SKYDIVE_API_BASE_URL=http://127.0.0.1:41001/v1`
-及对应 `SKYDIVE_MODEL`；基准直接使用桥接配置。
+The bridge listens on `port`. An existing local adapter must serve `POST /responses` on `upstream_port`.
+Store the token outside the repository in a file readable and writable only by its owner (mode `600`, 32–4096 visible ASCII characters).
+If the DeepSeek response uses a different model ID, set `deepseek_receipt` to the one alias you accept.
 
-`verify_models.py` 向该桥接发送合成图片，核对动作与复核阶段的模型回执。
-`verify_installed.py` 只校验合成语音到模拟点击的流程，不能确认实际服务档；
-需先登记 macOS App 源码安装路径，并准备本地语音模型及 `say`/`afconvert`。
+Run `npm --prefix integrations/valen start`, restart the app and select GPT or DeepSeek.
+For the CLI backend, set `SKYDIVE_API_BASE_URL=http://127.0.0.1:41001/v1` and the matching `SKYDIVE_MODEL` in `miniskydive/.env.local`. Benchmarks read the bridge configuration directly.
 
-## 上游与许可
+`verify_models.py` sends synthetic images through the bridge to check which models handled the action and review stages.
+`verify_installed.py` checks the path from synthetic speech to a simulated click. It cannot confirm the service tier.
+Register the macOS source installation path first, and make sure the local speech model, `say` and `afconvert` are available.
 
-上游版本与许可证见 `UPSTREAMS.md`。修改保留各上游原有的 `LICENSE` 文件。
-MiniSkydive 选择性同步至上游主线 `3c226be`，具体纳入与排除范围以 `UPSTREAMS.md` 为准；
-仿真器新增的 Kenney Food Kit 2.0 食物模型采用 CC0，改编与来源说明见
-`skydive-in-robotics/web/licenses/food.txt`。
+## Upstream projects and licenses
 
-本仓库新增的原创代码与文档采用 [Apache-2.0](LICENSE)，署名 MiniSkydive Robotics Lab (xingkonglxl)。
-`miniskydive/` 的上游导入树及派生文件沿用 Apache-2.0，语音模型和运行时另见[第三方声明](miniskydive/THIRD_PARTY_NOTICES.md)。
-`skydive-in-robotics/` 的上游导入树及派生文件沿用 MIT，第三方素材见 [web/licenses/](skydive-in-robotics/web/licenses/)。
-各上游、第三方组件和素材继续遵循各自原有条款；媒体署名与完整许可边界见 [`UPSTREAMS.md`](UPSTREAMS.md)。
+[UPSTREAMS.md](UPSTREAMS.md) lists the upstream versions and licenses, the changes included and excluded through MiniSkydive `3c226be`, and the media credits.
+The original upstream `LICENSE` files are preserved. The simulator uses CC0 food models from Kenney Food Kit 2.0. See the [asset credits](skydive-in-robotics/web/licenses/food.txt) for sources and adaptations.
+
+Original code and documentation by MiniSkydive Robotics Lab (xingkonglxl) are licensed under [Apache-2.0](LICENSE).
+Imported and derived files in `miniskydive/` retain Apache-2.0; see the [third-party notices](miniskydive/THIRD_PARTY_NOTICES.md) for speech models and runtimes.
+Imported and derived files in `skydive-in-robotics/` retain the MIT license. See [web/licenses/](skydive-in-robotics/web/licenses/) for third-party assets.
+Upstream code, third-party components and assets remain subject to their respective licenses. See [UPSTREAMS.md](UPSTREAMS.md) for the full scope.

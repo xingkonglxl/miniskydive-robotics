@@ -18,7 +18,7 @@ python3 -m venv .venv
 ```
 
 Playwright 使用本机安装的 Chrome（`channel="chrome"`），无需另外写入浏览器
-配置。运行 GPT 或 DeepSeek 实测前需启动[本地桥接服务](../README.md#本机桥接与联调)，默认选择配置的 GPT，可用 `--model` 指定配置中的具体 ID。
+配置。运行 GPT 或 DeepSeek 实测前需启动[本地桥接服务](../README.zh-CN.md#本机桥接与联调)，默认选择配置的 GPT，可用 `--model` 指定配置中的具体 ID。
 每次使用新的输出目录，保留之前的测试记录。
 
 ## 冒烟检查
