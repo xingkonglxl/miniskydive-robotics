@@ -262,6 +262,7 @@ class Simulator:
         trial_scene=None,
         initial_goal=None,
         initial_hold=None,
+        duplex=False,
     ):
         if view not in VIEWS:
             raise ValueError(f"unknown view: {view}")
@@ -289,6 +290,8 @@ class Simulator:
         self.first_frame = None
         self.recalls = 0
         self.stable_ms = 0.0
+        self.duplex = duplex
+        self.pending_settle = {}
         self.archive = FrameArchive()
         self.lifted_grasp = set()
         self.grasp_lost = set()
@@ -305,6 +308,7 @@ class Simulator:
             self.worker = None
             self.last = None
             self.stable_ms = 0.0
+            self.pending_settle = {}
             self.archive.reset()
             self.lifted_grasp.clear()
             self.grasp_lost.clear()
@@ -435,10 +439,10 @@ class Simulator:
             fallback = "夹爪控制未执行"
         return self.visible_message(page, fallback)
 
-    def wait_stable(self, page):
+    def wait_stable(self, page, **options):
         started = perf_counter()
         try:
-            self.worker._wait_stable(page)
+            self.worker._wait_stable(page, **options)
         except bench.BlockedAction as exc:
             return str(exc)
         finally:
@@ -477,7 +481,7 @@ class Simulator:
             )
         return dropped
 
-    def execute(self, page, step, arm):
+    def execute(self, page, step, arm, *, preview=False):
         targets = self.selected_sides(arm)
         if self.dual:
             issue = self.ensure_dual_mode(page, arm)
@@ -496,7 +500,11 @@ class Simulator:
             issue = self.submit_single(page, step)
         # "Not arrived" can mean a partial move. Inspect the final readings
         # even if the page reports an error or the stability wait times out.
-        stable_issue = self.wait_stable(page)
+        # One quiet sample filters rebound before the provisional screenshot.
+        # Only the last XYZ may overlap its full check with the next inference.
+        stable_issue = (
+            self.wait_stable(page, quiet_ms=50) if preview else self.wait_stable(page)
+        )
         after_values = self.current_readings(page)
         if isinstance(step, list):
             dropped = self.record_move_grasp(step, targets, before_values, after_values)
@@ -507,16 +515,19 @@ class Simulator:
         if issue:
             return issue
         if isinstance(step, list):
+            expected = {}
             for side in targets:
-                start_xyz = before_values[side][0]
-                expected = [value + delta for value, delta in zip(start_xyz, step)]
-                error = math.dist(expected, after_values[side][0])
+                start = before_values[side][0]
+                expected[side] = [v + d for v, d in zip(start, step)]
+                error = math.dist(expected[side], after_values[side][0])
                 if error > 0.5:
                     name = self.side_label(side)
                     return (
                         f"{name}未到位（偏差 {error:.1f} mm）；请按新图核对实际位置，"
                         "不要假设本批已完整执行。"
                     )
+            if preview:
+                self.pending_settle = expected
         if step == "close":
             for side in targets:
                 if after_values[side][1] < 0.5:
@@ -537,10 +548,24 @@ class Simulator:
             issue = "读数已变化，本批未执行；返回图已更新，请直接按新图继续下一批"
         else:
             for index, step in enumerate(steps, 1):
-                reason = self.execute(page, step, arm)
+                preview = (
+                    self.duplex
+                    and index == len(steps)
+                    and isinstance(step, list)
+                    and self.batches < MAX_BATCHES
+                )
+                reason = self.execute(page, step, arm, preview=preview)
+                if reason and preview and self.wait_stable(page):
+                    raise bench.BlockedAction("动作未稳定")
                 if reason:
                     issue = f"第 {index} 步中止：{reason}。后续未执行。"
                     break
+        image, capture_ms = self.capture(page)
+        self.last = self.current_readings(page)
+        self.mark_grasp_loss(self.lifted_grasp, self.last)
+        return image, capture_ms, issue
+
+    def capture(self, page):
         before = perf_counter()
         if self.view != "raw":
             data_url = page.evaluate("window.skydive.capture('metric')")
@@ -561,14 +586,17 @@ class Simulator:
         else:
             image = page.screenshot(type="jpeg", quality=bench.FRAME_QUALITY)
         capture_ms = round((perf_counter() - before) * 1000)
-        self.last = self.current_readings(page)
-        self.mark_grasp_loss(self.lifted_grasp, self.last)
-        return image, capture_ms, issue
+        return image, capture_ms
 
     def pose_changed(self, page):
         current = self.current_readings(page)
         self.mark_grasp_loss(self.lifted_grasp, current)
         for side, (xyz, gap) in current.items():
+            if (
+                side in self.pending_settle
+                and math.dist(xyz, self.pending_settle[side]) > 0.5
+            ):
+                return True
             old_xyz, old_gap = self.last[side]
             if math.dist(xyz, old_xyz) > 0.5:
                 return True
@@ -609,6 +637,8 @@ class Simulator:
         }
 
     def call(self, name, request):
+        if self.pending_settle:
+            raise RuntimeError("Unconfirmed move")
         start = perf_counter()
         self.stable_ms = 0.0
         steps = []

@@ -8,6 +8,7 @@ import time
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Barrier
 from unittest.mock import Mock, patch
 
 import httpx
@@ -67,6 +68,8 @@ class FakePage:
         self.state = {}
 
     def evaluate(self, script, argument=None):
+        if script == "window.skydive.getState()":
+            return self.state.copy()
         if "api.setInstruction(goal)" in script:
             self.state["instruction"] = argument
             return self.state.copy()
@@ -437,6 +440,91 @@ def check_goal_switch():
     )
 
 
+def check_duplex(case):
+    """Only the browser and HTTP are fake. The last XYZ must allow overlap."""
+    overlap = Barrier(2, timeout=3)
+    calls = []
+    x, image = 0, RESET
+
+    def move(sim, page, step):
+        nonlocal x, image
+        x += step[0] + (0.375 if case == "pose" else 0)
+        image = ACT
+        if case == "rejected":
+            return "move rejected"
+
+    def capture(sim, page):
+        nonlocal x
+        page.state.setdefault("sceneId", sim.scene)
+        page.state.setdefault("instruction", sim.goal)
+        if case == "drift" and sim.pending_settle and sim.archive.current.sequence == 2:
+            x = 44
+        sim.worker.image = image
+        return image, 1
+
+    def settle(worker, page, **options):
+        nonlocal x, image
+        if options:
+            return
+        if case != "rejected":
+            overlap.wait()
+        if case in {"unstable", "rejected"}:
+            raise mcp.bench.BlockedAction("timeout")
+        if case == "goal":
+            page.state["instruction"] = "new goal"
+        if case == "pose":
+            x += 0.375  # Small drift, but now 0.75 mm from the target.
+        if case == "visual":
+            image = OBS  # Unchanged pose but the object moved.
+
+    def handler(request):
+        body = json.loads(request.read())
+        model, items = body["model"], body["input"]
+        if not calls:
+            frame = check_wire(body, calls, [RESET], mcp.ALL_SCENES["spatial03"])[0]
+            return reply(model, calls, "act", {"frame": frame, "steps": [[2, 0, 0]]})
+        if items[-2].get("role") == "user":
+            assert len(items) == 5  # No speculative action entered the history.
+            data = items[-1]["content"][0]["image_url"].split(",")[1]
+            assert base64.b64decode(data) == image
+            return reply(model, calls, answer="复核后完成")
+        overlap.wait()
+        if case == "api":
+            raise httpx.ReadTimeout("mock timeout", request=request)
+        if case == "pose":
+            frame = json.loads(items[-2]["output"])["frame"]
+            return reply(model, calls, "act", {"frame": frame, "steps": [[5, 0, 0]]})
+        return reply(model, calls)
+
+    with (
+        TemporaryDirectory() as tmp,
+        patch.object(mcp, "readings", lambda *_: {None: ([x, 0, 0], 80)}),
+        patch.object(mcp.Simulator, "submit_single", move),
+        patch.object(mcp.Simulator, "capture", capture),
+        patch.object(FakeWorker, "_wait_stable", settle, create=True),
+    ):
+        root = Path(tmp) / "run"
+        code = run_offline(root, ["--duplex"], handler, mcp.Simulator.run)
+        result = json.loads((root / "summary.json").read_text())
+        assert result["batches"] == 1 and x == {"pose": 2.75, "drift": 44}.get(
+            case, 2
+        ), result
+        answer = root / "final_answer.txt"
+        error = {
+            "unstable": "did not settle",
+            "api": "ReadTimeout",
+            "goal": "scene or goal changed",
+            "rejected": "BlockedAction",
+        }.get(case)
+        if error:
+            assert code and error in result["error"] and not answer.exists(), result
+            return
+        stale = case in {"pose", "visual", "drift"}
+        assert not code and result["discarded"] == stale, result
+        assert result["tool_counts"].get("observe", 0) == stale
+        assert answer.read_text() == ("复核后完成" if stale else "完成")
+
+
 def check_hold_wait():
     hold_scene = "lift_pot"
     cases = [
@@ -474,4 +562,15 @@ if __name__ == "__main__":
         check("adaptive", failure)
     check("adaptive", goal="把红色方块放进盘子")
     check_goal_switch()
+    for case in (
+        "stable",
+        "pose",
+        "visual",
+        "drift",
+        "goal",
+        "rejected",
+        "unstable",
+        "api",
+    ):
+        check_duplex(case)
     print("PASS Responses CLI checks")

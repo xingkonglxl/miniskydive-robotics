@@ -153,6 +153,42 @@ Claude 型号需要同目录的 `claude_cli_bench.py`，沿用官方 Claude Code
 主动回看和自动补帧每轮合计最多 6 次，均不另计动作批次。原生 Claude Code 自行
 管理图片历史，MCP 无法保证它也按上述策略压缩请求。
 
+<a id="duplex"></a>
+
+### 视觉双工控制（实验）
+
+在本地运行上面的 Responses 基准，加 `--duplex` 启用。单臂可用 `spatial03`，双臂可用
+`lift_pot`。去掉开关并更换输出目录即可对照默认串行模式。
+
+```bash
+.venv/bin/python -B performance/responses_loop_bench.py --scene lift_pot \
+  --effort low --duplex --out-dir /tmp/skydive-duplex
+```
+
+双工发生在仿真反馈与模型推理之间。批末 XYZ 到位并平稳一轮（约 50 ms）后，
+模型先看图规划，浏览器同时执行下文的完整稳定检查，随后约每 100 ms 复查姿态。
+模型返回后再拍图核对，若出现明显变化就丢弃这次动作或末答，重新观察。
+场景、目标变更或并行确认超时会中止试验。批内动作和夹爪开合始终串行。
+一次只发一个推理请求。此开关只作用于本地仿真基准，普通网页和桌面语音入口不启用。
+
+`summary.json` 的 `speculations`、`discarded` 记录提前推理和作废次数。
+`stages_ms.overlap` 是模型请求和稳定确认的时间交集；`confirmation` 已计入
+`robot_stable_wait`，`recheck` 已计入 `screenshot_capture`。提前截图不代表动作已经确认：
+比较速度时用 `wall_ms` 减去首次工具的 `elapsed_ms`，并核对 `verified.jpg`。
+模型返回极快、物体晃动或需要重新观察时，额外检查可能让总时间变长。
+
+**2026-12-30 调度对照**：在 Chrome 中回放同一组 4 批动作，每组交替执行 3 对，
+共 24 次。用固定响应延迟代替模型，表中为每对「串行时间 − 双工时间」的中位数，正值表示节省时间。
+
+| 场景 | 每次请求等待 550 ms | 无额外等待 |
+| --- | ---: | ---: |
+| 单臂放碗 `spatial03` | +491 ms | −367 ms |
+| 双臂抬锅 `lift_pot` | +537 ms | −351 ms |
+
+真实 GPT-6.3 Astra low 另做对照。最后一轮放碗、抬锅、夹柠檬依次节省 3.45 秒、
+4.63 秒、−2.41 秒，其中抬锅动作从 4 批变成 2 批。前一轮抬锅则多用 10.31 秒。
+模型等待和决策次数的变化大于重叠时间，单轮差值不能当作稳定加速幅度。
+
 ### 实时操作回放
 
 [自部署 DeepSeek V4.1 Flash (1214) · OFF](../skydive-in-robotics/web/demos/index.html?model=deepseek&all=1)

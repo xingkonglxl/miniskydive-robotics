@@ -18,13 +18,14 @@ import hashlib
 import io
 import json
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter as now
 from time import sleep
 
 import httpx
-from PIL import Image
+from PIL import Image, ImageChops
 
 from claude_sim_mcp import (
     ALL_SCENES,
@@ -93,6 +94,13 @@ class History:
                         "output": text,
                     },
                 )
+            )
+        elif call["name"] == "observe":
+            self.items.append(
+                {
+                    "role": "user",
+                    "content": "画面有变化，旧决策已作废。最新观察：" + text,
+                }
             )
         else:
             self.items[0]["content"] += "\n初始观察：" + text
@@ -278,7 +286,10 @@ def model_request(client, args, history, tools, record):
         record.update(failed=True, error=_error_text(exc))
         raise
     finally:
-        record["api_ms"] = round((now() - started) * 1000) if started is not None else 0
+        ended = now()
+        record["api_ms"] = round((ended - started) * 1000) if started is not None else 0
+        if args.duplex and started is not None:
+            record["_api"] = (started, ended)
 
 
 def summarize(stats, wall_ms, batches, recalls, finish):
@@ -307,7 +318,12 @@ def summarize(stats, wall_ms, batches, recalls, finish):
             0,
             receipt - (row.get("capture_ms") or 0) - (row.get("stable_ms") or 0),
         )
-    client_overhead = max(0, wall_ms - api_total - tool_total)
+    overlap = sum(row.get("overlap_ms", 0) for row in models)
+    confirmation = sum(row.get("confirmation_ms", 0) for row in models)
+    recheck = sum(row.get("recheck_ms", 0) for row in models)
+    client_overhead = (
+        wall_ms - api_total - tool_total - confirmation - recheck + overlap
+    )
     local_prep = sum(row.get("local_prep_ms") or 0 for row in models)
     frames = [row for row in tools if row.get("trial_elapsed_ms") is not None]
     final = models[-1] if models else None
@@ -319,6 +335,8 @@ def summarize(stats, wall_ms, batches, recalls, finish):
     return {
         "finish": finish,
         "requests": len(models),
+        "speculations": sum("overlap_ms" in row for row in models),
+        "discarded": sum(bool(row.get("discarded")) for row in models),
         "batches": batches,
         "recalls": recalls,
         "automatic_reviews": sum(1 for row in tools if row.get("auto_review")),
@@ -341,6 +359,9 @@ def summarize(stats, wall_ms, batches, recalls, finish):
         ),
         "stages_ms": {
             "model_api_total": api_total,
+            "overlap": overlap,
+            "confirmation": confirmation,
+            "recheck": recheck,
             "model_time_to_first_output": first_total,
             "model_time_to_first_output_known_sum": first_known,
             "missing_first_output_requests": missing_first,
@@ -355,8 +376,8 @@ def summarize(stats, wall_ms, batches, recalls, finish):
             "act": tool_totals["act"],
             "recall": tool_totals["recall"],
             "observe": tool_totals["observe"],
-            "robot_stable_wait": stable_ms,
-            "screenshot_capture": capture_ms,
+            "robot_stable_wait": stable_ms + confirmation,
+            "screenshot_capture": capture_ms + recheck,
             "reset_and_ui_setup": setup_io_ms,
             "receipt_to_tool_wrapper": mcp_wrap_ms,
             "other_client_overhead": max(0, client_overhead - local_prep),
@@ -398,6 +419,9 @@ def parse_args(argv=None):
     parser.add_argument("--view", choices=VIEWS, default="compact")
     parser.add_argument("--model", choices=bridge.MODELS, default=bridge.GPT)
     parser.add_argument("--effort", default="low")
+    parser.add_argument(
+        "--duplex", action="store_true", help="让下一轮推理与批末 XYZ 稳定检查并行"
+    )
     parser.add_argument("--tier", choices=("priority", "default", "auto"))
     parser.add_argument(
         "--history",
@@ -451,6 +475,7 @@ class Trial:
             trial_scene=args.scene,
             initial_goal=custom,
             initial_hold=self.keep_closed,
+            duplex=args.duplex,
         )
         self.sim.recorder = Recorder(self.root / "evidence")
         self.tools = tools_payload(self.sim, args.history)
@@ -480,6 +505,54 @@ class Trial:
         with (self.root / "stats.jsonl").open("a", encoding="utf-8") as stream:
             print(line, file=stream)
 
+    def confirm(self, future, record):
+        """Watch feedback while the model plans. No commands run until both finish."""
+        sim = self.sim
+        frame = sim.archive.current
+        started = now()
+        issue = sim.worker._call(sim.wait_stable)
+        self.last_observation_at = now()
+        record["_check"] = (started, self.last_observation_at)
+        record["confirmation_ms"] = round((self.last_observation_at - started) * 1000)
+        if issue:
+            raise TrialError("robot did not settle")
+
+        def changed(page):
+            state = page.evaluate("window.skydive.getState()")
+            if state["sceneId"] != sim.scene or state["instruction"] != sim.goal:
+                raise TrialError("simulator scene or goal changed")
+            return sim.pose_changed(page)
+
+        while not future.done():
+            if sim.worker._call(changed):
+                return False
+            wait([future], timeout=0.1)
+        image, record["recheck_ms"] = sim.worker._call(sim.capture)
+        if sim.archive.current is not frame or sim.worker._call(changed):
+            return False
+        if image == frame.image:
+            return True
+        # The dual view is a screenshot of the whole workbench. Compare its
+        # three cameras, not the blinking input caret or rounding of XYZ text.
+        box = None
+        if sim.dual:
+            box = sim.worker._call(
+                lambda page: page.locator(".feeds").evaluate(
+                    "el => {const r=el.getBoundingClientRect(); return [r.left,r.top,r.right,r.bottom]}"
+                )
+            )
+
+        def thumbnail(data):
+            with Image.open(io.BytesIO(data)) as im:
+                return im.crop(box).convert("RGB").reduce(4)
+
+        before, after = thumbnail(frame.image), thumbnail(image)
+        if before.size != after.size:
+            return False
+        delta = ImageChops.difference(before, after).convert("L")
+        # Tolerate isolated JPEG noise, not a moving object.
+        return sum(delta.histogram()[24:]) <= 0.0003 * delta.width * delta.height
+
     def request_model(self, client, request_index):
         record = dict(
             kind="model_request",
@@ -487,8 +560,22 @@ class Trial:
             history_policy=self.args.history,
         )
         try:
-            return model_request(client, self.args, self.history, self.tools, record)
+            args = client, self.args, self.history, self.tools, record
+            if not self.sim.pending_settle:
+                return model_request(*args)
+            with ThreadPoolExecutor(1) as pool:
+                future = pool.submit(model_request, *args)
+                valid = self.confirm(future, record)
+                result = future.result()
+            self.sim.pending_settle = {}
+            record["discarded"] = not valid
+            return result if valid else None
         finally:
+            api = record.pop("_api", None)
+            check = record.pop("_check", None)
+            if api and check:
+                overlap = min(api[1], check[1]) - max(api[0], check[0])
+                record["overlap_ms"] = max(0, round(overlap * 1000))
             record["elapsed_ms"] = round((now() - self.started) * 1000)
             self.report(record)
 
@@ -571,7 +658,12 @@ class Trial:
             ):
                 self.finish = "max_trial_ms"
                 break
-            response, calls = self.request_model(client, request_index)
+            result = self.request_model(client, request_index)
+            if result is None:
+                if not self.run_tool(request_index, {"name": "observe"}, {}):
+                    break
+                continue
+            response, calls = result
             if not calls:
                 self.final_answer = response_text(response).strip()
                 if not self.final_answer:
@@ -679,6 +771,7 @@ class Trial:
                 "requested_effort": self.args.effort,
                 "requested_tier": self.args.tier,
                 "history_policy": self.args.history,
+                "duplex": self.args.duplex,
                 "ui_timeout_ms": self.args.ui_timeout,
                 "ui_mode": self.args.ui_mode,
                 "close_ms": close_ms,

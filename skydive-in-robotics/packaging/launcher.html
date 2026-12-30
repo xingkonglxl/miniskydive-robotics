@@ -31,6 +31,7 @@ header a,footer{font-size:14px;color:#546783}
 h1{font-size:clamp(38px,5.6vw,60px);line-height:1.15;letter-spacing:-.03em;margin:17px 0 12px}
 p{margin:0;color:#455e7c}
 .hero p{max-width:57%;font-size:17px}
+.hero p a{color:#1554c7;text-decoration:underline;text-underline-offset:3px}
 .primary{display:inline-flex;align-items:center;gap:22px;padding:14px 22px;margin-top:30px;font-weight:650;background:#155ce1;color:white;border-radius:13px;box-shadow:0 6px 14px #145bd51f}
 .primary:hover{color:white;background:#114bc1}
 svg{display:block;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -83,7 +84,7 @@ footer a{white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
     <img src="./web/assets/panda-star.webp" alt="">
     <a class="eyebrow" href="#catalog">浏览任务 ↓</a>
     <h1>机械臂<span>仿真台</span></h1>
-    <p>对照主视角和腕部画面，输入 XYZ 后按回车移动夹爪。可随时切换增量或目标坐标。</p>
+    <p>对照主视角和腕部画面，输入 XYZ 后按回车移动夹爪。本地接入模型后，可试用<a href="https://github.com/xingkonglxl/miniskydive-robotics/blob/main/performance/BENCHMARK.md#duplex" target="_blank" rel="noopener noreferrer">视觉双工控制 ↗</a>，边确认动作边规划下一步。</p>
     <a class="primary" id="numeric" href="./web/index.html?control=numeric#focus">单臂数值专注版
       <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
     </a>
