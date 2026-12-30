@@ -1,6 +1,6 @@
 # 原速回放 · 单臂与双臂
 
-[返回项目主页](../../README.md#实时操作回放) · [在本地打开仿真台](../../README.md#立即体验)
+[打开在线仿真台](https://xingkonglxl.github.io/miniskydive-robotics/) · [返回项目主页](../../README.md#实时操作回放) · [离线体验说明](../../README.md#立即体验)
 
 模型通过 Responses / MCP 看图，操作仿真台的 XYZ 增量和夹爪。单臂使用 `compact` 视图，双臂使用 `raw` 视图，按需补充历史帧（`adaptive`）。
 

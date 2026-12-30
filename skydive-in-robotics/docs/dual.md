@@ -1,6 +1,6 @@
 # MiniSkydive Robotics Lab · Dual-arm guide · 双臂仿真指南
 
-[Home · 项目首页](https://github.com/xingkonglxl/miniskydive-robotics) · [Offline setup · 离线体验](../../README.md#立即体验) · [Local URLs · 本地入口](../../README.md#本地启动与直达入口) · [Guide · 操作指南](guide.zh-CN.md)
+[Try dual arms · 双臂在线仿真](https://xingkonglxl.github.io/miniskydive-robotics/web/dual/index.html) · [Home · 项目首页](https://github.com/xingkonglxl/miniskydive-robotics) · [Offline setup · 离线体验](../../README.md#立即体验) · [Local URLs · 本地入口](../../README.md#本地启动与直达入口) · [Guide · 操作指南](guide.zh-CN.md)
 
 Choose **双臂仿真** on the simulator welcome page. For offline use, keep the `web/` directory intact and open `web/dual/index.html` locally. Two Franka Panda arms share a MuJoCo scene. The main view shows both arms, and each wrist camera shows one grasp.
 

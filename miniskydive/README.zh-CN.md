@@ -25,7 +25,7 @@
 > 上游二进制和演示素材也不包含这些改动。
 
 <p align="center">
-  <a href="https://github.com/xingkonglxl/miniskydive-robotics">当前仓库</a> &nbsp;|&nbsp; <a href="https://miniskydive.github.io">上游主页</a> &nbsp;|&nbsp; <a href="https://youtu.be/d3icdHYXgNI">上游演示视频（中文）</a> &nbsp;|&nbsp; <a href="https://youtu.be/8TUHeB0NAtU">上游演示视频（英文）</a>
+  <a href="https://xingkonglxl.github.io/miniskydive-robotics/">在线机械臂仿真</a> &nbsp;|&nbsp; <a href="https://github.com/xingkonglxl/miniskydive-robotics">当前仓库</a> &nbsp;|&nbsp; <a href="https://miniskydive.github.io">上游主页</a> &nbsp;|&nbsp; <a href="https://youtu.be/d3icdHYXgNI">上游演示视频（中文）</a> &nbsp;|&nbsp; <a href="https://youtu.be/8TUHeB0NAtU">上游演示视频（英文）</a>
 </p>
 <p align="center">
   

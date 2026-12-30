@@ -1,9 +1,11 @@
 # MiniSkydive Robotics Lab
 
-从单臂抓取到双臂协同，在浏览器里观察视觉模型如何根据画面调整机械臂动作。
-可直接手动操作，也可连接 MiniSkydive 桌面助手和视觉模型服务，复现屏幕操作实验。
+**[打开在线仿真台 →](https://xingkonglxl.github.io/miniskydive-robotics/)** · [单臂：黑碗放上白盘](https://xingkonglxl.github.io/miniskydive-robotics/web/index.html?task=spatial06&control=axis#sim) · [双臂：果盘接力](https://xingkonglxl.github.io/miniskydive-robotics/web/dual/index.html?task=fruit_dispatch) · [原速回放](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html)
 
-**[实时操作回放](#实时操作回放)** · [自部署 DeepSeek](#deepseek-local) · [立即体验](#立即体验) · [实测报告](performance/results/deepseek-20261229/) · [桌面助手](#miniskydive)
+在电脑浏览器里操控机械臂，试试 **50 个单臂任务和 60 个双臂任务**。手动操作无需安装、登录或密钥。
+也可以连接 MiniSkydive 桌面助手，让视觉模型根据主相机和腕部画面调整动作。
+
+[操作指南](#立即体验) · [自部署 DeepSeek](#deepseek-local) · [实测报告](performance/results/deepseek-20261229/) · [桌面助手](#miniskydive)
 
 ## 实时操作回放
 
@@ -33,26 +35,22 @@
 
 ## 立即体验
 
-在本地仓库打开 `skydive-in-robotics/web/demos/index.html`，即可按模型或臂型切换录像。
-回放会自动静音播放，支持暂停、拖动进度和全屏。点击「打开原布局」可动手尝试同一任务。
+在[仿真主页](https://xingkonglxl.github.io/miniskydive-robotics/)按物体、场景名或目标搜索，也可以直接打开[单臂数值专注版](https://xingkonglxl.github.io/miniskydive-robotics/web/index.html?control=numeric#focus)。
+试着在增量框输入 `0 0 10`，按回车让夹爪上移 10 毫米。双臂模式支持独立控制或同步移动，
+其中 10 个[非对称协作任务](skydive-in-robotics/docs/dual.md#非对称协作)需要左右臂分工。
+
+[在线回放](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html)支持按模型或臂型筛选、暂停、拖动进度和全屏。
+点击「打开原布局」可尝试录像中的任务。物理仿真在浏览器本地运行，需要 WebGL、WebAssembly 和 `DecompressionStream`。
 
 <details>
 <summary>可选：下载整个离线包（仿真器 + 全部录像）</summary>
 
 [下载离线版（ZIP）](https://github.com/xingkonglxl/miniskydive-robotics/archive/refs/heads/gh-pages.zip) · [浏览独立站点分支](https://github.com/xingkonglxl/miniskydive-robotics/tree/gh-pages)
 
-解压后双击根目录的 `index.html` 即可进入仿真器与回放页。也可直接打开离线版的
-`web/demos/index.html`。
+解压后双击根目录的 `index.html` 进入任务目录，或直接打开 `web/demos/index.html` 观看录像。
+离线包包含 MuJoCo WebAssembly、Three.js、28 种 Kenney CC0 食物模型及其余模型和材质，断网也能运行。
 
 </details>
-
-手动操作无需登录、密钥或桌面助手。从首页进入单臂数值专注版、
-拖拽控制台、点按控制或双臂协同。离线目录共 110 个任务：50 个单臂、60 个双臂，
-其中包括 10 个[非对称协作任务](skydive-in-robotics/docs/dual.md#非对称协作)。
-首页可搜索场景、类别或任务说明，按单臂或双臂筛选；
-每个场景卡片都显示任务目标。MuJoCo WebAssembly、Three.js、28 种 Kenney CC0 食物模型及
-其余模型、材质和源文件均已打包，断网也能运行。浏览器需支持 WebGL、WebAssembly 和
-`DecompressionStream`。
 
 **语音操作（macOS）**：仿真网页本身不采集声音。打开 [MiniSkydive 桌面助手](miniskydive/README.zh-CN.md#快速开始)，
 选择视觉模型和本地语音识别，开启浮窗麦克风。允许屏幕录制后可先演练；
@@ -67,13 +65,8 @@
 
 ## 独立站点部署
 
-`gh-pages` 分支用于发布同一份静态站点：部署后的根目录 `index.html` 是含 110 个任务的
-离线目录，`web/` 保存单臂与双臂仿真器、模型、许可和依赖；当前尚未启用托管，可直接从
-该分支或下方离线包脚本获取同一份资源。
-启用 GitHub Pages 时，在 **Settings → Pages → Deploy from a branch** 选择
-`gh-pages` 和 `/ (root)`，保存后等待部署完成。默认地址为
-`https://xingkonglxl.github.io/miniskydive-robotics/`。
-启用后可直接访问 `web/demos/index.html` 观看录像，无需下载 ZIP。
+GitHub Pages 从 `gh-pages` 分支的根目录发布。根目录的 `index.html` 是任务目录，
+`web/` 包含仿真器、录像和依赖。站内使用相对路径，同一份目录也可离线运行。
 
 在仓库根目录构建和验证与独立站点同结构的离线包。构建仅需 Python 3；断网验证还需
 Playwright 和 Chrome，请先按[下方说明](#miniskydive)创建根目录 `.venv` 并安装

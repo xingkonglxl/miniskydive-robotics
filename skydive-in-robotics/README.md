@@ -4,23 +4,23 @@ Control one or two simulated arms in your browser, or let MiniSkydive use the ca
 
 在浏览器里手动操控单臂或双臂，也可以让 MiniSkydive 看相机画面、用屏幕控件完成任务。
 
-**[Project home · 项目首页](https://github.com/xingkonglxl/miniskydive-robotics)** · [Guide · 操作指南](docs/guide.zh-CN.md) · [Feedback · 问题反馈](https://github.com/xingkonglxl/miniskydive-robotics/issues/new) · [Replays · 实时回放](../README.md#实时操作回放) · [Changelog · 更新日志](CHANGELOG.md)
+**[Online simulator · 在线仿真](https://xingkonglxl.github.io/miniskydive-robotics/)** · [Project home · 项目首页](https://github.com/xingkonglxl/miniskydive-robotics) · [Guide · 操作指南](docs/guide.zh-CN.md) · [Feedback · 问题反馈](https://github.com/xingkonglxl/miniskydive-robotics/issues/new) · [Changelog · 更新日志](CHANGELOG.md)
 
 ## Simulator demos · 仿真演示
 
-[Watch full-length replays · 原速回放](../docs/previews/README.md) — 自部署 DeepSeek V4.1 Flash (1214) · OFF / GPT-6.3 Astra · low
+[Replay gallery · 在线回放](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html) · [GitHub previews · 动图预览](../docs/previews/README.md)
 
-Open `web/demos/index.html` locally to watch the recordings and filter by model or arm type. Select **打开原布局** to try the same scene.
+Filter by model or arm type. Select **打开原布局** to try the same scene. For offline playback, open `web/demos/index.html`.
 
-在本地打开 `web/demos/index.html`，录像会自动静音播放。按模型或臂型筛选，点击「打开原布局」即可进入对应场景。
+可按模型或臂型筛选录像，点击「打开原布局」即可尝试同一任务。离线回放请打开 `web/demos/index.html`。
 
 ## Try it · 开始实验
 
-Follow the [offline setup instructions · 离线体验说明](../README.md#立即体验). Extract the archive and open its root `index.html` on a computer. 在电脑上解压离线包，双击根目录的 `index.html` 进入任务目录。
+[Single arm · 单臂控制台](https://xingkonglxl.github.io/miniskydive-robotics/web/index.html?control=axis#sim) · [Dual arms · 双臂协作](https://xingkonglxl.github.io/miniskydive-robotics/web/dual/index.html) · [Offline setup · 离线体验](../README.md#立即体验)
 
 Both simulators run MuJoCo locally in WebAssembly. Three.js renders the camera views. 浏览器在本地运行 MuJoCo 仿真，Three.js 渲染相机画面。手动操作无需启动 [MiniSkydive 桌面助手](../README.md#miniskydive)。
 
-The offline launcher lists 110 tasks: 50 single-arm and 60 dual-arm. Search by scene ID, title, category or instruction, filter by arm type, and read each task goal before opening it. 离线目录列出 110 个任务：50 个单臂和 60 个双臂，可按场景 ID、名称、类别或指令搜索，按臂型筛选，并在进入前阅读任务目标。
+The simulator lists 110 tasks: 50 single-arm and 60 dual-arm. Search by scene ID, title, category or instruction, filter by arm type, and read each task goal before opening it. 仿真台列出 110 个任务：50 个单臂和 60 个双臂，可按场景 ID、名称、类别或指令搜索，按臂型筛选，并在进入前阅读任务目标。
 
 ### [Dual arms · 双臂仿真](docs/dual.md)
 

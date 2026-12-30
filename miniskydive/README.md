@@ -26,7 +26,7 @@
 > changes.
 
 <p align="center">
-  <a href="https://github.com/xingkonglxl/miniskydive-robotics">This repository</a> &nbsp;|&nbsp; <a href="https://miniskydive.github.io">Upstream homepage</a> &nbsp;|&nbsp; <a href="https://youtu.be/8TUHeB0NAtU">Upstream demo (English)</a> &nbsp;|&nbsp; <a href="https://youtu.be/d3icdHYXgNI">Upstream demo (Chinese)</a>
+  <a href="https://xingkonglxl.github.io/miniskydive-robotics/">Online robotics simulator</a> &nbsp;|&nbsp; <a href="https://github.com/xingkonglxl/miniskydive-robotics">This repository</a> &nbsp;|&nbsp; <a href="https://miniskydive.github.io">Upstream homepage</a> &nbsp;|&nbsp; <a href="https://youtu.be/8TUHeB0NAtU">Upstream demo (English)</a> &nbsp;|&nbsp; <a href="https://youtu.be/d3icdHYXgNI">Upstream demo (Chinese)</a>
 </p>
 <p align="center">
   

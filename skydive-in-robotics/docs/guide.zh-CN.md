@@ -1,10 +1,10 @@
 # MiniSkydive Robotics Lab · 操作与接口指南
 
-[项目首页](https://github.com/xingkonglxl/miniskydive-robotics) · [离线体验](../../README.md#立即体验) · [本地直达入口](../../README.md#本地启动与直达入口) · [问题反馈](https://github.com/xingkonglxl/miniskydive-robotics/issues/new) · [实时回放](../../README.md#实时操作回放) · [更新日志](../CHANGELOG.md)
+[在线仿真台](https://xingkonglxl.github.io/miniskydive-robotics/) · [原速回放](https://xingkonglxl.github.io/miniskydive-robotics/web/demos/index.html) · [项目首页](https://github.com/xingkonglxl/miniskydive-robotics) · [离线体验](../../README.md#立即体验) · [本地直达入口](../../README.md#本地启动与直达入口) · [问题反馈](https://github.com/xingkonglxl/miniskydive-robotics/issues/new) · [更新日志](../CHANGELOG.md)
 
 请在电脑上打开 `web/index.html`，选择「单臂仿真」或「双臂仿真」。欢迎页顶部设有「操作指南」「问题反馈」「实时回放」。离线观看录像可直接打开 `web/demos/index.html`。
 
-离线目录列出 50 个单臂和 60 个双臂任务，可按臂型筛选，并按场景 ID、名称、类别或指令搜索；每张卡片都会显示任务说明。从启动页选择「双臂 · 协同操作」，可在任务菜单找到 10 项[非对称协作](dual.md#非对称协作)任务。三路相机、左右臂增量、双臂同步和动作接口见[双臂仿真指南](dual.md)。
+任务目录列出 50 个单臂和 60 个双臂任务，可按臂型筛选，并按场景 ID、名称、类别或指令搜索；每张卡片都会显示任务说明。从启动页选择「双臂 · 协同操作」，可在任务菜单找到 10 项[非对称协作](dual.md#非对称协作)任务。三路相机、左右臂增量、双臂同步和动作接口见[双臂仿真指南](dual.md)。
 
 ## 单臂仿真
 
